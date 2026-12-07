@@ -1,0 +1,92 @@
+export type BuilderStimulus = {
+  id: number;
+  orderNo: number;
+  type: "TEXT" | "NOTICE" | "AUDIO" | "ROLE_CARD" | "WRITING_PROMPT";
+  title: string | null;
+  content: string | null;
+  wordCount: number | null;
+  readTimeSec: number | null;
+  audioUrl: string | null;
+  audioScript: string | null;
+  audioDurationSec: number | null;
+  playCount: number | null;
+  voices: string | null;
+};
+
+export type BuilderAnswerKey = {
+  id: number;
+  fullMarkAnswer: string;
+  acceptedVariants: string[];
+  partialAnswer: string | null;
+  partialPoints: number | string | null;
+  notes: string | null;
+};
+
+export type BuilderItem = {
+  id: number;
+  sectionId: number;
+  hostStimulusId: number | null;
+  unitId: number | null;
+  itemNo: number;
+  type: "BLANK" | "QUESTION" | "WRITING" | "REPRODUCTION" | "ROLE_PLAY" | "FOLLOW_UP";
+  skillTag: "VOCABULARY" | "GRAMMAR" | "READING" | "LISTENING" | "INTEGRATED" | "WRITING" | "SPEAKING";
+  questionType: string | null;
+  responseMode: "SPEAK_ALOUD" | "WRITE";
+  promptText: string | null;
+  blankPrefix: string | null;
+  blankLength: number | null;
+  wordTarget: number | null;
+  responseTimeSec: number | null;
+  maxPoints: number | string;
+  difficulty: "EASY" | "AVERAGE" | "CHALLENGING" | null;
+  target: string | null;
+  scoringRuleId: number | null;
+  unit: { id: number; unitNo: number; unitName: string } | null;
+  answerKeys: BuilderAnswerKey[];
+  stimuli: Array<{ stimulusId: number; stimulus: BuilderStimulus }>;
+};
+
+export type BuilderSection = {
+  id: number;
+  code: string;
+  orderNo: number;
+  title: string;
+  instructions: string;
+  prepTimeSec: number | null;
+  timeLimitSec: number;
+  maxPoints: number | string;
+  dependsOnSectionId: number | null;
+  stimuli: BuilderStimulus[];
+  items: BuilderItem[];
+  prompts: Array<{ id: number }>;
+};
+
+export type BuilderPart = {
+  id: number;
+  partNo: number;
+  title: string;
+  skill: string;
+  description: string | null;
+  timeLimitSec: number;
+  weightPct: number | string;
+  rawPoints: number | string;
+  units: Array<{ unit: { id: number; unitNo: number; unitName: string } }>;
+  sections: BuilderSection[];
+};
+
+export type ExamBuilderTemplate = {
+  id: number;
+  courseCode: string;
+  formNo: string;
+  title: string;
+  totalMinutes: number;
+  testingMinutes: number;
+  totalPoints: number | string;
+  rules: Array<{ id: number; orderNo: number; ruleText: string }>;
+  parts: BuilderPart[];
+};
+
+export type ExamBuilderList = {
+  data: Array<{ id: number; courseCode: string; formNo: string; title: string }>;
+  pagination: { page: number; limit: number; total: number; totalPages: number };
+};
