@@ -2,7 +2,8 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, ChevronRight, Search } from "lucide-react";
+import { ChevronRight, Search } from "lucide-react";
+import NotificationBell from "@/components/NotificationBell";
 import WorkspaceSidebar, { type WorkspaceAccount, type WorkspaceSection } from "@/components/WorkspaceSidebar";
 import { ApiError, apiFetch } from "@/lib/api";
 import { clearSessionAccount, getCachedSessionAccount, getSessionAccount } from "@/lib/session";
@@ -52,7 +53,7 @@ export default function WorkspacePageFrame({ active, title, requireAdmin = false
       <main className="main-area">
         <header className="topbar">
           <div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14} /><b>{title}</b></div>
-          <div className="topbar-actions"><label className="global-search"><Search size={15} /><input aria-label="Tìm nhanh" placeholder="Tìm nhanh..." /><kbd>⌘ K</kbd></label><button className="icon-button bell-button" aria-label="Thông báo"><Bell size={18} /><i /></button><div className="top-avatar" title={account.fullName}>{account.fullName.split(/\s+/).map((part) => part[0]).slice(-2).join("").toUpperCase() || "U"}</div></div>
+          <div className="topbar-actions"><label className="global-search"><Search size={15} /><input aria-label="Tìm nhanh" placeholder="Tìm nhanh..." /><kbd>⌘ K</kbd></label><NotificationBell role={account.role} email={account.email} /><div className="top-avatar" title={account.fullName}>{account.fullName.split(/\s+/).map((part) => part[0]).slice(-2).join("").toUpperCase() || "U"}</div></div>
         </header>
         {forbidden ? <div className="content-wrap"><section className="admin-restricted"><b>Khu vực dành cho quản trị viên</b><span>Tài khoản hiện tại không có quyền truy cập trang {title.toLowerCase()}.</span></section></div> : children(account)}
       </main>

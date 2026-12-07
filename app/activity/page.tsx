@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { Activity, ChevronLeft, ChevronRight, Clock3, Search, ShieldAlert, X } from "lucide-react";
 import DropdownSelect from "@/components/DropdownSelect";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
+import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import { ApiError, apiFetch } from "@/lib/api";
 
 type ActivityEntry = { id: number; actorId: number | null; actorEmail: string | null; action: string; entityType: string | null; entityId: string | null; metadata: unknown; ipAddress: string | null; userAgent: string | null; createdAt: string; actor: { id: number; email: string; fullName: string; role: string } | null };
@@ -33,6 +34,7 @@ export default function ActivityPage() {
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<ActivityEntry | null>(null);
   const [purging, setPurging] = useState(false);
+  const [confirmPurge, setConfirmPurge] = useState(false);
 
   const loadEntries = useCallback(async (targetPage = page) => {
     setLoading(true); setError("");
@@ -63,17 +65,16 @@ export default function ActivityPage() {
   const actionOptions = useMemo(() => [{ value: "", label: "Tất cả hoạt động" }, ...actions.map((value) => ({ value, label: labelAction(value) }))], [actions]);
 
   async function purgeOldEntries() {
-    if (!window.confirm("Dọn các nhật ký cũ hơn thời hạn lưu trong Cài đặt? Thao tác này không thể hoàn tác.")) return;
     setPurging(true); setError("");
     try { const result = await apiFetch<{ deleted: number }>("/api/v1/activities/purge", { method: "POST" }); setNotice(`Đã dọn ${result.deleted} bản ghi nhật ký.`); await loadEntries(1); await loadSummary(days); }
     catch (cause) { setError(messageFor(cause)); }
-    finally { setPurging(false); }
+    finally { setPurging(false); setConfirmPurge(false); }
   }
 
   function applyFilters(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setPage(1); setAppliedSearch(search.trim()); }
 
   return <WorkspacePageFrame active="activity" title="Hoạt động" requireAdmin>{() => <div className="content-wrap">
-    <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot" />QUẢN TRỊ <span className="eyebrow-separator">/</span> NHẬT KÝ</div><h1>Hoạt động</h1><p>Tra cứu các sự kiện đăng nhập, thay đổi tài khoản và cài đặt hệ thống.</p></div><div className="heading-actions"><button className="secondary-button" onClick={() => void purgeOldEntries()} disabled={purging}><ShieldAlert size={15} />{purging ? "Đang dọn..." : "Dọn nhật ký cũ"}</button></div></div>
+    <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot" />QUẢN TRỊ <span className="eyebrow-separator">/</span> NHẬT KÝ</div><h1>Hoạt động</h1><p>Tra cứu các sự kiện đăng nhập, thay đổi tài khoản và cài đặt hệ thống.</p></div><div className="heading-actions"><button className="secondary-button" onClick={() => setConfirmPurge(true)} disabled={purging}><ShieldAlert size={15} />{purging ? "Đang dọn..." : "Dọn nhật ký cũ"}</button></div></div>
     {error && <div className="api-error" role="alert">{error}</div>}{notice && <div className="management-notice"><Activity size={15} />{notice}<button onClick={() => setNotice("")} aria-label="Đóng thông báo"><X size={14} /></button></div>}
     <section className="activity-summary-row"><article className="stat-card"><div className="stat-top"><span>Hoạt động trong {days} ngày</span><span className="stat-icon violet"><Activity size={17} /></span></div><div className="stat-value">{summary?.total ?? "—"}<span className="stat-unit">sự kiện</span></div><div className="stat-foot">Tổng hợp từ nhật ký BE</div></article><article className="stat-card"><div className="stat-top"><span>Loại hoạt động</span><span className="stat-icon blue"><Clock3 size={17} /></span></div><div className="stat-value">{Object.keys(summary?.byAction ?? {}).length}<span className="stat-unit">loại</span></div><div className="stat-foot">Có ghi nhận trong kỳ</div></article><div className="activity-window"><label>Khoảng tổng hợp<DropdownSelect value={days} options={[{ value: "7", label: "7 ngày qua" }, { value: "30", label: "30 ngày qua" }, { value: "90", label: "90 ngày qua" }, { value: "365", label: "365 ngày qua" }]} onChange={setDays} ariaLabel="Khoảng tổng hợp" className="dropdown-field" /></label></div></section>
     <section className="question-panel management-panel activity-panel"><div className="panel-heading"><div><div className="panel-title-line"><h2>Nhật ký hoạt động</h2><span className="count-pill">{total}</span></div><p>Nhật ký mới nhất hiển thị trước; mở từng dòng để xem metadata.</p></div><form className="management-toolbar" onSubmit={applyFilters}><label className="table-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm email người thao tác..." /></label><button className="secondary-button" type="submit">Tìm</button></form></div>
@@ -81,6 +82,7 @@ export default function ActivityPage() {
       <div className="table-scroll"><table className="mobile-card-table management-table activity-table"><thead><tr><th>THỜI GIAN</th><th>NGƯỜI THỰC HIỆN</th><th>HOẠT ĐỘNG</th><th>ĐỐI TƯỢNG</th><th>CHI TIẾT</th></tr></thead><tbody>{entries.map((entry) => <tr key={entry.id}><td>{new Date(entry.createdAt).toLocaleString("vi-VN")}</td><td><b>{entry.actor?.fullName ?? "Khách"}</b><small>{entry.actorEmail ?? "Không xác định"}</small></td><td><span className="activity-action-pill">{labelAction(entry.action)}</span><small>{entry.action}</small></td><td>{entry.entityType ? <span className="exam-code">{entry.entityType}{entry.entityId ? ` · ${entry.entityId}` : ""}</span> : "—"}</td><td><button className="text-action" onClick={() => setSelected(entry)}>Xem chi tiết</button></td></tr>)}{!loading && entries.length === 0 && <tr><td colSpan={5}><div className="empty-state">Không có hoạt động phù hợp với bộ lọc.</div></td></tr>}{loading && <tr><td colSpan={5}><div className="empty-state">Đang tải nhật ký...</div></td></tr>}</tbody></table></div>
       <div className="table-footer"><span>Trang <b>{page}</b> · Hiển thị <b>{entries.length}</b> trong <b>{total}</b> hoạt động</span><div className="pagination"><button disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))} aria-label="Trang trước"><ChevronLeft size={14} /></button><span>{page} / {totalPages}</span><button disabled={page >= totalPages} onClick={() => setPage((value) => Math.min(totalPages, value + 1))} aria-label="Trang sau"><ChevronRight size={14} /></button></div></div>
     </section>
+    {confirmPurge && <ConfirmDeleteDialog title="Dọn nhật ký cũ?" subject="Nhật ký quá thời hạn lưu" description="Các bản ghi cũ hơn thời hạn lưu được cấu hình sẽ bị xóa." warning="Thao tác này không thể hoàn tác." confirmLabel="Dọn nhật ký" busy={purging} onCancel={() => setConfirmPurge(false)} onConfirm={() => void purgeOldEntries()} />}
     {selected && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}><section className="question-modal management-modal" role="dialog" aria-modal="true" aria-labelledby="activity-detail-title"><div className="modal-header"><div><span className="modal-kicker">ACTIVITY #{selected.id}</span><h2 id="activity-detail-title">{labelAction(selected.action)}</h2><p>{selected.actorEmail ?? "Khách"} · {new Date(selected.createdAt).toLocaleString("vi-VN")}</p></div><button className="icon-button" onClick={() => setSelected(null)} aria-label="Đóng"><X size={17} /></button></div><div className="activity-detail-grid"><span>Đối tượng<b>{selected.entityType ?? "—"} {selected.entityId ?? ""}</b></span><span>Địa chỉ IP<b>{selected.ipAddress ?? "—"}</b></span><span>User agent<b>{selected.userAgent ?? "—"}</b></span></div><h3 className="activity-meta-title">Metadata</h3><pre className="activity-metadata">{jsonText(selected.metadata)}</pre></section></div>}
   </div>}</WorkspacePageFrame>;
 }
