@@ -189,6 +189,7 @@ a.taskItem:hover > svg { transform: translateX(2px); color: #5144b4; }
   .metricValue { min-height: 31px; font-size: 23px; }
   .metric p { font-size: 12px; }
   .panel :global(.panel-heading) { align-items: flex-start; min-height: 0; padding: 15px 13px 12px; }
+  .panel > div:first-child { align-items: flex-start; }
   .panel :global(.panel-heading h2) { font-size: 13px; }
   .panel :global(.panel-heading p) { max-width: 40ch; font-size: 11px; }
   .skillList { gap: 12px; padding: 5px 13px 15px; }
