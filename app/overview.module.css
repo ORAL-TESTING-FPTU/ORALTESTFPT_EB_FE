@@ -1,0 +1,43 @@
+.page{width:100%;padding:32px 28px 18px;color:var(--ink);}
+.heading{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin:0 0 22px;}
+.heading h1{margin:11px 0 7px;font:750 27px/1.2 var(--font-display);letter-spacing:-.8px;color:#202b3a;}
+.heading p{margin:0;color:#8994a2;font-size:11px;}
+.heading>button{flex:none;}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:18px;}
+.contentGrid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:15px;margin-bottom:16px;}
+.panel{min-width:0;overflow:hidden;}
+.panel>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.panel h2{margin:0;color:#344052;font-size:12px;font-weight:700;}
+.panel p{margin:5px 0 0;color:#99a3af;font-size:9px;}
+.totalBadge{padding:5px 8px;border-radius:6px;background:#f0eeff;color:#675bdb;font-size:9px;font-weight:700;white-space:nowrap;}
+.skillList{display:grid;gap:13px;padding:16px 20px 18px;}
+.skillRow{display:grid;gap:7px;}
+.skillMeta{display:flex;align-items:center;justify-content:space-between;color:#687586;font-size:10px;}
+.skillMeta b{color:#354253;font-size:10px;}
+.track{height:6px;overflow:hidden;border-radius:99px;background:#f0f2f5;}
+.track>span{display:block;height:100%;min-width:0;border-radius:inherit;background:linear-gradient(90deg,#8377f1,#5e52d5);transition:width .25s ease;}
+.textLink{display:inline-flex;align-items:center;gap:4px;color:#675bdb;font-size:9px;font-weight:650;white-space:nowrap;}
+.textLink:hover{text-decoration:underline;}
+.recentList{padding:3px 16px 10px;}
+.recentItem{min-height:55px;display:flex;align-items:center;gap:10px;border-top:1px solid #f0f2f5;}
+.recentItem:first-child{border-top:0;}
+.recentItem:hover .formCopy b{color:#5f53d6;}
+.formIcon{width:31px;height:31px;display:grid;place-items:center;flex:none;border-radius:8px;background:#eef5ff;color:#5285cf;}
+.formCopy{min-width:0;display:grid;gap:4px;flex:1;}
+.formCopy b{overflow:hidden;color:#3c4858;font-size:10px;font-weight:650;text-overflow:ellipsis;white-space:nowrap;}
+.formCopy small{color:#9ba4af;font-size:8px;}
+.recentItem time{flex:none;color:#9ba4af;font-size:8px;}
+.emptyHint{margin:0;padding:16px 4px;color:#9aa3ae;font-size:9px;line-height:1.5;}
+.shortcuts{margin-bottom:0;}
+.shortcutGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:2px 16px 16px;}
+.shortcut{min-width:0;min-height:65px;display:flex;align-items:center;gap:9px;padding:10px;border:1px solid #edf0f3;border-radius:9px;transition:border-color .15s,background .15s;}
+.shortcut:hover{border-color:#d8d3ff;background:#fbfaff;}
+.shortcut>span:first-child{flex:none;}
+.shortcut>span:nth-child(2){min-width:0;display:grid;gap:4px;flex:1;}
+.shortcut b{color:#3e4a5b;font-size:9px;}
+.shortcut small{overflow:hidden;color:#9ba4af;font-size:8px;text-overflow:ellipsis;white-space:nowrap;}
+.shortcut>svg{flex:none;color:#9ba4af;}
+.spinning{animation:spin .9s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(max-width:1050px){.page{padding-left:22px;padding-right:22px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.contentGrid{grid-template-columns:1fr;}}
+@media(max-width:600px){.page{padding:23px 13px 16px}.heading{align-items:flex-start;flex-direction:column;gap:13px}.heading h1{font-size:22px}.heading>button{align-self:stretch;justify-content:center}.stats{gap:8px}.contentGrid{gap:10px}.skillList{padding:14px}.recentList{padding-left:12px;padding-right:12px}.recentItem time{display:none}.shortcutGrid{grid-template-columns:1fr;padding-left:12px;padding-right:12px}.shortcut{min-height:57px}}

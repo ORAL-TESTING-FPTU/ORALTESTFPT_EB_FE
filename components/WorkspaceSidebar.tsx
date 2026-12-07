@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 
 export type WorkspaceAccount = { id: number; email: string; fullName: string; role: "ADMIN" | "MANAGER" };
-export type WorkspaceSection = "questions" | "exams" | "topics" | "users" | "activity" | "settings";
+export type WorkspaceSection = "overview" | "questions" | "exams" | "topics" | "users" | "activity" | "settings";
 
 export default function WorkspaceSidebar({
   account,
@@ -34,8 +34,8 @@ export default function WorkspaceSidebar({
       <div className="workspace-switcher"><div className="workspace-avatar">P</div><span><b>PEN401 Oral</b><small>Không gian học thuật</small></span><ChevronDown size={15} /></div>
       <nav className="sidebar-nav" aria-label="Điều hướng chính">
         <p className="nav-label">KHÔNG GIAN LÀM VIỆC</p>
-        <Link className="nav-item" href="/"><LayoutDashboard size={17} /><span>Tổng quan</span></Link>
-        <Link className={`nav-item ${active === "questions" ? "active" : ""}`} href="/"><FileQuestion size={17} /><span>Kho câu hỏi</span>{typeof questionCount === "number" && <span className="nav-count">{questionCount}</span>}</Link>
+        <Link className={`nav-item ${active === "overview" ? "active" : ""}`} href="/"><LayoutDashboard size={17} /><span>Tổng quan</span></Link>
+        <Link className={`nav-item ${active === "questions" ? "active" : ""}`} href="/questions"><FileQuestion size={17} /><span>Kho câu hỏi</span>{typeof questionCount === "number" && <span className="nav-count">{questionCount}</span>}</Link>
         <Link className={`nav-item ${active === "exams" ? "active" : ""}`} href="/exam-forms"><ClipboardList size={17} /><span>Bộ đề thi</span></Link>
         <Link className={`nav-item ${active === "topics" ? "active" : ""}`} href="/topics"><Boxes size={17} /><span>Chủ đề & Unit</span></Link>
         <p className="nav-label nav-spaced">QUẢN TRỊ</p>
