@@ -94,6 +94,8 @@
   body { font-size: 14px; overflow-x: clip; }
   .sidebar { overflow-y: hidden; padding: 12px 14px max(10px, env(safe-area-inset-bottom)); }
   .sidebar .brand { height: 42px; min-height: 42px; margin-bottom: 12px; }
+  .sidebar .brand-mark { display: none; }
+  .sidebar .brand-logo { margin-left: 0; }
   .sidebar .brand-logo { width: 108px; max-height: 40px; }
   .sidebar .workspace-switcher { min-height: 54px; margin-bottom: 12px; padding: 8px 10px; }
   .sidebar .workspace-avatar { width: 32px; height: 32px; flex-basis: 32px; }
@@ -190,7 +192,8 @@
   .activity-panel .management-filter-row .dropdown-filter,
   .activity-panel .management-filter-row input { width: 100%; min-width: 0; }
   .activity-panel .management-filter-row input,
-  .activity-panel .management-filter-row .dropdown-trigger { height: 44px; min-height: 44px; box-sizing: border-box; }
+  .activity-panel .management-filter-row .dropdown-trigger { height: 38px; min-height: 38px; box-sizing: border-box; }
+  .activity-panel .management-filter-row .date-picker-trigger { height: 38px; min-height: 38px; }
   .activity-panel .management-filter-row .reset-filter { min-height: 44px; align-self: end; justify-self: end; margin: 0; }
   .activity-panel .table-scroll { overflow: visible; }
   .activity-panel .activity-table tbody { gap: 10px; padding: 0; }
@@ -348,6 +351,30 @@
 .notification-empty { margin: 0; padding: 22px 16px; color: #818c9b; text-align: center; font-size: 11px; line-height: 1.5; }
 .notification-footer { display: block; padding: 11px 15px; border-top: 1px solid #edf0f3; color: #5b50d6; text-align: center; text-decoration: none; font-size: 10px; font-weight: 700; }
 .notification-footer:hover { background: #f8f7ff; }
+
+.date-picker { position: relative; width: 100%; min-width: 0; }
+.date-picker-trigger { display: flex; width: 100%; height: 38px; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; padding: 0 9px; border: 1px solid #e4e8ed; border-radius: 7px; background: #fff; color: #465264; text-align: left; font-size: 10px; }
+.date-picker-trigger:hover,.date-picker.is-open .date-picker-trigger { border-color: #c9c4f4; background: #fdfdff; }
+.date-picker-trigger:focus-visible { outline: 0; border-color: #aaa1ff; box-shadow: 0 0 0 3px #6d5ce714; }
+.date-picker-trigger svg { flex: none; color: #8993a0; }
+.date-picker-placeholder { color: #9aa3af; }
+.date-picker-popover { position: fixed; z-index: 1001; padding: 11px; border: 1px solid #e5e8ef; border-radius: 12px; background: #fff; box-shadow: 0 16px 38px #202a3a24; }
+.date-picker-header { display: grid; grid-template-columns: 34px 1fr 34px; align-items: center; gap: 6px; margin-bottom: 9px; }
+.date-picker-header b { color: #344052; text-align: center; text-transform: capitalize; font-size: 12px; font-weight: 700; }
+.date-picker-header button { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid #edf0f4; border-radius: 8px; background: #fff; color: #687586; }
+.date-picker-header button:hover { border-color: #d9d4ff; background: #f8f7ff; color: #5c50d2; }
+.date-picker-weekdays,.date-picker-days { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 3px; }
+.date-picker-weekdays { margin-bottom: 4px; }
+.date-picker-weekdays span { display: grid; height: 27px; place-items: center; color: #939dab; font-size: 9px; font-weight: 700; }
+.date-picker-day { display: grid; width: 100%; height: 32px; place-items: center; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #465264; font-size: 10px; font-variant-numeric: tabular-nums; }
+.date-picker-day:hover { border-color: #e3dfff; background: #f5f3ff; color: #5c50d2; }
+.date-picker-day.outside-month { color: #b8bec8; }
+.date-picker-day.is-today { border-color: #d9d4ff; color: #5c50d2; font-weight: 700; }
+.date-picker-day.is-selected,.date-picker-day.is-selected:hover { border-color: #6558e8; background: #6558e8; color: #fff; }
+.date-picker-day:focus-visible { outline: 2px solid #aaa1ff; outline-offset: 1px; }
+.date-picker-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #edf0f3; }
+.date-picker-footer button { min-height: 32px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: #5d51d5; font-size: 10px; font-weight: 650; }
+.date-picker-footer button:hover { background: #f5f3ff; }
 
 .delete-confirm-backdrop { z-index: 40; background: #17212f66; backdrop-filter: blur(2px); }
 .delete-confirm-modal { width: min(460px,100%); padding: 23px; border: 1px solid #eceef2; border-radius: 14px; box-shadow: 0 24px 70px #17212f2b; }
