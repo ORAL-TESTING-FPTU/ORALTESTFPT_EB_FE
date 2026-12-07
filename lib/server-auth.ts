@@ -2,7 +2,11 @@ export const sessionCookieName = "oralbank_session";
 
 export function backendApiUrl(path: string) {
   const target = (process.env.API_PROXY_TARGET ?? "http://localhost:3000").replace(/\/+$/, "");
-  return `${target}${path.startsWith("/") ? path : `/${path}`}`;
+  const apiPath = path.startsWith("/") ? path : `/${path}`;
+  const targetHasApiPrefix = /\/api\/v1$/i.test(target);
+  const pathHasApiPrefix = /^\/api\/v1(?:\/|$)/i.test(apiPath);
+  const suffix = targetHasApiPrefix && pathHasApiPrefix ? apiPath.slice("/api/v1".length) : apiPath;
+  return `${target}${suffix}`;
 }
 
 export function apiErrorMessage(payload: unknown, fallback: string): string {

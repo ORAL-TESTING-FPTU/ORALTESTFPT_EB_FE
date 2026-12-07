@@ -8,6 +8,21 @@ type LoginResponse = {
   account: { id: number; email: string; fullName: string; role: QuickRole };
 };
 
+export async function GET() {
+  if (process.env.NODE_ENV !== "development") {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
+  const configured = (role: QuickRole) => {
+    const prefix = `QUICK_LOGIN_${role}`;
+    return Boolean(process.env[`${prefix}_EMAIL`] && process.env[`${prefix}_PASSWORD`]);
+  };
+
+  return NextResponse.json({ ADMIN: configured("ADMIN"), MANAGER: configured("MANAGER") }, {
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
 export async function POST(request: Request) {
   if (process.env.NODE_ENV !== "development") {
     return NextResponse.json({ error: "Đăng nhập nhanh chỉ được bật trong môi trường dev." }, { status: 404 });
