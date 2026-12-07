@@ -5,6 +5,18 @@ export function backendApiUrl(path: string) {
   return `${target}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
+/** Keep unauthenticated login requests on the same Next proxy path as the rest of the FE API calls. */
+export function apiProxyUrl(request: Request, path: string) {
+  return new URL(path.startsWith("/") ? path : `/${path}`, request.url);
+}
+
+/** Forward only the session cookie to the same-origin API proxy, not unrelated browser cookies. */
+export function sessionCookieHeader(request: Request) {
+  const cookie = request.headers.get("cookie");
+  const session = cookie?.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${sessionCookieName}=`));
+  return session ?? null;
+}
+
 export function sessionCookieOptions(expiresAt?: string | Date) {
   return {
     httpOnly: true,

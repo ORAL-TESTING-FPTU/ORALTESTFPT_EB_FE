@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 
 export type WorkspaceAccount = { id: number; email: string; fullName: string; role: "ADMIN" | "MANAGER" };
-export type WorkspaceSection = "questions" | "exams" | "topics";
+export type WorkspaceSection = "questions" | "exams" | "topics" | "users" | "activity" | "settings";
 
 export default function WorkspaceSidebar({
   account,
@@ -22,6 +22,7 @@ export default function WorkspaceSidebar({
   onLogout: () => void;
 }) {
   const initials = account?.fullName.split(/\s+/).filter(Boolean).slice(-2).map((part) => part[0]).join("").toUpperCase() || "U";
+  const isAdmin = account?.role === "ADMIN";
   const roleName = account?.role === "ADMIN" ? "Quản trị viên" : "Quản lý";
 
   return (
@@ -36,11 +37,11 @@ export default function WorkspaceSidebar({
         <Link className="nav-item" href="/"><LayoutDashboard size={17} /><span>Tổng quan</span></Link>
         <Link className={`nav-item ${active === "questions" ? "active" : ""}`} href="/"><FileQuestion size={17} /><span>Kho câu hỏi</span>{typeof questionCount === "number" && <span className="nav-count">{questionCount}</span>}</Link>
         <Link className={`nav-item ${active === "exams" ? "active" : ""}`} href="/exam-forms"><ClipboardList size={17} /><span>Bộ đề thi</span></Link>
-        <button className={`nav-item ${active === "topics" ? "active" : ""} nav-item-disabled`} type="button" disabled title="Đang chờ API Topic riêng"><Boxes size={17} /><span>Chủ đề & Unit</span></button>
+        <Link className={`nav-item ${active === "topics" ? "active" : ""}`} href="/topics"><Boxes size={17} /><span>Chủ đề & Unit</span></Link>
         <p className="nav-label nav-spaced">QUẢN TRỊ</p>
-        <button className="nav-item nav-item-disabled" type="button" disabled><UsersRound size={17} /><span>Người dùng</span></button>
-        <button className="nav-item nav-item-disabled" type="button" disabled><Activity size={17} /><span>Hoạt động</span></button>
-        <button className="nav-item nav-item-disabled" type="button" disabled><Settings2 size={17} /><span>Cài đặt</span></button>
+        <Link className={`nav-item ${active === "users" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/users" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={!isAdmin ? "ADMIN only" : undefined}><UsersRound size={17} /><span>Người dùng</span></Link>
+        <Link className={`nav-item ${active === "activity" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/activity" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={!isAdmin ? "ADMIN only" : undefined}><Activity size={17} /><span>Hoạt động</span></Link>
+        <Link className={`nav-item ${active === "settings" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/settings" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={!isAdmin ? "ADMIN only" : undefined}><Settings2 size={17} /><span>Cài đặt</span></Link>
       </nav>
       <div className="sidebar-bottom">
         <div className="help-card"><div className="help-icon"><CircleHelp size={16} /></div><b>Cần hỗ trợ?</b><p>Xem hướng dẫn quản lý kho đề.</p><button type="button">Xem hướng dẫn <ArrowUpRight size={13} /></button></div>

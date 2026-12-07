@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import WorkspaceSidebar, { type WorkspaceAccount } from "@/components/WorkspaceSidebar";
 import { ApiError, apiFetch } from "@/lib/api";
+import { clearSessionAccount, getCachedSessionAccount, getSessionAccount } from "@/lib/session";
 
 type ExamForm = {
   id: number;
@@ -44,7 +45,7 @@ function messageFor(error: unknown) {
 
 export default function ExamFormsPage() {
   const router = useRouter();
-  const [account, setAccount] = useState<WorkspaceAccount | null>(null);
+  const [account, setAccount] = useState<WorkspaceAccount | null>(() => getCachedSessionAccount());
   const [forms, setForms] = useState<ExamForm[]>([]);
   const [page, setPage] = useState(1);
   const [totalForms, setTotalForms] = useState(0);
@@ -62,7 +63,7 @@ export default function ExamFormsPage() {
     setLoading(true);
     setError("");
     try {
-      const current = await apiFetch<WorkspaceAccount>("/api/session/me");
+      const current = await getSessionAccount();
       setAccount(current);
       const result = await apiFetch<ExamFormList>(`/api/v1/exam-forms?page=${targetPage}&limit=20`);
       setForms(result.data);
@@ -152,7 +153,7 @@ export default function ExamFormsPage() {
 
   async function logout() {
     try { await apiFetch<void>("/api/session/logout", { method: "POST" }); }
-    finally { router.replace("/login"); router.refresh(); }
+    finally { clearSessionAccount(); router.replace("/login"); router.refresh(); }
   }
 
   return (

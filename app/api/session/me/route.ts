@@ -1,13 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { backendApiUrl, sessionCookieName, sessionCookieOptions } from "@/lib/server-auth";
+import { apiProxyUrl, sessionCookieHeader, sessionCookieName, sessionCookieOptions } from "@/lib/server-auth";
 
 export async function GET(request: NextRequest) {
-  const token = request.cookies.get(sessionCookieName)?.value;
-  if (!token) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+  const cookie = sessionCookieHeader(request);
+  if (!cookie) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
 
   try {
-    const upstream = await fetch(backendApiUrl("/api/v1/auth/me"), {
-      headers: { Authorization: `Bearer ${token}` },
+    const upstream = await fetch(apiProxyUrl(request, "/api/v1/auth/me"), {
+      headers: { cookie },
       cache: "no-store",
     });
     const payload = await upstream.json().catch(() => ({ error: "Không thể đọc phiên đăng nhập." }));

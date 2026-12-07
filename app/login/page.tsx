@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, LockKeyhole, Mail, Sparkles } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
+import { clearSessionAccount, getSessionAccount } from "@/lib/session";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -16,8 +17,8 @@ export default function LoginPage() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/session/me", { cache: "no-store" })
-      .then((response) => { if (active && response.ok) router.replace("/"); })
+    getSessionAccount()
+      .then(() => { if (active) router.replace("/"); })
       .catch(() => undefined);
     return () => { active = false; };
   }, [router]);
@@ -34,6 +35,7 @@ export default function LoginPage() {
       });
       const payload = await response.json().catch(() => null) as { error?: string } | null;
       if (!response.ok) throw new Error(payload?.error ?? "Đăng nhập chưa thành công. Vui lòng thử lại.");
+      clearSessionAccount();
       router.replace("/");
       router.refresh();
     } catch (cause) {
@@ -54,6 +56,7 @@ export default function LoginPage() {
       });
       const payload = await response.json().catch(() => null) as { error?: string } | null;
       if (!response.ok) throw new Error(payload?.error ?? "Không thể đăng nhập nhanh với role này.");
+      clearSessionAccount();
       router.replace("/");
       router.refresh();
     } catch (cause) {

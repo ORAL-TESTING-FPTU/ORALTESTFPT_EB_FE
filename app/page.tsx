@@ -9,6 +9,7 @@ import {
   SlidersHorizontal, Sparkles, Target, Trash2, X,
 } from "lucide-react";
 import { apiFetch, ApiError } from "@/lib/api";
+import { clearSessionAccount, getCachedSessionAccount, getSessionAccount } from "@/lib/session";
 import WorkspaceSidebar from "@/components/WorkspaceSidebar";
 import { labelForSkill, toQuestion, type BankSection, type BankUnit, type Difficulty, type ExamFormDetail, type ExamFormListResponse, type ExamFormSummary, type ItemType, type Question, type ResponseMode, type SkillTag } from "@/lib/questions";
 
@@ -40,7 +41,7 @@ function typeFromLabel(label: string): ItemType {
 
 export default function Home() {
   const router = useRouter();
-  const [account, setAccount] = useState<{ id: number; email: string; fullName: string; role: "ADMIN" | "MANAGER" } | null>(null);
+  const [account, setAccount] = useState(() => getCachedSessionAccount());
   const [questions, setQuestions] = useState<Question[]>([]);
   const [forms, setForms] = useState<ExamFormSummary[]>([]);
   const [selectedForm, setSelectedForm] = useState<ExamFormDetail | null>(null);
@@ -74,7 +75,7 @@ export default function Home() {
     setApiState("loading");
     setApiError("");
     try {
-      const currentAccount = await apiFetch<{ id: number; email: string; fullName: string; role: "ADMIN" | "MANAGER" }>("/api/session/me");
+      const currentAccount = await getSessionAccount();
       setAccount(currentAccount);
       const result = await apiFetch<ExamFormListResponse>("/api/v1/exam-forms?page=1&limit=100");
       setForms(result.data);
@@ -193,6 +194,7 @@ export default function Home() {
     try {
       await apiFetch<void>("/api/session/logout", { method: "POST" });
     } finally {
+      clearSessionAccount();
       router.replace("/login");
       router.refresh();
     }

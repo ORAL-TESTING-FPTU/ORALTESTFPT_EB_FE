@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { backendApiUrl, sessionCookieName, sessionCookieOptions } from "@/lib/server-auth";
+import { apiProxyUrl, sessionCookieHeader, sessionCookieName, sessionCookieOptions } from "@/lib/server-auth";
 
 type QuickRole = "ADMIN" | "MANAGER";
 type LoginResponse = {
@@ -27,9 +27,12 @@ export async function POST(request: Request) {
   }
 
   try {
-    const upstream = await fetch(backendApiUrl("/api/v1/auth/login"), {
+    const headers = new Headers({ "Content-Type": "application/json" });
+    const sessionCookie = sessionCookieHeader(request);
+    if (sessionCookie) headers.set("cookie", sessionCookie);
+    const upstream = await fetch(apiProxyUrl(request, "/api/v1/auth/login"), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({ email, password }),
       cache: "no-store",
     });

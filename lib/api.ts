@@ -14,11 +14,13 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
   });
 
   if (!response.ok) {
-    const payload = await response.json().catch(() => null) as { error?: string } | null;
+    const payload = await response.json().catch(() => null) as { error?: string; details?: string } | null;
     if (response.status === 401 && apiPath.startsWith("/api/v1/") && typeof window !== "undefined") {
       window.dispatchEvent(new Event("oralbank:unauthorized"));
     }
-    throw new ApiError(payload?.error ?? response.statusText ?? "Không thể kết nối API", response.status);
+    const message = payload?.error ?? response.statusText ?? "Không thể kết nối API";
+    const details = typeof payload?.details === "string" ? payload.details.trim() : "";
+    throw new ApiError(details ? `${message}: ${details}` : message, response.status);
   }
 
   if (response.status === 204) return undefined as T;

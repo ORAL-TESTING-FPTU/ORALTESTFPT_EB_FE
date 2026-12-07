@@ -10,6 +10,7 @@ import {
 import DropdownSelect, { type DropdownOption } from "@/components/DropdownSelect";
 import WorkspaceSidebar, { type WorkspaceAccount } from "@/components/WorkspaceSidebar";
 import { ApiError, apiFetch } from "@/lib/api";
+import { clearSessionAccount, getCachedSessionAccount, getSessionAccount } from "@/lib/session";
 import type { BuilderAnswerKey, BuilderItem, BuilderSection, BuilderStimulus, ExamBuilderList, ExamBuilderTemplate } from "@/lib/exam-builder";
 
 type SourceQuestion = { item: BuilderItem; section: BuilderSection; partTitle: string; formTitle: string };
@@ -61,7 +62,7 @@ function answerKeyPayload(answerKey: BuilderAnswerKey) {
 
 export default function ConfigureExamPage({ formId }: { formId: number }) {
   const router = useRouter();
-  const [account, setAccount] = useState<WorkspaceAccount | null>(null);
+  const [account, setAccount] = useState<WorkspaceAccount | null>(() => getCachedSessionAccount());
   const [template, setTemplate] = useState<ExamBuilderTemplate | null>(null);
   const [selectedSectionId, setSelectedSectionId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -86,7 +87,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
     setLoading(true);
     setError("");
     try {
-      const currentAccount = await apiFetch<WorkspaceAccount>("/api/session/me");
+      const currentAccount = await getSessionAccount();
       setAccount(currentAccount);
       const result = await apiFetch<ExamBuilderTemplate>(`/api/v1/exam-forms/${formId}`);
       setTemplate(result);
@@ -246,7 +247,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
 
   async function logout() {
     try { await apiFetch<void>("/api/session/logout", { method: "POST" }); }
-    finally { router.replace("/login"); router.refresh(); }
+    finally { clearSessionAccount(); router.replace("/login"); router.refresh(); }
   }
 
   function showAutomaticFeature() {
