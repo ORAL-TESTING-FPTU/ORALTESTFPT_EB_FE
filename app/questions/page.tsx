@@ -11,6 +11,7 @@ import {
 import { apiFetch, ApiError } from "@/lib/api";
 import { clearSessionAccount, getCachedSessionAccount, getSessionAccount } from "@/lib/session";
 import WorkspaceSidebar from "@/components/WorkspaceSidebar";
+import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import { labelForSkill, toQuestion, type BankSection, type BankUnit, type Difficulty, type ExamFormDetail, type ExamFormListResponse, type ExamFormSummary, type ItemType, type Question, type ResponseMode, type SkillTag } from "@/lib/questions";
 
 const difficultyText: Record<Difficulty, string> = {
@@ -56,6 +57,8 @@ export default function Home() {
   const [difficulty, setDifficulty] = useState("Tất cả mức độ");
   const [modalQuestion, setModalQuestion] = useState<Question | null | "new">(null);
   const [showFilters, setShowFilters] = useState(false);
+  const [pendingDeleteQuestion, setPendingDeleteQuestion] = useState<Question | null>(null);
+  const [deletingQuestion, setDeletingQuestion] = useState(false);
   const [notice, setNotice] = useState("");
 
   const loadForm = useCallback(async (formId: number) => {
@@ -177,7 +180,7 @@ export default function Home() {
   }
 
   async function deleteQuestion(question: Question) {
-    if (!window.confirm(`Xóa ${question.number} khỏi bộ đề trên backend?`)) return;
+    setDeletingQuestion(true);
     try {
       await apiFetch(`/api/v1/items/${question.id}`, { method: "DELETE" });
       if (selectedForm) await loadForm(selectedForm.id);
@@ -187,6 +190,9 @@ export default function Home() {
       setApiError(getErrorMessage(error));
       setNotice(`Không xóa được: ${getErrorMessage(error)}`);
       window.setTimeout(() => setNotice(""), 5000);
+    } finally {
+      setDeletingQuestion(false);
+      setPendingDeleteQuestion(null);
     }
   }
 
@@ -259,7 +265,7 @@ export default function Home() {
             </div>}
             <div className="section-tabs" role="tablist" aria-label="Lọc theo phần thi">{sectionFilterOptions.map((option) => <button key={option} role="tab" aria-selected={section === option} className={section === option ? "tab-active" : ""} onClick={() => setSection(option)}>{option === "Tất cả phần" ? "Tất cả" : `Phần ${option}`}</button>)}</div>
             <div className="table-scroll"><table><thead><tr><th className="check-col"><input type="checkbox" aria-label="Chọn tất cả" /></th><th>CÂU HỎI <ChevronDown size={12} /></th><th>DẠNG</th><th>KỸ NĂNG</th><th>UNIT</th><th>ĐỘ KHÓ</th><th>ĐIỂM</th><th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>
-              {filteredQuestions.map((question) => <tr key={question.id}><td className="check-col"><input type="checkbox" aria-label={`Chọn ${question.number}`} /></td><td><button className="question-cell" onClick={() => setModalQuestion(question)}><span className={`question-icon ${question.type.toLowerCase()}`}><FileQuestion size={16} /></span><span><b>{question.prompt}</b><small>{question.number} <span>·</span> {selectedForm?.formNo ?? ""} <span>·</span> Phần {question.section}</small></span></button></td><td><span className={`type-pill ${question.type.toLowerCase()}`}>{question.typeLabel}</span></td><td><span className="skill-label"><i className={`skill-dot ${question.skill.toLowerCase()}`} />{labelForSkill(question.skill)}</span></td><td><span className="unit-chip">{question.unit === null ? "—" : `U${question.unit}`}</span></td><td>{question.difficulty ? <span className={`difficulty ${question.difficulty.toLowerCase()}`}><i />{difficultyText[question.difficulty]}</span> : <span className="muted">—</span>}</td><td><b className="points">{question.points}</b><span className="point-unit"> điểm</span></td><td><div className="row-actions"><button aria-label={`Sửa ${question.number}`} onClick={() => setModalQuestion(question)}><Settings2 size={15} /></button><button aria-label={`Xóa ${question.number}`} onClick={() => void deleteQuestion(question)}><Trash2 size={15} /></button></div></td></tr>)}
+              {filteredQuestions.map((question) => <tr key={question.id}><td className="check-col"><input type="checkbox" aria-label={`Chọn ${question.number}`} /></td><td><button className="question-cell" onClick={() => setModalQuestion(question)}><span className={`question-icon ${question.type.toLowerCase()}`}><FileQuestion size={16} /></span><span><b>{question.prompt}</b><small>{question.number} <span>·</span> {selectedForm?.formNo ?? ""} <span>·</span> Phần {question.section}</small></span></button></td><td><span className={`type-pill ${question.type.toLowerCase()}`}>{question.typeLabel}</span></td><td><span className="skill-label"><i className={`skill-dot ${question.skill.toLowerCase()}`} />{labelForSkill(question.skill)}</span></td><td><span className="unit-chip">{question.unit === null ? "—" : `U${question.unit}`}</span></td><td>{question.difficulty ? <span className={`difficulty ${question.difficulty.toLowerCase()}`}><i />{difficultyText[question.difficulty]}</span> : <span className="muted">—</span>}</td><td><b className="points">{question.points}</b><span className="point-unit"> điểm</span></td><td><div className="row-actions"><button aria-label={`Sửa ${question.number}`} onClick={() => setModalQuestion(question)}><Settings2 size={15} /></button><button aria-label={`Xóa ${question.number}`} onClick={() => setPendingDeleteQuestion(question)}><Trash2 size={15} /></button></div></td></tr>)}
               {filteredQuestions.length === 0 && <tr><td colSpan={8}><div className="empty-state"><Search size={20} /><b>{apiState === "loading" ? "Đang tải câu hỏi từ BE..." : apiState === "empty" ? "Backend chưa có bộ đề thi" : apiState === "error" ? "Không lấy được dữ liệu từ BE" : "Không tìm thấy câu hỏi"}</b><span>{apiState === "empty" ? "Hãy chạy seed Form 01 trong repo BE để nạp dữ liệu mẫu." : apiState === "error" ? "Kiểm tra BE, database và cấu hình API_PROXY_TARGET." : "Thử đổi từ khóa hoặc xóa bộ lọc đang dùng."}</span></div></td></tr>}
             </tbody></table></div>
             <div className="table-footer"><span>Hiển thị <b>{filteredQuestions.length === 0 ? 0 : 1}–{filteredQuestions.length}</b> trong <b>{filteredQuestions.length}</b> câu hỏi</span><div className="pagination"><button aria-label="Trang trước" disabled><ChevronLeft size={15} /></button><button className="page-current">1</button><button aria-label="Trang tiếp theo" disabled><ChevronRight size={15} /></button><span>Trang 1 / 1</span></div></div>
@@ -291,6 +297,7 @@ export default function Home() {
           </form>
         </div>
       )}
+      {pendingDeleteQuestion && <ConfirmDeleteDialog title="Xóa câu hỏi khỏi bộ đề?" subject={`Câu ${pendingDeleteQuestion.number}`} detail={pendingDeleteQuestion.prompt} description="Câu hỏi này sẽ bị gỡ khỏi bộ đề hiện tại." warning="Nội dung câu hỏi và đáp án mẫu đã lưu trong bộ đề sẽ bị xóa." confirmLabel="Xóa câu hỏi" busy={deletingQuestion} onCancel={() => setPendingDeleteQuestion(null)} onConfirm={() => void deleteQuestion(pendingDeleteQuestion)} />}
       {notice && <div className="toast"><Sparkles size={16} />{notice}<button onClick={() => setNotice("")} aria-label="Đóng thông báo"><X size={15} /></button></div>}
     </div>
   );
