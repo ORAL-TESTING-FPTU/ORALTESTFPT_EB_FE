@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Bell, CheckCheck } from "lucide-react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api";
@@ -24,7 +24,19 @@ export default function NotificationBell({ role, email }: { role: string; email:
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [popoverStyle, setPopoverStyle] = useState<CSSProperties>({});
   const key = storageKey(email);
+
+  const positionPopover = useCallback(() => {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const viewportWidth = window.innerWidth;
+    const width = Math.min(360, viewportWidth - 24);
+    const left = Math.max(12, Math.min(rect.right - width, viewportWidth - width - 12));
+    const top = rect.bottom + 8;
+    setPopoverStyle({ left, top, width, maxHeight: Math.max(180, window.innerHeight - top - 16) });
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -56,12 +68,15 @@ export default function NotificationBell({ role, email }: { role: string; email:
 
   useEffect(() => {
     if (!open) return;
+    const reposition = () => window.requestAnimationFrame(positionPopover);
     const onPointerDown = (event: PointerEvent) => { if (!rootRef.current?.contains(event.target as Node)) setOpen(false); };
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    window.addEventListener("resize", reposition);
+    window.addEventListener("scroll", reposition, true);
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
-    return () => { document.removeEventListener("pointerdown", onPointerDown); document.removeEventListener("keydown", onKeyDown); };
-  }, [open]);
+    return () => { window.removeEventListener("resize", reposition); window.removeEventListener("scroll", reposition, true); document.removeEventListener("pointerdown", onPointerDown); document.removeEventListener("keydown", onKeyDown); };
+  }, [open, positionPopover]);
 
   if (role !== "ADMIN") return null;
   const unread = items.filter((item) => item.id > seenThrough).length;
@@ -72,10 +87,10 @@ export default function NotificationBell({ role, email }: { role: string; email:
   }
 
   return <div className="notification-root" ref={rootRef}>
-    <button className="icon-button bell-button" aria-label={unread ? `Thông báo, ${unread} chưa đọc` : "Thông báo"} aria-expanded={open} aria-haspopup="dialog" onClick={() => { const next = !open; setOpen(next); if (next) markRead(); }}>
+    <button ref={buttonRef} className="icon-button bell-button" aria-label={unread ? `Thông báo, ${unread} chưa đọc` : "Thông báo"} aria-expanded={open} aria-haspopup="dialog" onClick={() => { const next = !open; if (next) { positionPopover(); markRead(); } setOpen(next); }}>
       <Bell size={18} />{unread > 0 && <i />}
     </button>
-    {open && <section className="notification-popover" role="dialog" aria-label="Thông báo quản trị">
+    {open && <section className="notification-popover" style={popoverStyle} role="dialog" aria-label="Thông báo quản trị">
       <header className="notification-heading"><div><b>Thông báo</b><span>{unread > 0 ? `${unread} mới` : "Sự kiện quản trị gần đây"}</span></div><button type="button" onClick={markRead} title="Đánh dấu đã đọc" aria-label="Đánh dấu đã đọc"><CheckCheck size={16} /></button></header>
       {loading && items.length === 0 ? <p className="notification-empty">Đang tải hoạt động...</p> : failed && items.length === 0 ? <p className="notification-empty">Không tải được thông báo. Hãy kiểm tra quyền ADMIN và kết nối backend.</p> : items.length === 0 ? <p className="notification-empty">Chưa có sự kiện quản trị.</p> : <ul className="notification-list">{items.map((item) => <li key={item.id}>
         <span className={`notification-dot ${item.id > seenThrough ? "is-unread" : ""}`} />
