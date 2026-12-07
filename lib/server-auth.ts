@@ -5,6 +5,22 @@ export function backendApiUrl(path: string) {
   return `${target}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
+export function apiErrorMessage(payload: unknown, fallback: string): string {
+  if (typeof payload === "string" && payload.trim()) return payload.trim();
+  if (!payload || typeof payload !== "object") return fallback;
+
+  const record = payload as Record<string, unknown>;
+  for (const key of ["error", "message", "detail"]) {
+    const value = record[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (value && typeof value === "object") {
+      const nested = apiErrorMessage(value, "");
+      if (nested) return nested;
+    }
+  }
+  return fallback;
+}
+
 /** Keep unauthenticated login requests on the same Next proxy path as the rest of the FE API calls. */
 export function apiProxyUrl(request: Request, path: string) {
   return new URL(path.startsWith("/") ? path : `/${path}`, request.url);
