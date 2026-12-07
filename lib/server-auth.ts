@@ -21,7 +21,7 @@ export function apiErrorMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
-/** Keep unauthenticated login requests on the same Next proxy path as the rest of the FE API calls. */
+/** Build a same-origin URL for browser-facing requests routed through the Next proxy. */
 export function apiProxyUrl(request: Request, path: string) {
   return new URL(path.startsWith("/") ? path : `/${path}`, request.url);
 }
@@ -31,6 +31,17 @@ export function sessionCookieHeader(request: Request) {
   const cookie = request.headers.get("cookie");
   const session = cookie?.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${sessionCookieName}=`));
   return session ?? null;
+}
+
+export function sessionTokenFromRequest(request: Request) {
+  const cookie = sessionCookieHeader(request);
+  if (!cookie) return null;
+  const token = cookie.slice(sessionCookieName.length + 1);
+  try {
+    return decodeURIComponent(token) || null;
+  } catch {
+    return token || null;
+  }
 }
 
 export function sessionCookieOptions(expiresAt?: string | Date) {
