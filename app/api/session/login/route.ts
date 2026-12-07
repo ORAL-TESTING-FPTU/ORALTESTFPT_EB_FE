@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiProxyUrl, sessionCookieHeader, sessionCookieName, sessionCookieOptions } from "@/lib/server-auth";
+import { apiErrorMessage, backendApiUrl, sessionCookieName, sessionCookieOptions } from "@/lib/server-auth";
 
 type LoginResponse = { token: string; expiresAt: string; account: { id: number; email: string; fullName: string; role: "ADMIN" | "MANAGER" } };
 
@@ -12,17 +12,16 @@ export async function POST(request: Request) {
   }
 
   try {
-    const headers = new Headers({ "Content-Type": "application/json" });
-    const sessionCookie = sessionCookieHeader(request);
-    if (sessionCookie) headers.set("cookie", sessionCookie);
-    const upstream = await fetch(apiProxyUrl(request, "/api/v1/auth/login"), {
+    const upstream = await fetch(backendApiUrl("/api/v1/auth/login"), {
       method: "POST",
-      headers,
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
       cache: "no-store",
     });
     const payload = await upstream.json().catch(() => ({ error: "Không thể đọc phản hồi đăng nhập." }));
-    if (!upstream.ok) return NextResponse.json(payload, { status: upstream.status });
+    if (!upstream.ok) {
+      return NextResponse.json({ error: apiErrorMessage(payload, "Đăng nhập chưa thành công. Vui lòng thử lại.") }, { status: upstream.status });
+    }
 
     const session = payload as LoginResponse;
     if (!session.token || !session.account || !session.expiresAt) {

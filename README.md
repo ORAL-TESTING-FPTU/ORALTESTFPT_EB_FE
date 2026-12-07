@@ -33,11 +33,12 @@ QUICK_LOGIN_MANAGER_PASSWORD=
 
 - Đăng nhập qua `POST /api/v1/auth/login`; xác thực session bằng `GET /api/v1/auth/me`; logout qua `POST /api/v1/auth/logout`.
 - Nút đăng nhập nhanh gọi BE login với credentials server-side theo role đã chọn; chỉ bật trong môi trường development.
+- Trang `/` hiển thị tổng quan số câu hỏi, bộ đề, chủ đề, Unit, phân bố kỹ năng và bộ đề gần đây từ `GET /api/v1/dashboard/summary`.
+- Trang `/questions` quản lý kho câu hỏi; endpoint dashboard được triển khai cùng hợp đồng trên Fastify/PostgreSQL và Cloudflare Worker/D1.
 - Tải danh sách và chi tiết bộ đề từ `/api/v1/exam-forms`.
 - Màn `/exam-forms` hỗ trợ phân trang, xem cấu trúc, tạo, sửa và xóa bộ đề bằng API BE.
 - Thêm/sửa/xóa câu hỏi và đáp án bằng các API kho đề; các route này yêu cầu tài khoản đăng nhập.
-
-Màn “Chủ đề & Unit” đang chờ API Topic riêng; các endpoint `/units` chưa được gắn vào màn này.
+- Màn “Chủ đề & Unit” dùng API `/topics` và `/units` hiện có.
 
 ## Lệnh
 

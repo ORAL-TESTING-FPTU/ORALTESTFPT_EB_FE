@@ -6,7 +6,7 @@ export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const token = request.cookies.get(sessionCookie)?.value;
 
-  const protectedRoute = pathname === "/" || ["/exam-forms", "/topics", "/users", "/activity", "/settings"].some((route) => pathname === route || pathname.startsWith(`${route}/`));
+  const protectedRoute = pathname === "/" || ["/questions", "/exam-forms", "/topics", "/users", "/activity", "/settings"].some((route) => pathname === route || pathname.startsWith(`${route}/`));
   if (protectedRoute && !token) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
@@ -23,4 +23,4 @@ export function proxy(request: NextRequest) {
   return NextResponse.next();
 }
 
-export const config = { matcher: ["/", "/exam-forms/:path*", "/topics/:path*", "/users/:path*", "/activity/:path*", "/settings/:path*", "/api/v1/:path*"] };
+export const config = { matcher: ["/", "/questions/:path*", "/exam-forms/:path*", "/topics/:path*", "/users/:path*", "/activity/:path*", "/settings/:path*", "/api/v1/:path*"] };

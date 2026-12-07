@@ -7,6 +7,20 @@ export type SessionAccount = {
   role: "ADMIN" | "MANAGER";
 };
 
+function normalizeSessionAccount(value: unknown): SessionAccount {
+  if (!value || typeof value !== "object") throw new Error("Thông tin phiên đăng nhập không hợp lệ.");
+  const account = value as Record<string, unknown>;
+  const email = typeof account.email === "string" ? account.email : "";
+  const fullName = [account.fullName, account.full_name, account.name, email]
+    .find((candidate): candidate is string => typeof candidate === "string" && candidate.trim().length > 0)?.trim();
+  const role = account.role;
+  const id = Number(account.id);
+  if (!Number.isFinite(id) || !email || !fullName || (role !== "ADMIN" && role !== "MANAGER")) {
+    throw new Error("Backend trả về thông tin tài khoản không đầy đủ.");
+  }
+  return { id, email, fullName, role };
+}
+
 let cachedAccount: SessionAccount | null = null;
 let accountRequest: Promise<SessionAccount> | null = null;
 let generation = 0;
@@ -28,8 +42,9 @@ export function getSessionAccount() {
   if (accountRequest) return accountRequest;
 
   const requestGeneration = generation;
-  const request = apiFetch<SessionAccount>("/api/session/me")
-    .then((account) => {
+  const request = apiFetch<unknown>("/api/session/me")
+    .then((value) => {
+      const account = normalizeSessionAccount(value);
       if (generation === requestGeneration) cachedAccount = account;
       return account;
     })

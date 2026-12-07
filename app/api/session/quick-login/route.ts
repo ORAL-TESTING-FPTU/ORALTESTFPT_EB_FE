@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiProxyUrl, sessionCookieHeader, sessionCookieName, sessionCookieOptions } from "@/lib/server-auth";
+import { apiErrorMessage, backendApiUrl, sessionCookieName, sessionCookieOptions } from "@/lib/server-auth";
 
 type QuickRole = "ADMIN" | "MANAGER";
 type LoginResponse = {
@@ -7,6 +7,21 @@ type LoginResponse = {
   expiresAt: string;
   account: { id: number; email: string; fullName: string; role: QuickRole };
 };
+
+export async function GET() {
+  if (process.env.NODE_ENV !== "development") {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
+  const configured = (role: QuickRole) => {
+    const prefix = `QUICK_LOGIN_${role}`;
+    return Boolean(process.env[`${prefix}_EMAIL`] && process.env[`${prefix}_PASSWORD`]);
+  };
+
+  return NextResponse.json({ ADMIN: configured("ADMIN"), MANAGER: configured("MANAGER") }, {
+    headers: { "Cache-Control": "no-store" },
+  });
+}
 
 export async function POST(request: Request) {
   if (process.env.NODE_ENV !== "development") {
@@ -27,18 +42,15 @@ export async function POST(request: Request) {
   }
 
   try {
-    const headers = new Headers({ "Content-Type": "application/json" });
-    const sessionCookie = sessionCookieHeader(request);
-    if (sessionCookie) headers.set("cookie", sessionCookie);
-    const upstream = await fetch(apiProxyUrl(request, "/api/v1/auth/login"), {
+    const upstream = await fetch(backendApiUrl("/api/v1/auth/login"), {
       method: "POST",
-      headers,
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password }),
       cache: "no-store",
     });
-    const payload = await upstream.json().catch(() => null) as LoginResponse | { error?: string } | null;
+    const payload = await upstream.json().catch(() => null) as LoginResponse | unknown;
     if (!upstream.ok) {
-      return NextResponse.json({ error: payload && "error" in payload ? payload.error : "Tài khoản role này không đăng nhập được." }, { status: upstream.status });
+      return NextResponse.json({ error: apiErrorMessage(payload, "Tài khoản role này không đăng nhập được.") }, { status: upstream.status });
     }
 
     const session = payload as LoginResponse;

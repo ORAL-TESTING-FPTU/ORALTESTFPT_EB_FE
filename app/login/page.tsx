@@ -6,11 +6,15 @@ import { Eye, EyeOff, LockKeyhole, Mail, Sparkles } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
 import { clearSessionAccount, getSessionAccount } from "@/lib/session";
 
+type QuickRole = "ADMIN" | "MANAGER";
+
 export default function LoginPage() {
   const router = useRouter();
+  const showQuickLogin = process.env.NODE_ENV === "development";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [quickLogging, setQuickLogging] = useState<"ADMIN" | "MANAGER" | null>(null);
+  const [quickLogging, setQuickLogging] = useState<QuickRole | null>(null);
+  const [quickLoginAvailability, setQuickLoginAvailability] = useState<Record<QuickRole, boolean> | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -22,6 +26,19 @@ export default function LoginPage() {
       .catch(() => undefined);
     return () => { active = false; };
   }, [router]);
+
+  useEffect(() => {
+    if (!showQuickLogin) return;
+    let active = true;
+    fetch("/api/session/quick-login", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Không kiểm tra được cấu hình đăng nhập nhanh.");
+        return response.json() as Promise<Record<QuickRole, boolean>>;
+      })
+      .then((availability) => { if (active) setQuickLoginAvailability(availability); })
+      .catch(() => { if (active) setQuickLoginAvailability({ ADMIN: false, MANAGER: false }); });
+    return () => { active = false; };
+  }, [showQuickLogin]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,7 +62,7 @@ export default function LoginPage() {
     }
   }
 
-  async function quickLogin(role: "ADMIN" | "MANAGER") {
+  async function quickLogin(role: QuickRole) {
     setQuickLogging(role);
     setError("");
     try {
@@ -55,7 +72,12 @@ export default function LoginPage() {
         body: JSON.stringify({ role }),
       });
       const payload = await response.json().catch(() => null) as { error?: string } | null;
-      if (!response.ok) throw new Error(payload?.error ?? "Không thể đăng nhập nhanh với role này.");
+      if (!response.ok) {
+        const message = response.status === 401
+          ? "Tài khoản đăng nhập nhanh bị backend từ chối. Kiểm tra lại email và mật khẩu preset với tài khoản đã cấu hình."
+          : payload?.error ?? "Không thể đăng nhập nhanh với role này.";
+        throw new Error(message);
+      }
       clearSessionAccount();
       router.replace("/");
       router.refresh();
@@ -73,15 +95,15 @@ export default function LoginPage() {
         <div className="login-eyebrow"><Sparkles size={14} /> ORAL EXAM WORKSPACE</div>
         <h1 id="login-title">Đăng nhập OralBank</h1>
         <p className="login-intro">Sử dụng tài khoản được cấp để quản lý kho câu hỏi và đề thi.</p>
-        <div className="quick-login">
+        {showQuickLogin && <div className="quick-login">
           <span className="quick-login-label">Đăng nhập nhanh</span>
           <div className="quick-login-options">
-            {(["ADMIN", "MANAGER"] as const).map((role) => {
-              return <button key={role} type="button" className="quick-role" onClick={() => void quickLogin(role)} disabled={quickLogging !== null || loading}><span className={`quick-role-avatar ${role.toLowerCase()}`}>{role === "ADMIN" ? "A" : "M"}</span><span><b>{quickLogging === role ? "Đang đăng nhập..." : role === "ADMIN" ? "Quản trị viên" : "Quản lý"}</b><small>{quickLogging === role ? "Vui lòng đợi" : role}</small></span></button>;
-            })}
+            {(["ADMIN", "MANAGER"] as const).map((role) => (
+              <button key={role} type="button" className="quick-role" onClick={() => void quickLogin(role)} disabled={quickLogging !== null || loading || quickLoginAvailability?.[role] !== true} title={quickLoginAvailability?.[role] === false ? `Chưa cấu hình tài khoản ${role} trong môi trường dev` : undefined}><span className={`quick-role-avatar ${role.toLowerCase()}`}>{role === "ADMIN" ? "A" : "M"}</span><span><b>{quickLogging === role ? "Đang đăng nhập..." : role === "ADMIN" ? "Quản trị viên" : "Quản lý"}</b><small>{quickLogging === role ? "Vui lòng đợi" : quickLoginAvailability?.[role] === false ? "Chưa cấu hình" : role}</small></span></button>
+            ))}
           </div>
-          <p className="quick-login-hint">Chỉ dùng trong dev; BE vẫn xác thực tài khoản đã cấu hình.</p>
-        </div>
+          <p className="quick-login-hint">Preset chỉ dùng trong dev; role chưa cấu hình sẽ bị khóa. Backend vẫn xác thực tài khoản.</p>
+        </div>}
         <form className="login-form" onSubmit={submit}>
           <label htmlFor="email">Email</label>
           <div className="login-input-wrap"><Mail size={17} /><input id="email" type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@fpt.edu.vn" /></div>

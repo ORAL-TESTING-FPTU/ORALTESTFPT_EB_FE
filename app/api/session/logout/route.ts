@@ -1,15 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { apiProxyUrl, sessionCookieHeader, sessionCookieName, sessionCookieOptions } from "@/lib/server-auth";
+import { backendApiUrl, sessionCookieName, sessionCookieOptions, sessionTokenFromRequest } from "@/lib/server-auth";
 
 export async function POST(request: NextRequest) {
-  const cookie = sessionCookieHeader(request);
+  const token = sessionTokenFromRequest(request);
   let upstreamStatus = 204;
 
-  if (cookie) {
+  if (token) {
     try {
-      const upstream = await fetch(apiProxyUrl(request, "/api/v1/auth/logout"), {
+      const upstream = await fetch(backendApiUrl("/api/v1/auth/logout"), {
         method: "POST",
-        headers: { cookie },
+        headers: { authorization: `Bearer ${token}` },
         cache: "no-store",
       });
       if (!upstream.ok && upstream.status !== 401) upstreamStatus = 502;
