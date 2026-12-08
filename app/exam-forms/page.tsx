@@ -84,17 +84,27 @@ export default function ExamFormsPage() {
     try {
       const current = await getSessionAccount();
       setAccount(current);
-      const [result, subjectList, templateRows] = await Promise.all([
-        apiFetch<ExamFormList>(`/api/v1/exam-forms?page=${targetPage}&limit=20`),
+      const [firstPage, subjectList, templateRows] = await Promise.all([
+        apiFetch<ExamFormList>("/api/v1/exam-forms?page=1&limit=20"),
         apiFetch<Subject[]>("/api/v1/subjects"),
         apiFetch<ExamTemplate[]>("/api/v1/templates"),
       ]);
+      const remainingPages = await Promise.all(
+        Array.from({ length: Math.max(firstPage.pagination.totalPages - 1, 0) }, (_, index) =>
+          apiFetch<ExamFormList>(`/api/v1/exam-forms?page=${index + 2}&limit=20`),
+        ),
+      );
+      const allForms = [firstPage, ...remainingPages].flatMap((result) => result.data);
+      const scopedForms = allForms.filter((form) => form.courseCode === workspaceSubjectCode);
+      const scopedPageCount = Math.max(Math.ceil(scopedForms.length / 20), 1);
+      const selectedPage = Math.min(targetPage, scopedPageCount);
+      const pageForms = scopedForms.slice((selectedPage - 1) * 20, selectedPage * 20);
       setSubjects(subjectList);
       setTemplates(templateRows.filter((template) => template.subjectId === workspaceSubjectId));
-      setForms(result.data.filter((form) => form.courseCode === workspaceSubjectCode));
-      setPage(result.pagination.page);
-      setTotalForms(result.pagination.total);
-      setTotalPages(Math.max(result.pagination.totalPages, 1));
+      setForms(pageForms);
+      setPage(selectedPage);
+      setTotalForms(scopedForms.length);
+      setTotalPages(scopedPageCount);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) {
         router.replace("/login");
