@@ -91,7 +91,7 @@ export default function Home() {
         setApiState("empty");
         return;
       }
-      const preferred = result.data.find((form) => form.courseCode === "PEN401") ?? result.data[0];
+      const preferred = result.data[0];
       await loadForm(preferred.id);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
@@ -226,7 +226,7 @@ export default function Home() {
         <div className="content-wrap">
           <div className="page-heading">
             <div>
-              <div className="eyebrow"><span className="eyebrow-dot" />PEN401 <span className="eyebrow-separator">/</span> QUẢN LÝ NỘI DUNG</div>
+              <div className="eyebrow"><span className="eyebrow-dot" />{selectedForm?.courseCode ?? "KHO CÂU HỎI"} <span className="eyebrow-separator">/</span> QUẢN LÝ NỘI DUNG</div>
               <h1>Kho câu hỏi</h1>
               <p>Quản lý, phân loại và chuẩn hóa ngân hàng câu hỏi cho các bài thi oral.</p>
             </div>
@@ -255,7 +255,7 @@ export default function Home() {
 
           <section className="question-panel question-bank-panel">
             <div className="panel-heading">
-              <div><div className="panel-title-line"><h2>Danh sách câu hỏi</h2><span className="count-pill">{filteredQuestions.length}</span></div><p>Nội dung mẫu được dựng theo cấu trúc đề PEN401.</p></div>
+              <div><div className="panel-title-line"><h2>Danh sách câu hỏi</h2><span className="count-pill">{filteredQuestions.length}</span></div><p>Câu hỏi thuộc bộ đề {selectedForm ? `${selectedForm.courseCode} · ${selectedForm.formNo}` : "đang chọn"}.</p></div>
               <div className="panel-tools"><label className="table-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm theo nội dung, kỹ năng..." /></label><button className={`filter-button ${showFilters ? "selected" : ""}`} onClick={() => setShowFilters(!showFilters)}><SlidersHorizontal size={16} />Bộ lọc{activeFilterCount > 0 && <span className="filter-count">{activeFilterCount}</span>}</button><button className="sort-button" aria-label="Sắp xếp"><ArrowDownWideNarrow size={16} /></button></div>
             </div>
             {showFilters && <div className="filter-row">
@@ -272,7 +272,7 @@ export default function Home() {
             <div className="table-footer"><span>Hiển thị <b>{filteredQuestions.length === 0 ? 0 : 1}–{filteredQuestions.length}</b> trong <b>{filteredQuestions.length}</b> câu hỏi</span><div className="pagination"><button aria-label="Trang trước" disabled><ChevronLeft size={15} /></button><button className="page-current">1</button><button aria-label="Trang tiếp theo" disabled><ChevronRight size={15} /></button><span>Trang 1 / 1</span></div></div>
           </section>
 
-          <footer className="page-footer"><span>© 2026 OralBank <i /> PEN401 Academic Workspace</span><span><span className={`footer-status ${apiState === "connected" ? "online" : ""}`} />{apiState === "connected" ? "Dữ liệu trực tiếp từ BE" : "Kết nối backend"}<span className="footer-divider">·</span>{selectedForm?.formNo ?? "Chưa chọn bộ đề"}</span></footer>
+          <footer className="page-footer"><span>© 2026 OralBank <i /> {selectedForm?.courseCode ?? "Không gian học thuật"}</span><span><span className={`footer-status ${apiState === "connected" ? "online" : ""}`} />{apiState === "connected" ? "Dữ liệu trực tiếp từ BE" : "Kết nối backend"}<span className="footer-divider">·</span>{selectedForm?.formNo ?? "Chưa chọn bộ đề"}</span></footer>
         </div>
       </main>
 

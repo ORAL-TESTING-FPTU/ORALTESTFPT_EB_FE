@@ -275,7 +275,7 @@ export default function DashboardOverview() {
       </section>
 
       <footer className={styles.footer}>
-        <span>OralBank <i /> PEN401</span>
+          <span>OralBank <i /> Không gian học thuật</span>
         <span><span className={`${styles.statusDot} ${error && !hasData ? styles.statusError : ""}`} />{error && !hasData ? "Backend chưa đồng bộ" : loading ? "Đang tải dữ liệu" : "Đồng bộ trực tiếp với backend"}</span>
       </footer>
     </div>

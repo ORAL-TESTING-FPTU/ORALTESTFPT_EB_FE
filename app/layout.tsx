@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "OralBank — Quản lý kho đề",
-  description: "Quản lý câu hỏi và cấu trúc đề thi PEN401.",
+  description: "Quản lý câu hỏi và cấu trúc đề thi.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

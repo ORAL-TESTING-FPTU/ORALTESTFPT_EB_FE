@@ -112,7 +112,7 @@ export default function LoginPage() {
           {error && <div className="login-error" role="alert">{error}</div>}
           <button className="login-submit" type="submit" disabled={loading}>{loading ? "Đang xác thực..." : "Đăng nhập"}</button>
         </form>
-        <div className="login-footer"><span /> OralBank · PEN401 Academic Workspace <span /></div>
+        <div className="login-footer"><span /> OralBank · Không gian học thuật <span /></div>
       </section>
     </main>
   );
