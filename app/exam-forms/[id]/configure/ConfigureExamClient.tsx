@@ -291,11 +291,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
                   </div>
                   <span className="count-pill">{template.parts.length}</span>
                 </div>
-                {template.template ? (
-                  <Link href={`/templates/${template.template.id}`}>
-                    Sửa cấu trúc trong template
-                  </Link>
-                ) : (
+                {!template.template && (
                   <p>Cấu trúc chỉ đọc vì bộ đề này chưa liên kết template.</p>
                 )}
                 <div className="builder-outline-scroll">

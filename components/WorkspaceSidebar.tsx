@@ -47,14 +47,13 @@ export default function WorkspaceSidebar({
         <div className="brand-mark"><BookOpenCheck size={20} strokeWidth={2.2} /></div>
         <Image className="brand-logo" src="/fpt-education-university.webp" alt="FPT Education · FPT University" width={240} height={96} priority /><button className="sidebar-mobile-close icon-button" type="button" onClick={closeMenu} aria-label="Close menu"><X size={19} /></button>
       </div>
-      <div className="workspace-switcher" role="group" aria-label="Không gian hiện tại"><div className="workspace-avatar">O</div><span><b>OralBank</b><small>Không gian học thuật</small></span></div>
       <nav className="sidebar-nav" aria-label="Điều hướng chính">
         <p className="nav-label">KHÔNG GIAN LÀM VIỆC</p>
         <Link className={`nav-item ${active === "overview" ? "active" : ""}`} href="/"><LayoutDashboard size={17} /><span>Tổng quan</span></Link>
-        <Link className={`nav-item ${active === "questions" ? "active" : ""}`} href="/questions"><FileQuestion size={17} /><span>Kho câu hỏi</span>{typeof questionCount === "number" && <span className="nav-count">{questionCount}</span>}</Link>
-        <Link className={`nav-item ${active === "exams" ? "active" : ""}`} href="/exam-forms"><ClipboardList size={17} /><span>Bộ đề thi</span></Link>
         <Link className={`nav-item ${active === "subjects" ? "active" : ""}`} href="/subjects"><Library size={17} /><span>Môn học</span></Link>
         <Link className={`nav-item ${active === "templates" ? "active" : ""}`} href="/templates"><LayoutTemplate size={17} /><span>Template đề thi</span></Link>
+        <Link className={`nav-item ${active === "questions" ? "active" : ""}`} href="/questions"><FileQuestion size={17} /><span>Kho câu hỏi</span>{typeof questionCount === "number" && <span className="nav-count">{questionCount}</span>}</Link>
+        <Link className={`nav-item ${active === "exams" ? "active" : ""}`} href="/exam-forms"><ClipboardList size={17} /><span>Bộ đề thi</span></Link>
         <Link className={`nav-item ${active === "topics" ? "active" : ""}`} href="/topics"><Boxes size={17} /><span>Chủ đề & Unit</span></Link>
         <p className="nav-label nav-spaced">QUẢN TRỊ</p>
         <Link className={`nav-item ${active === "users" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/users" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={!isAdmin ? "ADMIN only" : undefined}><UsersRound size={17} /><span>Người dùng</span></Link>

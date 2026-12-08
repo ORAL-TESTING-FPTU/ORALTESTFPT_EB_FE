@@ -358,8 +358,17 @@ export default function TemplatesPage({
                       {rows.map((template) => (
                         <tr
                           key={template.id}
-                          className="subject-row-link"
+                          className="subject-row-link template-clickable-row"
+                          tabIndex={0}
+                          aria-label={`Mở template ${template.code}, ${template.name}`}
                           onClick={() => router.push(`/templates/${template.id}`)}
+                          onKeyDown={(event) => {
+                            if (event.target !== event.currentTarget) return;
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              router.push(`/templates/${template.id}`);
+                            }
+                          }}
                         >
                           <td data-label="Mã">
                             <span className="exam-code">{template.code}</span>
