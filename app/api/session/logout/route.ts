@@ -22,5 +22,6 @@ export async function POST(request: NextRequest) {
     ? new NextResponse(null, { status: 204 })
     : NextResponse.json({ error: "Không thể thu hồi phiên tại BE; cookie đăng nhập đã được xóa." }, { status: upstreamStatus });
   response.cookies.set(sessionCookieName, "", { ...sessionCookieOptions(), maxAge: 0 });
+  response.cookies.set("oralbank_subject", "", { path: "/", sameSite: "lax", maxAge: 0 });
   return response;
 }

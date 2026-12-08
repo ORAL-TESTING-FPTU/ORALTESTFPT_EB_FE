@@ -52,7 +52,7 @@ export default function LoginPage() {
         throw new Error(errorMessage);
       }
       clearSessionAccount();
-      router.replace("/");
+      router.replace("/workspace");
       router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Không thể kết nối đến máy chủ đăng nhập.");
@@ -64,7 +64,7 @@ export default function LoginPage() {
   useEffect(() => {
     let active = true;
     getSessionAccount()
-      .then(() => { if (active) router.replace("/"); })
+      .then(() => { if (active) router.replace("/workspace"); })
       .catch(() => undefined);
     return () => { active = false; };
   }, [router]);
@@ -114,7 +114,7 @@ export default function LoginPage() {
       const payload = await response.json().catch(() => null) as { error?: string } | null;
       if (!response.ok) throw new Error(payload?.error ?? "Đăng nhập chưa thành công. Vui lòng thử lại.");
       clearSessionAccount();
-      router.replace("/");
+      router.replace("/workspace");
       router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Không thể kết nối máy chủ đăng nhập.");
@@ -140,7 +140,7 @@ export default function LoginPage() {
         throw new Error(message);
       }
       clearSessionAccount();
-      router.replace("/");
+      router.replace("/workspace");
       router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Không thể kết nối máy chủ đăng nhập.");

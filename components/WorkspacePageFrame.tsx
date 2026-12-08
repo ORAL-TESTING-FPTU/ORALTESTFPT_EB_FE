@@ -7,6 +7,7 @@ import NotificationBell from "@/components/NotificationBell";
 import WorkspaceSidebar, { type WorkspaceAccount, type WorkspaceSection } from "@/components/WorkspaceSidebar";
 import { ApiError, apiFetch } from "@/lib/api";
 import { clearSessionAccount, getCachedSessionAccount, getSessionAccount } from "@/lib/session";
+import { clearSubjectWorkspaceCookie } from "@/lib/subject-workspace";
 
 type Props = {
   active: WorkspaceSection;
@@ -40,7 +41,7 @@ export default function WorkspacePageFrame({ active, title, requireAdmin = false
 
   async function logout() {
     try { await apiFetch<void>("/api/session/logout", { method: "POST" }); }
-    finally { clearSessionAccount(); router.replace("/login"); router.refresh(); }
+    finally { clearSubjectWorkspaceCookie(); clearSessionAccount(); router.replace("/login"); router.refresh(); }
   }
 
   if (loading) return <main className="workspace-route-loading"><span className="connection-dot" />Đang xác thực phiên làm việc...</main>;
