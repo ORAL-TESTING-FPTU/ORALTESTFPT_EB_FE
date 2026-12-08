@@ -1,120 +1,59 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Boxes, BookOpen, FileQuestion, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { BookOpen, Boxes, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import DropdownSelect from "@/components/DropdownSelect";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import { ApiError, apiFetch } from "@/lib/api";
+import type { Subject, SubjectSummary } from "@/lib/subjects";
 
-type Topic = { id: number; code: string; name: string; description: string | null; isActive: boolean; createdAt: string; updatedAt: string; _count?: { units: number } };
-type Unit = { id: number; unitNo: number; unitName: string; topicId: number | null; topic: Pick<Topic, "id" | "code" | "name"> | null; _count?: { parts: number; items: number } };
-type Tab = "topics" | "units";
-type PendingDelete = { kind: "topic"; value: Topic } | { kind: "unit"; value: Unit };
+type Topic = { id:number; subjectId:number; subject:SubjectSummary; code:string; name:string; description:string|null; isActive:boolean; _count?:{units:number} };
+type Unit = { id:number; subjectId:number; subject:SubjectSummary; unitNo:number; unitName:string; topicId:number|null; topic:Pick<Topic,"id"|"code"|"name">|null; _count?:{parts:number;items:number} };
+type PendingDelete = {kind:"topic"; value:Topic}|{kind:"unit";value:Unit};
+const errorText=(e:unknown)=>e instanceof ApiError?e.message:e instanceof Error?e.message:"Không kết nối được với API.";
 
-function getError(error: unknown) {
-  return error instanceof ApiError ? error.message : error instanceof Error ? error.message : "Không kết nối được với API.";
-}
+function TopicsContent(){
+  const router=useRouter(), pathname=usePathname(), searchParams=useSearchParams();
+  const [subjects,setSubjects]=useState<Subject[]>([]),[topics,setTopics]=useState<Topic[]>([]),[units,setUnits]=useState<Unit[]>([]);
+  const [tab,setTab]=useState<"topics"|"units">("topics"),[search,setSearch]=useState(""),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+  const [topicDialog,setTopicDialog]=useState<Topic|"new"|null>(null),[unitDialog,setUnitDialog]=useState<Unit|"new"|null>(null),[topicSubjectId,setTopicSubjectId]=useState(""),[unitSubjectId,setUnitSubjectId]=useState(""),[unitTopicId,setUnitTopicId]=useState(""),[pendingDelete,setPendingDelete]=useState<PendingDelete|null>(null),[deleting,setDeleting]=useState(false);
+  const selectedId=searchParams.get("subjectId")??"";
+  const selectedSubject=subjects.find(s=>String(s.id)===selectedId);
+  const loadData=useCallback(async()=>{
+    setLoading(true);setError("");
+    try{
+      const query=selectedId?`?subjectId=${encodeURIComponent(selectedId)}`:"";
+      const [nextSubjects,nextTopics,nextUnits]=await Promise.all([apiFetch<Subject[]>("/api/v1/subjects"),apiFetch<Topic[]>(`/api/v1/topics${query}`),apiFetch<Unit[]>(`/api/v1/units${query}`)]);
+      setSubjects(nextSubjects);setTopics(nextTopics);setUnits(nextUnits);
+    }catch(e){setError(errorText(e));}finally{setLoading(false);}
+  },[selectedId]);
+  useEffect(()=>{const t=window.setTimeout(()=>void loadData(),0);return()=>window.clearTimeout(t)},[loadData]);
+  const filteredTopics=useMemo(()=>topics.filter(t=>`${t.code} ${t.name} ${t.description??""} ${t.subject?.code??""} ${t.subject?.name??""}`.toLowerCase().includes(search.trim().toLowerCase())),[topics,search]);
+  const filteredUnits=useMemo(()=>units.filter(u=>`${u.unitNo} ${u.unitName} ${u.topic?.name??"Chưa gán chủ đề"} ${u.subject?.code??""} ${u.subject?.name??""}`.toLowerCase().includes(search.trim().toLowerCase())),[units,search]);
+  const subjectOptions=[{value:"",label:"Tất cả môn học"},...subjects.map(s=>({value:String(s.id),label:`${s.code} · ${s.name}`}))];
+  const chosenTopic=topics.filter(t=>String(t.subjectId)===unitSubjectId);
+  const topicOptions=[{value:"",label:"Chưa gán chủ đề"},...chosenTopic.map(t=>({value:String(t.id),label:`${t.code} · ${t.name}`}))];
+  function changeSubject(value:string){const params=new URLSearchParams(searchParams.toString());if(value)params.set("subjectId",value);else params.delete("subjectId");router.replace(`${pathname}${params.size?`?${params}`:""}`,{scroll:false});}
+  function openUnit(unit:Unit|"new"){setUnitDialog(unit);const sid=unit==="new"?(selectedId||String(subjects[0]?.id||"")):String(unit.subjectId);setUnitSubjectId(sid);setUnitTopicId(unit==="new"?"":unit.topicId?String(unit.topicId):"");}
+  async function saveTopic(e:FormEvent<HTMLFormElement>){e.preventDefault();const values=new FormData(e.currentTarget);const body={subjectId:Number(topicSubjectId),code:String(values.get("code")).trim(),name:String(values.get("name")).trim(),description:String(values.get("description")).trim()||null,isActive:values.get("isActive")==="on"};setSaving(true);setError("");try{if(topicDialog==="new")await apiFetch<Topic>("/api/v1/topics",{method:"POST",body:JSON.stringify(body)});else if(topicDialog)await apiFetch<Topic>(`/api/v1/topics/${topicDialog.id}`,{method:"PATCH",body:JSON.stringify(body)});setTopicDialog(null);setNotice(topicDialog==="new"?"Đã tạo chủ đề.":"Đã cập nhật chủ đề.");await loadData()}catch(e){setError(errorText(e))}finally{setSaving(false)}}
+  async function saveUnit(e:FormEvent<HTMLFormElement>){e.preventDefault();const values=new FormData(e.currentTarget);const body={subjectId:Number(unitSubjectId),unitNo:Number(values.get("unitNo")),unitName:String(values.get("unitName")).trim(),topicId:unitTopicId?Number(unitTopicId):null};setSaving(true);setError("");try{if(unitDialog==="new")await apiFetch<Unit>("/api/v1/units",{method:"POST",body:JSON.stringify(body)});else if(unitDialog)await apiFetch<Unit>(`/api/v1/units/${unitDialog.id}`,{method:"PATCH",body:JSON.stringify(body)});setUnitDialog(null);setNotice(unitDialog==="new"?"Đã tạo Unit.":"Đã cập nhật Unit.");await loadData()}catch(e){setError(errorText(e))}finally{setSaving(false)}}
+  async function toggle(topic:Topic){try{await apiFetch<Topic>(`/api/v1/topics/${topic.id}`,{method:"PATCH",body:JSON.stringify({isActive:!topic.isActive})});await loadData()}catch(e){setError(errorText(e))}}
+  async function remove(){if(!pendingDelete)return;setDeleting(true);setError("");try{await apiFetch<void>(`/api/v1/${pendingDelete.kind==="topic"?"topics":"units"}/${pendingDelete.value.id}`,{method:"DELETE"});setNotice(pendingDelete.kind==="topic"?"Đã xóa chủ đề.":"Đã xóa Unit.");setPendingDelete(null);await loadData()}catch(e){setError(errorText(e))}finally{setDeleting(false)}}
 
-export default function TopicsPage() {
-  const [topics, setTopics] = useState<Topic[]>([]);
-  const [units, setUnits] = useState<Unit[]>([]);
-  const [tab, setTab] = useState<Tab>("topics");
-  const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [topicDialog, setTopicDialog] = useState<Topic | "new" | null>(null);
-  const [unitDialog, setUnitDialog] = useState<Unit | "new" | null>(null);
-  const [unitTopicId, setUnitTopicId] = useState("");
-  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(null);
-  const [deleting, setDeleting] = useState(false);
-
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const [nextTopics, nextUnits] = await Promise.all([
-        apiFetch<Topic[]>("/api/v1/topics"),
-        apiFetch<Unit[]>("/api/v1/units"),
-      ]);
-      setTopics(nextTopics);
-      setUnits(nextUnits);
-    } catch (cause) { setError(getError(cause)); }
-    finally { setLoading(false); }
-  }, []);
-
-  useEffect(() => { const timer = window.setTimeout(() => { void loadData(); }, 0); return () => window.clearTimeout(timer); }, [loadData]);
-
-  const filteredTopics = useMemo(() => topics.filter((topic) => `${topic.code} ${topic.name} ${topic.description ?? ""}`.toLowerCase().includes(search.trim().toLowerCase())), [topics, search]);
-  const filteredUnits = useMemo(() => units.filter((unit) => `${unit.unitNo} ${unit.unitName} ${unit.topic?.name ?? "Chưa gán chủ đề"}`.toLowerCase().includes(search.trim().toLowerCase())), [units, search]);
-
-  function openUnit(unit: Unit | "new") {
-    setUnitDialog(unit);
-    setUnitTopicId(unit === "new" ? "" : unit.topicId ? String(unit.topicId) : "");
-  }
-
-  async function saveTopic(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    const body = { code: String(values.get("code")).trim(), name: String(values.get("name")).trim(), description: String(values.get("description")).trim() || null, isActive: values.get("isActive") === "on" };
-    setSaving(true); setError("");
-    try {
-      if (topicDialog === "new") await apiFetch<Topic>("/api/v1/topics", { method: "POST", body: JSON.stringify(body) });
-      else if (topicDialog) await apiFetch<Topic>(`/api/v1/topics/${topicDialog.id}`, { method: "PATCH", body: JSON.stringify(body) });
-      setTopicDialog(null); setNotice(topicDialog === "new" ? "Đã tạo chủ đề." : "Đã cập nhật chủ đề."); await loadData();
-    } catch (cause) { setError(getError(cause)); }
-    finally { setSaving(false); }
-  }
-
-  async function saveUnit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    const body = { unitNo: Number(values.get("unitNo")), unitName: String(values.get("unitName")).trim(), topicId: unitTopicId ? Number(unitTopicId) : null };
-    setSaving(true); setError("");
-    try {
-      if (unitDialog === "new") await apiFetch<Unit>("/api/v1/units", { method: "POST", body: JSON.stringify(body) });
-      else if (unitDialog) await apiFetch<Unit>(`/api/v1/units/${unitDialog.id}`, { method: "PATCH", body: JSON.stringify(body) });
-      setUnitDialog(null); setNotice(unitDialog === "new" ? "Đã tạo Unit." : "Đã cập nhật Unit."); await loadData();
-    } catch (cause) { setError(getError(cause)); }
-    finally { setSaving(false); }
-  }
-
-  async function toggleTopic(topic: Topic) {
-    setError("");
-    try { await apiFetch<Topic>(`/api/v1/topics/${topic.id}`, { method: "PATCH", body: JSON.stringify({ isActive: !topic.isActive }) }); await loadData(); }
-    catch (cause) { setError(getError(cause)); }
-  }
-
-  async function removeTopic(topic: Topic) {
-    setDeleting(true);
-    setError("");
-    try { await apiFetch<void>(`/api/v1/topics/${topic.id}`, { method: "DELETE" }); setNotice("Đã xóa chủ đề."); await loadData(); }
-    catch (cause) { setError(getError(cause)); }
-    finally { setDeleting(false); setPendingDelete(null); }
-  }
-
-  async function removeUnit(unit: Unit) {
-    setDeleting(true);
-    setError("");
-    try { await apiFetch<void>(`/api/v1/units/${unit.id}`, { method: "DELETE" }); setNotice("Đã xóa Unit."); await loadData(); }
-    catch (cause) { setError(getError(cause)); }
-    finally { setDeleting(false); setPendingDelete(null); }
-  }
-
-  const topicOptions = [{ value: "", label: "Chưa gán chủ đề" }, ...topics.map((topic) => ({ value: String(topic.id), label: `${topic.code} · ${topic.name}` }))];
-
-  return <WorkspacePageFrame active="topics" title="Chủ đề & Unit">{() => <div className="content-wrap">
-    <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot" />PEN401 <span className="eyebrow-separator">/</span> DANH MỤC HỌC TẬP</div><h1>Chủ đề & Unit</h1><p>Quản lý nhóm chủ đề và các Unit đang được dùng trong đề thi, câu hỏi.</p></div><div className="heading-actions"><button className="secondary-button" onClick={() => tab === "topics" ? setTopicDialog("new") : openUnit("new")}><Plus size={15} />{tab === "topics" ? "Tạo chủ đề" : "Tạo Unit"}</button></div></div>
-    {error && <div className="api-error" role="alert">{error}</div>}{notice && <div className="management-notice"><Boxes size={15} />{notice}<button onClick={() => setNotice("")} aria-label="Đóng thông báo"><X size={14} /></button></div>}
-    <section className="stats-grid"><article className="stat-card"><div className="stat-top"><span>Tổng chủ đề</span><span className="stat-icon violet"><Boxes size={17} /></span></div><div className="stat-value">{topics.length}<span className="stat-unit">chủ đề</span></div><div className="stat-foot">{topics.filter((topic) => topic.isActive).length} đang hoạt động</div></article><article className="stat-card"><div className="stat-top"><span>Tổng Unit</span><span className="stat-icon blue"><BookOpen size={17} /></span></div><div className="stat-value">{units.length}<span className="stat-unit">Unit</span></div><div className="stat-foot">{units.filter((unit) => unit.topicId === null).length} chưa gán chủ đề</div></article><article className="stat-card"><div className="stat-top"><span>Câu hỏi liên quan</span><span className="stat-icon mint"><FileQuestion size={17} /></span></div><div className="stat-value">{units.reduce((total, unit) => total + (unit._count?.items ?? 0), 0)}<span className="stat-unit">câu</span></div><div className="stat-foot">Tổng theo Unit hiện có</div></article><article className="stat-card"><div className="stat-top"><span>Đang hoạt động</span><span className="stat-icon amber"><Boxes size={17} /></span></div><div className="stat-value">{topics.filter((topic) => topic.isActive).length}<span className="stat-unit">chủ đề</span></div><div className="stat-foot">Có thể gán cho Unit</div></article></section>
-    <section className="question-panel management-panel"><div className="panel-heading"><div><div className="panel-title-line"><h2>Danh mục học tập</h2><span className="count-pill">{tab === "topics" ? filteredTopics.length : filteredUnits.length}</span></div><p>Dữ liệu được đọc và cập nhật trực tiếp qua API backend.</p></div><label className="table-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tab === "topics" ? "Tìm mã, tên chủ đề..." : "Tìm Unit, chủ đề..."} /></label></div>
-      <div className="section-tabs"><button className={tab === "topics" ? "tab-active" : ""} onClick={() => setTab("topics")}>Chủ đề <span className="count-pill">{topics.length}</span></button><button className={tab === "units" ? "tab-active" : ""} onClick={() => setTab("units")}>Unit <span className="count-pill">{units.length}</span></button></div>
-      {tab === "topics" ? <div className="table-scroll"><table className="mobile-card-table management-table topic-table"><thead><tr><th>MÃ CHỦ ĐỀ</th><th>TÊN CHỦ ĐỀ</th><th>MÔ TẢ</th><th>UNIT</th><th>TRẠNG THÁI</th><th>THAO TÁC</th></tr></thead><tbody>{filteredTopics.map((topic) => <tr key={topic.id}><td><span className="exam-code">{topic.code}</span></td><td><b>{topic.name}</b></td><td className="management-muted">{topic.description || "—"}</td><td>{topic._count?.units ?? units.filter((unit) => unit.topicId === topic.id).length}</td><td><span className={`status-pill ${topic.isActive ? "status-active" : "status-inactive"}`}>{topic.isActive ? "Đang hoạt động" : "Đã tắt"}</span></td><td><div className="management-actions"><button title="Chỉnh sửa" aria-label={`Sửa ${topic.code}`} onClick={() => setTopicDialog(topic)}><Pencil size={14} /></button><button title={topic.isActive ? "Tắt chủ đề" : "Bật chủ đề"} onClick={() => void toggleTopic(topic)}>{topic.isActive ? "Tắt" : "Bật"}</button><button title="Xóa" aria-label={`Xóa ${topic.code}`} onClick={() => setPendingDelete({ kind: "topic", value: topic })}><Trash2 size={14} /></button></div></td></tr>)}{!loading && filteredTopics.length === 0 && <tr><td colSpan={6}><div className="empty-state">{search ? "Không tìm thấy chủ đề phù hợp." : "Chưa có chủ đề."}</div></td></tr>}{loading && <tr><td colSpan={6}><div className="empty-state">Đang tải danh mục...</div></td></tr>}</tbody></table></div> : <div className="table-scroll"><table className="mobile-card-table management-table unit-table"><thead><tr><th>UNIT</th><th>TÊN UNIT</th><th>CHỦ ĐỀ</th><th>ĐỀ THI</th><th>CÂU HỎI</th><th>THAO TÁC</th></tr></thead><tbody>{filteredUnits.map((unit) => <tr key={unit.id}><td><span className="unit-chip">U{unit.unitNo}</span></td><td><b>{unit.unitName}</b></td><td>{unit.topic ? <span className="exam-code">{unit.topic.code} · {unit.topic.name}</span> : <span className="management-muted">Chưa gán</span>}</td><td>{unit._count?.parts ?? 0}</td><td>{unit._count?.items ?? 0}</td><td><div className="management-actions"><button title="Chỉnh sửa" aria-label={`Sửa Unit ${unit.unitNo}`} onClick={() => openUnit(unit)}><Pencil size={14} /></button><button title="Xóa" aria-label={`Xóa Unit ${unit.unitNo}`} onClick={() => setPendingDelete({ kind: "unit", value: unit })}><Trash2 size={14} /></button></div></td></tr>)}{!loading && filteredUnits.length === 0 && <tr><td colSpan={6}><div className="empty-state">{search ? "Không tìm thấy Unit phù hợp." : "Chưa có Unit."}</div></td></tr>}{loading && <tr><td colSpan={6}><div className="empty-state">Đang tải Unit...</div></td></tr>}</tbody></table></div>}
+  return <WorkspacePageFrame active="topics" title="Chủ đề & Unit">{()=> <div className="content-wrap">
+    <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot"/>{selectedSubject?.code??"TẤT CẢ MÔN HỌC"}<span className="eyebrow-separator">/</span>DANH MỤC HỌC TẬP</div><h1>Chủ đề & Unit</h1><p>Quản lý nhóm chủ đề và các Unit đang được dùng trong đề thi, câu hỏi.</p></div><div className="heading-actions"><button className="secondary-button" onClick={()=>{if(!selectedId&&!subjects.length){setError("Vui lòng tạo môn học trước.");return}setTopicSubjectId(selectedId||String(subjects[0]?.id||""));setTopicDialog("new")}}><Plus size={15}/>Tạo chủ đề</button><button className="primary-button" onClick={()=>{if(!selectedId&&!subjects.length){setError("Vui lòng tạo môn học trước.");return}openUnit("new")}}><Plus size={15}/>Tạo Unit</button></div></div>
+    {error&&<div className="api-error" role="alert">{error}</div>}{notice&&<div className="management-notice"><Boxes size={15}/>{notice}<button onClick={()=>setNotice("")} aria-label="Đóng thông báo"><X size={14}/></button></div>}
+    <section className="subject-filter"><label>Môn học<DropdownSelect value={selectedId} options={subjectOptions} onChange={changeSubject} ariaLabel="Lọc theo môn học" className="dropdown-field"/></label></section>
+    <section className="stats-grid topic-stats"><article className="stat-card"><div className="stat-top"><span>Tổng chủ đề</span><span className="stat-icon violet"><Boxes size={17}/></span></div><div className="stat-value">{topics.length}<span className="stat-unit">chủ đề</span></div><div className="stat-foot">{topics.filter(t=>t.isActive).length} đang hoạt động</div></article><article className="stat-card"><div className="stat-top"><span>Tổng Unit</span><span className="stat-icon blue"><BookOpen size={17}/></span></div><div className="stat-value">{units.length}<span className="stat-unit">Unit</span></div><div className="stat-foot">{units.filter(u=>u.topicId===null).length} chưa gán chủ đề</div></article><article className="stat-card"><div className="stat-top"><span>Câu hỏi liên quan</span><span className="stat-icon mint"><BookOpen size={17}/></span></div><div className="stat-value">{units.reduce((a,u)=>a+(u._count?.items??0),0)}<span className="stat-unit">câu</span></div><div className="stat-foot">Tổng theo Unit hiện có</div></article><article className="stat-card"><div className="stat-top"><span>Đang hoạt động</span><span className="stat-icon amber"><Boxes size={17}/></span></div><div className="stat-value">{topics.filter(t=>t.isActive).length}<span className="stat-unit">chủ đề</span></div><div className="stat-foot">Có thể gán cho Unit</div></article></section>
+    <section className="question-panel management-panel"><div className="panel-heading"><div><div className="panel-title-line"><h2>Danh mục học tập</h2><span className="count-pill">{tab==="topics"?filteredTopics.length:filteredUnits.length}</span></div><p>Dữ liệu được đọc và cập nhật trực tiếp qua API backend.</p></div><label className="table-search"><Search size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={tab==="topics"?"Tìm mã, tên chủ đề...":"Tìm Unit, chủ đề..."}/></label></div>
+      <div className="section-tabs"><button className={tab==="topics"?"tab-active":""} onClick={()=>setTab("topics")}>Chủ đề <span className="count-pill">{topics.length}</span></button><button className={tab==="units"?"tab-active":""} onClick={()=>setTab("units")}>Unit <span className="count-pill">{units.length}</span></button></div>
+      {tab==="topics"?<div className="table-scroll"><table className="mobile-card-table management-table topic-table"><thead><tr><th>MÃ CHỦ ĐỀ</th><th>TÊN CHỦ ĐỀ</th>{!selectedId&&<th>MÔN HỌC</th>}<th>MÔ TẢ</th><th>UNIT</th><th>TRẠNG THÁI</th><th>THAO TÁC</th></tr></thead><tbody>{filteredTopics.map(t=><tr key={t.id}><td data-label="Mã chủ đề"><span className="exam-code">{t.code}</span></td><td data-label="Tên chủ đề"><b>{t.name}</b></td>{!selectedId&&<td data-label="Môn học"><span className="exam-code">{t.subject?.code??"—"}</span></td>}<td data-label="Mô tả" className="management-muted">{t.description||"—"}</td><td data-label="Unit">{t._count?.units??units.filter(u=>u.topicId===t.id).length}</td><td data-label="Trạng thái"><span className={`status-pill ${t.isActive?"status-active":"status-inactive"}`}>{t.isActive?"Đang hoạt động":"Đã tắt"}</span></td><td data-label="Thao tác"><div className="management-actions"><button title="Chỉnh sửa" onClick={()=>{setTopicSubjectId(String(t.subjectId));setTopicDialog(t)}}><Pencil size={14}/></button><button onClick={()=>void toggle(t)}>{t.isActive?"Tắt":"Bật"}</button><button title="Xóa" onClick={()=>setPendingDelete({kind:"topic",value:t})}><Trash2 size={14}/></button></div></td></tr>)}{loading&&<tr><td colSpan={selectedId?6:7}><div className="empty-state">Đang tải chủ đề...</div></td></tr>}{!loading&&!filteredTopics.length&&<tr><td colSpan={selectedId?6:7}><div className="empty-state">{search?"Không tìm thấy chủ đề phù hợp.":"Chưa có chủ đề."}</div></td></tr>}</tbody></table></div>:<div className="table-scroll"><table className="mobile-card-table management-table unit-table"><thead><tr><th>UNIT</th><th>TÊN UNIT</th>{!selectedId&&<th>MÔN HỌC</th>}<th>CHỦ ĐỀ</th><th>ĐỀ THI</th><th>CÂU HỎI</th><th>THAO TÁC</th></tr></thead><tbody>{filteredUnits.map(u=><tr key={u.id}><td data-label="Unit"><span className="unit-chip">U{u.unitNo}</span></td><td data-label="Tên Unit"><b>{u.unitName}</b></td>{!selectedId&&<td data-label="Môn học"><span className="exam-code">{u.subject?.code??"—"}</span></td>}<td data-label="Chủ đề">{u.topic?<span className="exam-code">{u.topic.code} · {u.topic.name}</span>:<span className="management-muted">Chưa gán</span>}</td><td data-label="Đề thi">{u._count?.parts??0}</td><td data-label="Câu hỏi">{u._count?.items??0}</td><td data-label="Thao tác"><div className="management-actions"><button title="Chỉnh sửa" onClick={()=>openUnit(u)}><Pencil size={14}/></button><button title="Xóa" onClick={()=>setPendingDelete({kind:"unit",value:u})}><Trash2 size={14}/></button></div></td></tr>)}{loading&&<tr><td colSpan={selectedId?6:7}><div className="empty-state">Đang tải Unit...</div></td></tr>}{!loading&&!filteredUnits.length&&<tr><td colSpan={selectedId?6:7}><div className="empty-state">{search?"Không tìm thấy Unit phù hợp.":"Chưa có Unit."}</div></td></tr>}</tbody></table></div>}
     </section>
-    {topicDialog && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setTopicDialog(null); }}><section className="question-modal management-modal" role="dialog" aria-modal="true" aria-labelledby="topic-dialog-title"><div className="modal-header"><div><span className="modal-kicker">TOPIC</span><h2 id="topic-dialog-title">{topicDialog === "new" ? "Tạo chủ đề" : "Chỉnh sửa chủ đề"}</h2><p>Lưu trực tiếp vào danh mục backend.</p></div><button className="icon-button" onClick={() => setTopicDialog(null)} aria-label="Đóng"><X size={17} /></button></div><form onSubmit={(event) => void saveTopic(event)}><div className="form-grid"><label>Mã chủ đề<input name="code" required maxLength={50} defaultValue={topicDialog === "new" ? "" : topicDialog.code} placeholder="Ví dụ: READING" /></label><label>Tên chủ đề<input name="name" required maxLength={150} defaultValue={topicDialog === "new" ? "" : topicDialog.name} placeholder="Tên chủ đề" /></label><label className="form-full">Mô tả<textarea name="description" defaultValue={topicDialog === "new" ? "" : topicDialog.description ?? ""} placeholder="Mô tả ngắn" /></label><label className="management-checkbox form-full"><input name="isActive" type="checkbox" defaultChecked={topicDialog === "new" || topicDialog.isActive} /> Đang hoạt động</label></div><div className="modal-footer"><button className="secondary-button" type="button" onClick={() => setTopicDialog(null)}>Hủy</button><button className="primary-button" disabled={saving}>{saving ? "Đang lưu..." : "Lưu chủ đề"}</button></div></form></section></div>}
-    {pendingDelete && <ConfirmDeleteDialog title={pendingDelete.kind === "topic" ? "Xóa chủ đề?" : "Xóa Unit?"} subject={pendingDelete.kind === "topic" ? `${pendingDelete.value.code} · ${pendingDelete.value.name}` : `Unit ${pendingDelete.value.unitNo} · ${pendingDelete.value.unitName}`} detail={pendingDelete.kind === "topic" ? pendingDelete.value.description ?? undefined : undefined} description={pendingDelete.kind === "topic" ? "Chủ đề sẽ bị xóa khỏi danh mục học tập." : "Unit sẽ bị xóa khỏi danh mục học tập."} warning={pendingDelete.kind === "topic" ? "Các Unit thuộc chủ đề này sẽ được chuyển thành chưa gán." : "Thao tác này không thể hoàn tác."} confirmLabel={pendingDelete.kind === "topic" ? "Xóa chủ đề" : "Xóa Unit"} busy={deleting} onCancel={() => setPendingDelete(null)} onConfirm={() => void (pendingDelete.kind === "topic" ? removeTopic(pendingDelete.value) : removeUnit(pendingDelete.value))} />}
-    {unitDialog && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setUnitDialog(null); }}><section className="question-modal management-modal" role="dialog" aria-modal="true" aria-labelledby="unit-dialog-title"><div className="modal-header"><div><span className="modal-kicker">UNIT</span><h2 id="unit-dialog-title">{unitDialog === "new" ? "Tạo Unit" : "Chỉnh sửa Unit"}</h2><p>Mỗi Unit có mã số duy nhất trên toàn hệ thống.</p></div><button className="icon-button" onClick={() => setUnitDialog(null)} aria-label="Đóng"><X size={17} /></button></div><form onSubmit={(event) => void saveUnit(event)}><div className="form-grid"><label>Số Unit<input name="unitNo" type="number" min="1" required defaultValue={unitDialog === "new" ? "" : unitDialog.unitNo} /></label><label>Tên Unit<input name="unitName" required defaultValue={unitDialog === "new" ? "" : unitDialog.unitName} placeholder="Ví dụ: Unit 1" /></label><label className="form-full">Chủ đề<DropdownSelect value={unitTopicId} options={topicOptions} onChange={setUnitTopicId} ariaLabel="Chủ đề của Unit" className="dropdown-field" /></label></div><div className="modal-footer"><button className="secondary-button" type="button" onClick={() => setUnitDialog(null)}>Hủy</button><button className="primary-button" disabled={saving}>{saving ? "Đang lưu..." : "Lưu Unit"}</button></div></form></section></div>}
-  </div>}</WorkspacePageFrame>;
+    {topicDialog&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!saving)setTopicDialog(null)}}><section className="question-modal management-modal" role="dialog" aria-modal="true"><div className="modal-header"><div><span className="modal-kicker">TOPIC</span><h2>{topicDialog==="new"?"Tạo chủ đề":"Chỉnh sửa chủ đề"}</h2></div><button className="icon-button" onClick={()=>setTopicDialog(null)} aria-label="Đóng"><X size={17}/></button></div><form onSubmit={e=>void saveTopic(e)}><div className="form-grid"><label className="form-full">Môn học<DropdownSelect value={topicSubjectId} options={subjects.map(s=>({value:String(s.id),label:`${s.code} · ${s.name}`}))} onChange={setTopicSubjectId} ariaLabel="Môn học của chủ đề" className="dropdown-field"/></label><label>Mã chủ đề<input name="code" required maxLength={50} defaultValue={topicDialog==="new"?"":topicDialog.code}/></label><label>Tên chủ đề<input name="name" required maxLength={150} defaultValue={topicDialog==="new"?"":topicDialog.name}/></label><label className="form-full">Mô tả<textarea name="description" defaultValue={topicDialog==="new"?"":topicDialog.description??""}/></label><label className="management-checkbox form-full"><input name="isActive" type="checkbox" defaultChecked={topicDialog==="new"||topicDialog.isActive}/> Đang hoạt động</label></div><div className="modal-footer"><button className="secondary-button" type="button" onClick={()=>setTopicDialog(null)}>Hủy</button><button className="primary-button" disabled={saving||!topicSubjectId}>{saving?"Đang lưu...":"Lưu chủ đề"}</button></div></form></section></div>}
+    {unitDialog&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!saving)setUnitDialog(null)}}><section className="question-modal management-modal" role="dialog" aria-modal="true"><div className="modal-header"><div><span className="modal-kicker">UNIT</span><h2>{unitDialog==="new"?"Tạo Unit":"Chỉnh sửa Unit"}</h2><p>Số Unit được đánh số riêng trong từng môn học.</p></div><button className="icon-button" onClick={()=>setUnitDialog(null)} aria-label="Đóng"><X size={17}/></button></div><form onSubmit={e=>void saveUnit(e)}><div className="form-grid"><label className="form-full">Môn học<DropdownSelect value={unitSubjectId} options={subjects.map(s=>({value:String(s.id),label:`${s.code} · ${s.name}`}))} onChange={v=>{setUnitSubjectId(v);setUnitTopicId("")}} ariaLabel="Môn học của Unit" className="dropdown-field"/></label><label>Số Unit<input name="unitNo" type="number" min="1" required defaultValue={unitDialog==="new"?"":unitDialog.unitNo}/></label><label>Tên Unit<input name="unitName" required defaultValue={unitDialog==="new"?"":unitDialog.unitName}/></label><label className="form-full">Chủ đề<DropdownSelect value={unitTopicId} options={topicOptions} onChange={setUnitTopicId} ariaLabel="Chủ đề của Unit" className="dropdown-field"/></label></div><div className="modal-footer"><button className="secondary-button" type="button" onClick={()=>setUnitDialog(null)}>Hủy</button><button className="primary-button" disabled={saving||!unitSubjectId}>{saving?"Đang lưu...":"Lưu Unit"}</button></div></form></section></div>}
+    {pendingDelete&&<ConfirmDeleteDialog title={pendingDelete.kind==="topic"?"Xóa chủ đề?":"Xóa Unit?"} subject={pendingDelete.kind==="topic"?`${pendingDelete.value.code} · ${pendingDelete.value.name}`:`Unit ${pendingDelete.value.unitNo} · ${pendingDelete.value.unitName}`} description="Thao tác sẽ cập nhật danh mục học tập." warning={pendingDelete.kind==="topic"?"Các Unit thuộc chủ đề này sẽ được chuyển thành chưa gán.":"Thao tác này không thể hoàn tác."} busy={deleting} onCancel={()=>setPendingDelete(null)} onConfirm={()=>void remove()}/>}
+  </div>}</WorkspacePageFrame>
 }
+export default function TopicsPage(){return <Suspense fallback={<main className="workspace-route-loading">Đang tải danh mục...</main>}><TopicsContent/></Suspense>}

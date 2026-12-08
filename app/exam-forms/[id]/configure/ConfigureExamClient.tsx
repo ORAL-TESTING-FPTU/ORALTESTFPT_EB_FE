@@ -1,30 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft, Check, ChevronRight, Clock3, FileQuestion,
-  ListChecks, LoaderCircle, Plus, Search, Settings2, Sparkles, Trash2, X,
+  ListChecks, LoaderCircle, Plus, Search, Sparkles, X,
 } from "lucide-react";
 import DropdownSelect, { type DropdownOption } from "@/components/DropdownSelect";
 import WorkspaceSidebar, { type WorkspaceAccount } from "@/components/WorkspaceSidebar";
-import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import NotificationBell from "@/components/NotificationBell";
 import { ApiError, apiFetch } from "@/lib/api";
 import { clearSessionAccount, getCachedSessionAccount, getSessionAccount } from "@/lib/session";
-import type { BuilderAnswerKey, BuilderItem, BuilderPart, BuilderSection, BuilderStimulus, ExamBuilderList, ExamBuilderTemplate } from "@/lib/exam-builder";
+import type { BuilderAnswerKey, BuilderItem, BuilderSection, BuilderStimulus, ExamBuilderList, ExamBuilderTemplate } from "@/lib/exam-builder";
 
 type SourceQuestion = { item: BuilderItem; section: BuilderSection; partId: number; partNo: number; partTitle: string; formTitle: string };
-type StructureEditor = { kind: "part"; part: BuilderPart | null } | { kind: "section"; part: BuilderPart; section: BuilderSection | null };
-
-const partSkillOptions: DropdownOption[] = [
-  { value: "VOCAB_GRAMMAR", label: "Vocabulary and Grammar" },
-  { value: "READ_LISTEN", label: "Read, Listen and Answer" },
-  { value: "WRITE", label: "Writing" },
-  { value: "SPEAK", label: "Speaking" },
-];
-
 const skillNames: Record<BuilderItem["skillTag"], string> = {
   VOCABULARY: "Từ vựng", GRAMMAR: "Ngữ pháp", READING: "Reading", LISTENING: "Listening",
   INTEGRATED: "Integrated", WRITING: "Writing", SPEAKING: "Speaking",
@@ -89,9 +79,6 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
   const [pickerQuery, setPickerQuery] = useState("");
   const [sourcePartId, setSourcePartId] = useState("");
   const [addingItemId, setAddingItemId] = useState<number | null>(null);
-  const [structureEditor, setStructureEditor] = useState<StructureEditor | null>(null);
-  const [confirmStructureDelete, setConfirmStructureDelete] = useState(false);
-  const [savingStructure, setSavingStructure] = useState(false);
 
   const loadTemplate = useCallback(async () => {
     if (!Number.isInteger(formId) || formId <= 0) {
@@ -262,87 +249,6 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
     }
   }
 
-  async function saveStructure(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!structureEditor) return;
-    const formData = new FormData(event.currentTarget);
-    setSavingStructure(true);
-    setError("");
-    try {
-      if (structureEditor.kind === "part") {
-        const body = {
-          partNo: Number(formData.get("partNo")),
-          title: String(formData.get("title")).trim(),
-          skill: String(formData.get("skill")),
-          description: String(formData.get("description") ?? "").trim() || null,
-          timeLimitSec: Math.round(Number(formData.get("timeLimitMin")) * 60),
-          weightPct: Number(formData.get("weightPct")),
-          rawPoints: Number(formData.get("rawPoints")),
-          unitIds: structureEditor.part?.units.map(({ unit }) => unit.id) ?? [],
-        };
-        if (structureEditor.part) {
-          await apiFetch(`/api/v1/parts/${structureEditor.part.id}`, { method: "PATCH", body: JSON.stringify(body) });
-          setNotice("Đã cập nhật phần thi.");
-        } else {
-          await apiFetch(`/api/v1/exam-forms/${formId}/parts`, { method: "POST", body: JSON.stringify(body) });
-          setNotice("Đã thêm phần thi.");
-        }
-      } else {
-        const prepTime = String(formData.get("prepTimeMin") ?? "").trim();
-        const dependency = String(formData.get("dependsOnSectionId") ?? "").trim();
-        const body = {
-          code: String(formData.get("code")).trim(),
-          orderNo: Number(formData.get("orderNo")),
-          title: String(formData.get("title")).trim(),
-          instructions: String(formData.get("instructions")).trim(),
-          prepTimeSec: prepTime ? Math.round(Number(prepTime) * 60) : null,
-          timeLimitSec: Math.round(Number(formData.get("timeLimitMin")) * 60),
-          maxPoints: Number(formData.get("maxPoints")),
-          dependsOnSectionId: dependency ? Number(dependency) : null,
-        };
-        if (structureEditor.section) {
-          await apiFetch(`/api/v1/sections/${structureEditor.section.id}`, { method: "PATCH", body: JSON.stringify(body) });
-          setNotice("Đã cập nhật section.");
-        } else {
-          const created = await apiFetch<{ id: number }>(`/api/v1/parts/${structureEditor.part.id}/sections`, {
-            method: "POST",
-            body: JSON.stringify(body),
-          });
-          setSelectedSectionId(created.id);
-          setNotice("Đã thêm section.");
-        }
-      }
-      setStructureEditor(null);
-      await loadTemplate();
-    } catch (cause) {
-      setError(errorMessage(cause));
-    } finally {
-      setSavingStructure(false);
-    }
-  }
-
-  async function deleteStructure() {
-    if (!structureEditor) return;
-    const isPart = structureEditor.kind === "part";
-    const target = isPart ? structureEditor.part : structureEditor.section;
-    if (!target) return;
-    setSavingStructure(true);
-    setError("");
-    try {
-      const endpoint = isPart ? "/api/v1/parts/" + target.id : "/api/v1/sections/" + target.id;
-      await apiFetch(endpoint, { method: "DELETE" });
-      setConfirmStructureDelete(false);
-      setStructureEditor(null);
-      setNotice(isPart ? "Đã xóa phần thi và nội dung bên trong." : "Đã xóa section và nội dung bên trong.");
-      await loadTemplate();
-    } catch (cause) {
-      setConfirmStructureDelete(false);
-      setError(errorMessage(cause));
-    } finally {
-      setSavingStructure(false);
-    }
-  }
-
   async function logout() {
     try { await apiFetch<void>("/api/session/logout", { method: "POST" }); }
     finally { clearSessionAccount(); router.replace("/login"); router.refresh(); }
@@ -374,8 +280,52 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
 
             <section className="builder-workspace">
               <aside className="builder-outline">
-                <div className="builder-outline-header"><div><span className="modal-kicker">TEMPLATE ĐỀ THI</span><h2>Cấu trúc đề</h2></div><div className="builder-outline-header-actions"><button type="button" className="builder-icon-action" aria-label="Thêm phần thi" title="Thêm phần thi" onClick={() => setStructureEditor({ kind: "part", part: null })}><Plus size={15} /></button><span className="count-pill">{template.parts.length}</span></div></div>
-                <div className="builder-outline-scroll">{template.parts.map((part) => <div className="builder-part-group" key={part.id}><div className="builder-part-title"><span>{String(part.partNo).padStart(2, "0")}</span><div><b>{part.title}</b><small>{part.sections.length} section · {Math.round(part.timeLimitSec / 60)} phút</small></div><div className="builder-structure-actions"><button type="button" className="builder-icon-action" aria-label={`Sửa phần ${part.partNo}`} title="Sửa phần" onClick={() => setStructureEditor({ kind: "part", part })}><Settings2 size={13} /></button><button type="button" className="builder-icon-action" aria-label={`Thêm section vào phần ${part.partNo}`} title="Thêm section" onClick={() => setStructureEditor({ kind: "section", part, section: null })}><Plus size={13} /></button></div></div><div className="builder-section-list">{part.sections.map((section) => <div className="builder-section-row" key={section.id}><button type="button" className={`builder-section-tab ${section.id === selectedSectionId ? "selected" : ""}`} onClick={() => setSelectedSectionId(section.id)}><span><b>{section.code}</b><small>{section.title}</small></span><em>{section.items.length}</em></button><button type="button" className="builder-icon-action" aria-label={`Sửa section ${section.code}`} title="Sửa section" onClick={() => setStructureEditor({ kind: "section", part, section })}><Settings2 size={12} /></button></div>)}</div></div>)}</div>
+                <div className="builder-outline-header">
+                  <div>
+                    <span className="modal-kicker">
+                      {template.template
+                        ? `TEMPLATE · ${template.template.code}`
+                        : "CẤU TRÚC BỘ ĐỀ"}
+                    </span>
+                    <h2>{template.template?.name ?? "Cấu trúc đề"}</h2>
+                  </div>
+                  <span className="count-pill">{template.parts.length}</span>
+                </div>
+                {!template.template && (
+                  <p>Cấu trúc chỉ đọc vì bộ đề này chưa liên kết template.</p>
+                )}
+                <div className="builder-outline-scroll">
+                  {template.parts.map((part) => (
+                    <div className="builder-part-group" key={part.id}>
+                      <div className="builder-part-title">
+                        <span>{String(part.partNo).padStart(2, "0")}</span>
+                        <div>
+                          <b>{part.title}</b>
+                          <small>
+                            {part.sections.length} section · {Math.round(part.timeLimitSec / 60)} phút
+                          </small>
+                        </div>
+                      </div>
+                      <div className="builder-section-list">
+                        {part.sections.map((section) => (
+                          <div className="builder-section-row" key={section.id}>
+                            <button
+                              type="button"
+                              className={`builder-section-tab ${section.id === selectedSectionId ? "selected" : ""}`}
+                              onClick={() => setSelectedSectionId(section.id)}
+                            >
+                              <span>
+                                <b>{section.code}</b>
+                                <small>{section.title}</small>
+                              </span>
+                              <em>{section.items.length}</em>
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
                 <div className="builder-outline-footer"><span><ListChecks size={15} />Tổng câu đã xếp</span><b>{questionCount}</b></div>
               </aside>
 
@@ -393,35 +343,6 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
         </div>
       </main>
 
-      {structureEditor && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !savingStructure) setStructureEditor(null); }}>
-        <form className="question-modal structure-editor-modal" onSubmit={saveStructure}>
-          <div className="modal-header">
-            <div><span className="modal-kicker">CHỈNH SỬA CẤU TRÚC</span><h2>{structureEditor.kind === "part" ? structureEditor.part ? "Sửa phần thi" : "Thêm phần thi" : structureEditor.section ? "Sửa section" : "Thêm section"}</h2><p>Thay đổi sẽ được lưu trực tiếp vào bộ đề.</p></div>
-            <button type="button" className="icon-button" onClick={() => setStructureEditor(null)} aria-label="Đóng" disabled={savingStructure}><X size={18} /></button>
-          </div>
-          {structureEditor.kind === "part" ? <div className="form-grid">
-            <label>Số phần<input name="partNo" type="number" min="1" step="1" required defaultValue={structureEditor.part?.partNo ?? (Math.max(0, ...(template?.parts.map((part) => part.partNo) ?? [])) + 1)} /></label>
-            <label>Kỹ năng<DropdownSelect name="skill" ariaLabel="Kỹ năng phần thi" className="dropdown-field" defaultValue={structureEditor.part?.skill ?? "VOCAB_GRAMMAR"} options={partSkillOptions} /></label>
-            <label className="form-full">Tên phần<input name="title" required defaultValue={structureEditor.part?.title ?? ""} placeholder="Ví dụ: Vocabulary and Grammar" /></label>
-            <label className="form-full">Mô tả<textarea name="description" rows={2} defaultValue={structureEditor.part?.description ?? ""} /></label>
-            <label>Thời lượng (phút)<input name="timeLimitMin" type="number" min="0.1" step="0.1" required defaultValue={structureEditor.part ? structureEditor.part.timeLimitSec / 60 : 5} /></label>
-            <label>Tỷ trọng (%)<input name="weightPct" type="number" min="0" step="0.1" required defaultValue={structureEditor.part ? Number(structureEditor.part.weightPct) : 0} /></label>
-            <label>Điểm phần<input name="rawPoints" type="number" min="0" step="0.5" required defaultValue={structureEditor.part ? Number(structureEditor.part.rawPoints) : 0} /></label>
-          </div> : <div className="form-grid">
-            <label>Mã section<input name="code" required maxLength={10} defaultValue={structureEditor.section?.code ?? ""} placeholder="Ví dụ: 1 hoặc 2.1" /></label>
-            <label>Thứ tự<input name="orderNo" type="number" min="1" step="1" required defaultValue={structureEditor.section?.orderNo ?? (Math.max(0, ...structureEditor.part.sections.map((section) => section.orderNo)) + 1)} /></label>
-            <label className="form-full">Tên section<input name="title" required defaultValue={structureEditor.section?.title ?? ""} /></label>
-            <label className="form-full">Hướng dẫn<textarea name="instructions" required rows={3} defaultValue={structureEditor.section?.instructions ?? ""} /></label>
-            <label>Thời gian chuẩn bị (phút)<input name="prepTimeMin" type="number" min="0" step="0.1" defaultValue={structureEditor.section?.prepTimeSec === null || structureEditor.section?.prepTimeSec === undefined ? "" : structureEditor.section.prepTimeSec / 60} /></label>
-            <label>Thời gian làm (phút)<input name="timeLimitMin" type="number" min="0.1" step="0.1" required defaultValue={structureEditor.section ? structureEditor.section.timeLimitSec / 60 : 1} /></label>
-            <label>Điểm tối đa<input name="maxPoints" type="number" min="0" step="0.5" required defaultValue={structureEditor.section ? Number(structureEditor.section.maxPoints) : 1} /></label>
-            <label className="form-full">Phụ thuộc section<DropdownSelect name="dependsOnSectionId" ariaLabel="Section phụ thuộc" className="dropdown-field" defaultValue={structureEditor.section?.dependsOnSectionId ? String(structureEditor.section.dependsOnSectionId) : ""} options={[{ value: "", label: "Không phụ thuộc" }, ...(template?.parts.flatMap((part) => part.sections) ?? []).filter((section) => section.id !== structureEditor.section?.id).map((section) => ({ value: String(section.id), label: `${section.code} · ${section.title}` }))]} /></label>
-          </div>}
-          <div className="modal-footer">{(structureEditor.kind === "part" ? structureEditor.part !== null : structureEditor.section !== null) && <button type="button" className="structure-delete-button" onClick={() => setConfirmStructureDelete(true)} disabled={savingStructure}><Trash2 size={14} />Xóa {structureEditor.kind === "part" ? "phần thi" : "section"}</button>}<button type="button" className="secondary-button" onClick={() => setStructureEditor(null)} disabled={savingStructure}>Hủy</button><button type="submit" className="primary-button" disabled={savingStructure}><Settings2 size={15} />{savingStructure ? "Đang lưu..." : "Lưu cấu trúc"}</button></div>
-        </form>
-      </div>}
-
-      {confirmStructureDelete && structureEditor && <ConfirmDeleteDialog title={structureEditor.kind === "part" ? "Xóa phần thi?" : "Xóa section?"} subject={structureEditor.kind === "part" ? `Phần ${structureEditor.part?.partNo} · ${structureEditor.part?.title}` : `Section ${structureEditor.section?.code} · ${structureEditor.section?.title}`} description={structureEditor.kind === "part" ? "Phần thi này cùng toàn bộ nội dung bên trong sẽ bị xóa." : "Section này cùng toàn bộ nội dung bên trong sẽ bị xóa."} warning={structureEditor.kind === "part" ? "Các section, câu hỏi và nội dung liên quan của phần thi sẽ bị xóa. Thao tác này không thể hoàn tác." : "Câu hỏi, stimuli và lời nhắc giám khảo trong section sẽ bị xóa. Thao tác này không thể hoàn tác."} confirmLabel={structureEditor.kind === "part" ? "Xóa phần thi" : "Xóa section"} busy={savingStructure} onCancel={() => setConfirmStructureDelete(false)} onConfirm={() => void deleteStructure()} />}
       {pickerOpen && <div className="modal-backdrop builder-picker-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setPickerOpen(false); }}><section className="question-modal builder-picker">
         <div className="modal-header"><div><span className="modal-kicker">KHO CÂU HỎI</span><h2>Chọn câu cho Section {selectedSection?.code}</h2><p>Câu hỏi sẽ được sao chép vào đề; câu gốc trong kho vẫn giữ nguyên.</p></div><button className="icon-button" aria-label="Đóng" onClick={() => setPickerOpen(false)} disabled={busy}><X size={18} /></button></div>
         <div className="picker-controls"><label className="picker-search"><Search size={15} /><input value={pickerQuery} onChange={(event) => setPickerQuery(event.target.value)} placeholder="Tìm theo nội dung, dạng câu hoặc kỹ năng..." /></label><DropdownSelect className="picker-form-select" ariaLabel="Chọn bộ đề nguồn" value={sourceFormId} options={sourceFormOptions} onChange={(value) => { const id = Number(value); setSourceFormId(value); setSourcePartId(""); setSourceTemplate(null); void loadSourceForm(id); }} disabled={pickerLoading || sourceFormOptions.length === 0} placeholder="Chọn bộ đề nguồn" /><DropdownSelect className="picker-part-select" ariaLabel="Lọc câu hỏi theo phần thi" value={sourcePartId} options={sourcePartOptions} onChange={setSourcePartId} disabled={sourceLoading || !sourceTemplate} /></div>

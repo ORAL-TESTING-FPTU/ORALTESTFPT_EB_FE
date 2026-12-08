@@ -1,152 +1,342 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
-import DropdownSelect, { type DropdownOption } from "@/components/DropdownSelect";
 import {
-  Activity, ArrowDownWideNarrow, ArrowUpRight, Boxes, ChevronDown,
-  ChevronLeft, ChevronRight, Clock3, FileQuestion, Filter, Plus, Search, Settings2,
-  SlidersHorizontal, Sparkles, Target, Trash2, X,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import { useRouter } from "next/navigation";
+import {
+  Activity,
+  ArrowDownWideNarrow,
+  ArrowUpRight,
+  Boxes,
+  ChevronDown,
+  Clock3,
+  FileQuestion,
+  Filter,
+  Plus,
+  Search,
+  Settings2,
+  SlidersHorizontal,
+  Sparkles,
+  Target,
+  Trash2,
+  X,
 } from "lucide-react";
-import { apiFetch, ApiError } from "@/lib/api";
-import { clearSessionAccount, getCachedSessionAccount, getSessionAccount } from "@/lib/session";
-import WorkspaceSidebar from "@/components/WorkspaceSidebar";
-import NotificationBell from "@/components/NotificationBell";
+import DropdownSelect, {
+  type DropdownOption,
+} from "@/components/DropdownSelect";
+import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
-import { labelForSkill, toQuestion, type BankSection, type BankUnit, type Difficulty, type ExamFormDetail, type ExamFormListResponse, type ExamFormSummary, type ItemType, type Question, type ResponseMode, type SkillTag } from "@/lib/questions";
+import { ApiError, apiFetch } from "@/lib/api";
+import {
+  type BankUnit,
+  labelForSkill,
+  type Difficulty,
+  type ItemType,
+  type Question,
+  type ResponseMode,
+  type SkillTag,
+} from "@/lib/questions";
+import type {
+  ExamTemplate,
+  TemplateQuestion,
+  TemplateQuestions,
+} from "@/lib/templates";
+import { partSkillLabels } from "@/lib/templates";
 
 const difficultyText: Record<Difficulty, string> = {
-  EASY: "Dễ", AVERAGE: "Trung bình", CHALLENGING: "Nâng cao",
+  EASY: "Dễ",
+  AVERAGE: "Trung bình",
+  CHALLENGING: "Nâng cao",
+};
+const typeOptions = [
+  "Tất cả dạng",
+  "Điền từ",
+  "Câu hỏi",
+  "Bài viết",
+  "Tái hiện",
+  "Đóng vai",
+  "Phỏng vấn",
+];
+const typeValues: Record<string, ItemType> = {
+  "Điền từ": "BLANK",
+  "Câu hỏi": "QUESTION",
+  "Bài viết": "WRITING",
+  "Tái hiện": "REPRODUCTION",
+  "Đóng vai": "ROLE_PLAY",
+  "Phỏng vấn": "FOLLOW_UP",
+};
+const skillOptions: DropdownOption[] = [
+  { value: "READING", label: "Reading" },
+  { value: "LISTENING", label: "Listening" },
+  { value: "INTEGRATED", label: "Integrated" },
+  { value: "VOCABULARY", label: "Vocabulary" },
+  { value: "GRAMMAR", label: "Grammar" },
+  { value: "WRITING", label: "Writing" },
+  { value: "SPEAKING", label: "Speaking" },
+];
+const responseOptions: DropdownOption[] = [
+  { value: "WRITE", label: "Viết" },
+  { value: "SPEAK_ALOUD", label: "Nói" },
+];
+const difficultyOptions: DropdownOption[] = [
+  { value: "EASY", label: "Dễ" },
+  { value: "AVERAGE", label: "Trung bình" },
+  { value: "CHALLENGING", label: "Nâng cao" },
+];
+const errorText = (e: unknown) =>
+  e instanceof ApiError
+    ? e.message
+    : e instanceof Error
+      ? e.message
+      : "Không thể kết nối đến API.";
+function questionFrom(item: TemplateQuestion): Question {
+  return {
+    id: String(item.id),
+    number: `Q${String(item.itemNo).padStart(2, "0")}`,
+    itemNo: item.itemNo,
+    prompt: item.promptText ?? "(Chưa có nội dung câu hỏi)",
+    type: item.type,
+    typeLabel:
+      Object.keys(typeValues).find((k) => typeValues[k] === item.type) ??
+      "Câu hỏi",
+    skill: item.skillTag,
+    unit: item.unit?.unitNo ?? null,
+    unitId: item.unit?.id ?? null,
+    section: item.sectionCode,
+    sectionId: item.sectionId,
+    points: Number(item.maxPoints),
+    difficulty: item.difficulty,
+    responseMode: item.responseMode,
+    answer: item.answerKeys[0]?.fullMarkAnswer ?? "",
+    answerKeyId: item.answerKeys[0]?.id ?? null,
+    questionType: item.questionType,
+    blankPrefix: item.blankPrefix,
+    blankLength: item.blankLength,
+    wordTarget: item.wordTarget,
+    responseTimeSec: item.responseTimeSec,
+    target: item.target,
+    scoringRuleId: item.scoringRuleId,
+  };
+}
+type Row = {
+  question: Question;
+  formNo: string;
+  partNo: number | null;
+  partTitle: string | null;
+  sectionId: number;
+  sectionLabel: string;
 };
 
-const typeOptions = ["Tất cả dạng", "Điền từ", "Câu hỏi", "Bài viết", "Tái hiện", "Đóng vai", "Phỏng vấn"];
-const skillOptions: DropdownOption[] = [
-  { value: "READING", label: "Reading" }, { value: "LISTENING", label: "Listening" },
-  { value: "INTEGRATED", label: "Integrated" }, { value: "VOCABULARY", label: "Vocabulary" },
-  { value: "GRAMMAR", label: "Grammar" }, { value: "WRITING", label: "Writing" }, { value: "SPEAKING", label: "Speaking" },
-];
-const responseModeOptions: DropdownOption[] = [{ value: "WRITE", label: "Viết" }, { value: "SPEAK_ALOUD", label: "Nói" }];
-const difficultyOptions: DropdownOption[] = [
-  { value: "EASY", label: "Dễ" }, { value: "AVERAGE", label: "Trung bình" }, { value: "CHALLENGING", label: "Nâng cao" },
-];
-
-function getErrorMessage(error: unknown) {
-  return error instanceof ApiError ? error.message : error instanceof Error ? error.message : "Không thể kết nối đến API.";
-}
-
-function typeFromLabel(label: string): ItemType {
-  const types: Record<string, ItemType> = {
-    "Điền từ": "BLANK", "Câu hỏi": "QUESTION", "Bài viết": "WRITING", "Tái hiện": "REPRODUCTION", "Đóng vai": "ROLE_PLAY", "Phỏng vấn": "FOLLOW_UP",
-  };
-  return types[label] ?? "QUESTION";
-}
-
-export default function Home() {
+export default function QuestionsPage() {
   const router = useRouter();
-  const [account, setAccount] = useState(() => getCachedSessionAccount());
+  const hasSyncedUrl = useRef(false);
+  const [templates, setTemplates] = useState<ExamTemplate[]>([]);
+  const [templateId, setTemplateId] = useState("");
+  const [examFormId, setExamFormId] = useState("");
+  const [data, setData] = useState<TemplateQuestions | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
-  const [forms, setForms] = useState<ExamFormSummary[]>([]);
-  const [selectedForm, setSelectedForm] = useState<ExamFormDetail | null>(null);
-  const [sections, setSections] = useState<BankSection[]>([]);
+  const [rows, setRows] = useState<Row[]>([]);
   const [units, setUnits] = useState<BankUnit[]>([]);
-  const [apiState, setApiState] = useState<"loading" | "connected" | "empty" | "error">("loading");
+  const [apiState, setApiState] = useState<
+    "loading" | "connected" | "empty" | "error"
+  >("loading");
   const [apiError, setApiError] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
   const [query, setQuery] = useState("");
-  const [section, setSection] = useState("Tất cả phần");
   const [type, setType] = useState("Tất cả dạng");
   const [difficulty, setDifficulty] = useState("Tất cả mức độ");
-  const [modalQuestion, setModalQuestion] = useState<Question | null | "new">(null);
   const [showFilters, setShowFilters] = useState(false);
-  const [pendingDeleteQuestion, setPendingDeleteQuestion] = useState<Question | null>(null);
-  const [deletingQuestion, setDeletingQuestion] = useState(false);
+  const [modalQuestion, setModalQuestion] = useState<Question | null | "new">(
+    null,
+  );
+  const [newFormId, setNewFormId] = useState("");
+  const [newTemplateSection, setNewTemplateSection] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<Question | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState("");
-
-  const loadForm = useCallback(async (formId: number) => {
-    const detail = await apiFetch<ExamFormDetail>(`/api/v1/exam-forms/${formId}`);
-    const nextSections = detail.parts.flatMap((part) => part.sections);
-    const nextUnits = Array.from(new Map(detail.parts.flatMap((part) => part.units.map(({ unit }) => [unit.id, unit] as const))).values());
-    setSelectedForm(detail);
-    setSections(nextSections);
-    setUnits(nextUnits);
-    setQuestions(nextSections.flatMap((section) => section.items.map((item) => toQuestion(item, section))));
-    setApiState("connected");
-    setApiError("");
-    setSection("Tất cả phần");
+  const [collapsed, setCollapsed] = useState<number[]>([]);
+  const loadTemplateList = useCallback(async () => {
+    const list = await apiFetch<ExamTemplate[]>("/api/v1/templates");
+    const active = list.filter((t) => t.isActive);
+    setTemplates(active);
+    return active;
   }, []);
-
-  const loadBank = useCallback(async () => {
+  const loadTemplate = useCallback(async (id: number, formId: string) => {
     setApiState("loading");
     setApiError("");
     try {
-      const currentAccount = await getSessionAccount();
-      setAccount(currentAccount);
-      const result = await apiFetch<ExamFormListResponse>("/api/v1/exam-forms?page=1&limit=100");
-      setForms(result.data);
-      if (result.data.length === 0) {
-        setSelectedForm(null);
-        setSections([]);
-        setUnits([]);
-        setQuestions([]);
-        setApiState("empty");
-        return;
+      const suffix = formId ? `?examFormId=${formId}` : "";
+      const result = await apiFetch<TemplateQuestions>(
+        `/api/v1/templates/${id}/questions${suffix}`,
+      );
+      const templateUnits = await apiFetch<BankUnit[]>(
+        `/api/v1/units?subjectId=${result.template.subjectId}`,
+      );
+      setData(result);
+      const nextRows: Row[] = [];
+      for (const part of result.parts) {
+        for (const section of part.sections) {
+          for (const x of section.items) {
+            nextRows.push({
+              question: questionFrom({ ...x, sectionCode: section.code }),
+              formNo: x.examForm.formNo,
+              partNo: part.partNo,
+              partTitle: part.title,
+              sectionId: x.sectionId,
+              sectionLabel: `${section.code} · ${section.title}`,
+            });
+          }
+        }
       }
-      const preferred = result.data.find((form) => form.courseCode === "PEN401") ?? result.data[0];
-      await loadForm(preferred.id);
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        router.replace("/login");
-        return;
+      for (const x of result.unlinkedItems) {
+        nextRows.push({
+          question: questionFrom(x),
+          formNo: x.examForm.formNo,
+          partNo: null,
+          partTitle: null,
+          sectionId: x.sectionId,
+          sectionLabel: x.sectionCode,
+        });
       }
+      setRows(nextRows);
+      setQuestions(nextRows.map((r) => r.question));
+      setUnits(templateUnits);
+      setApiState(nextRows.length ? "connected" : "empty");
+    } catch (e) {
       setApiState("error");
-      setApiError(getErrorMessage(error));
+      setApiError(errorText(e));
     }
-  }, [loadForm, router]);
-
+  }, []);
   useEffect(() => {
-    const onUnauthorized = () => router.replace("/login");
-    window.addEventListener("oralbank:unauthorized", onUnauthorized);
-    const timer = window.setTimeout(() => { void loadBank(); }, 0);
+    let live = true;
+    const params = new URLSearchParams(window.location.search);
+    const requested = params.get("templateId");
+    const requestedForm = params.get("examFormId") ?? "";
+    const timer = window.setTimeout(() => {
+      void loadTemplateList()
+        .then((list) => {
+          if (!live) return;
+          const chosen =
+            list.find((t) => String(t.id) === requested) ?? list[0];
+          if (chosen) {
+            setTemplateId(String(chosen.id));
+            setExamFormId(requestedForm);
+            void loadTemplate(chosen.id, requestedForm);
+          } else {
+            setTemplateId("");
+            setData(null);
+            setRows([]);
+            setQuestions([]);
+            setApiState("empty");
+          }
+        })
+        .catch((e) => {
+          if (live) {
+            setApiError(errorText(e));
+            setApiState("error");
+          }
+        });
+    }, 0);
     return () => {
+      live = false;
       window.clearTimeout(timer);
-      window.removeEventListener("oralbank:unauthorized", onUnauthorized);
     };
-  }, [loadBank, router]);
-
-  const filteredQuestions = useMemo(() => questions.filter((question) => {
-    const textMatch = `${question.prompt} ${question.number} ${question.skill} ${question.unit}`.toLowerCase().includes(query.toLowerCase());
-    const sectionMatch = section === "Tất cả phần" || question.section === section;
-    const typeMatch = type === "Tất cả dạng" || question.typeLabel === type;
-    const difficultyMatch = difficulty === "Tất cả mức độ" || question.difficulty === difficulty;
-    return textMatch && sectionMatch && typeMatch && difficultyMatch;
-  }), [questions, query, section, type, difficulty]);
-
-  const sectionFilterOptions = ["Tất cả phần", ...Array.from(new Set(sections.map((item) => item.code)))];
-  const activeFilterCount = [section !== "Tất cả phần", type !== "Tất cả dạng", difficulty !== "Tất cả mức độ"].filter(Boolean).length;
-
+  }, [loadTemplateList, loadTemplate]);
+  useEffect(() => {
+    if (!hasSyncedUrl.current) {
+      hasSyncedUrl.current = true;
+      return;
+    }
+    const params = new URLSearchParams();
+    if (templateId) params.set("templateId", templateId);
+    if (examFormId) params.set("examFormId", examFormId);
+    const next = `/questions${params.size ? `?${params}` : ""}`;
+    if (window.location.pathname + window.location.search !== next)
+      router.replace(next, { scroll: false });
+  }, [templateId, examFormId, router]);
+  const currentTemplate =
+    templates.find((t) => String(t.id) === templateId) ?? data?.template;
+  const forms = data?.examForms ?? [];
+  const sectionOptions = useMemo(
+    () =>
+      data?.parts.flatMap((p) =>
+        p.sections.map((s) => ({
+          value: String(s.id),
+          label: `Part ${p.partNo} · ${s.code} · ${s.title}`,
+        })),
+      ) ?? [],
+    [data],
+  );
+  const activeFilters = Boolean(
+    query.trim() || type !== "Tất cả dạng" || difficulty !== "Tất cả mức độ",
+  );
+  const visibleRows = useMemo(
+    () =>
+      rows.filter((r) => {
+        const q = r.question;
+        const text =
+          `${q.prompt} ${q.number} ${q.skill} ${q.unit} ${r.formNo} ${r.sectionLabel}`
+            .toLowerCase()
+            .includes(query.trim().toLowerCase());
+        return (
+          text &&
+          (type === "Tất cả dạng" || q.typeLabel === type) &&
+          (difficulty === "Tất cả mức độ" || q.difficulty === difficulty)
+        );
+      }),
+    [rows, query, type, difficulty],
+  );
+  const totalPoints = questions.reduce((n, q) => n + q.points, 0);
+  async function reload() {
+    if (templateId) await loadTemplate(Number(templateId), examFormId);
+  }
   async function saveQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedForm) return;
-    setIsSaving(true);
-    const form = new FormData(event.currentTarget);
-    const existing = modalQuestion && modalQuestion !== "new" ? modalQuestion : null;
+    if (!data) return;
+    setSaving(true);
+    const fd = new FormData(event.currentTarget);
+    const existing =
+      modalQuestion && modalQuestion !== "new" ? modalQuestion : null;
     try {
-      const sectionCode = String(form.get("section"));
-      const selectedSection = existing ? sections.find((item) => item.id === existing.sectionId) : sections.find((item) => item.code === sectionCode);
-      if (!selectedSection) throw new Error("Chưa có section phù hợp để lưu câu hỏi.");
-      const unitNo = Number(form.get("unit"));
-      const unitId = units.find((unit) => unit.unitNo === unitNo)?.id ?? null;
-      const label = String(form.get("typeLabel"));
-      const answer = String(form.get("answer") ?? "").trim();
+      const formId = String(fd.get("examFormId") ?? newFormId);
+      const templateSectionId = String(
+        fd.get("templateSectionId") ?? newTemplateSection,
+      );
+      let targetSectionId = existing?.sectionId ?? 0;
+      if (!existing) {
+        const sec = data.parts
+          .flatMap((p) => p.sections)
+          .find((s) => String(s.id) === templateSectionId);
+        const real = sec?.examSections.find(
+          (s) => String(s.examFormId) === formId,
+        );
+        if (!real)
+          throw new Error("Chọn section thuộc bộ đề cần thêm câu hỏi.");
+        targetSectionId = real.id;
+      }
+      const unitNo = Number(fd.get("unit"));
       const body = {
-        itemNo: existing?.itemNo ?? Math.max(0, ...questions.filter((question) => question.sectionId === selectedSection.id).map((question) => question.itemNo)) + 1,
-        type: typeFromLabel(label),
-        skillTag: String(form.get("skill")) as SkillTag,
-        responseMode: String(form.get("responseMode")) as ResponseMode,
-        promptText: String(form.get("prompt")),
-        maxPoints: Number(form.get("points")),
-        difficulty: String(form.get("difficulty")) as Difficulty,
-        unitId,
+        itemNo:
+          existing?.itemNo ??
+          Math.max(
+            0,
+            ...rows
+              .filter((r) => r.sectionId === targetSectionId)
+              .map((r) => r.question.itemNo),
+          ) + 1,
+        type: typeValues[String(fd.get("typeLabel"))] ?? "QUESTION",
+        skillTag: String(fd.get("skill")) as SkillTag,
+        responseMode: String(fd.get("responseMode")) as ResponseMode,
+        promptText: String(fd.get("prompt")),
+        maxPoints: Number(fd.get("points")),
+        difficulty: String(fd.get("difficulty")) as Difficulty,
+        unitId: units.find((u) => u.unitNo === unitNo)?.id ?? null,
         questionType: existing?.questionType ?? null,
         blankPrefix: existing?.blankPrefix ?? null,
         blankLength: existing?.blankLength ?? null,
@@ -156,150 +346,773 @@ export default function Home() {
         scoringRuleId: existing?.scoringRuleId ?? null,
       };
       const saved = existing
-        ? await apiFetch<{ id: number }>(`/api/v1/items/${existing.id}`, { method: "PATCH", body: JSON.stringify(body) })
-        : await apiFetch<{ id: number }>(`/api/v1/sections/${selectedSection.id}/items`, { method: "POST", body: JSON.stringify(body) });
-
+        ? await apiFetch<{ id: number }>(`/api/v1/items/${existing.id}`, {
+            method: "PATCH",
+            body: JSON.stringify(body),
+          })
+        : await apiFetch<{ id: number }>(
+            `/api/v1/sections/${targetSectionId}/items`,
+            { method: "POST", body: JSON.stringify(body) },
+          );
+      const answer = String(fd.get("answer") ?? "").trim();
       if (existing?.answerKeyId) {
-        if (answer) await apiFetch(`/api/v1/answer-keys/${existing.answerKeyId}`, { method: "PATCH", body: JSON.stringify({ fullMarkAnswer: answer }) });
-        else await apiFetch(`/api/v1/answer-keys/${existing.answerKeyId}`, { method: "DELETE" });
-      } else if (answer) {
-        await apiFetch(`/api/v1/items/${saved.id}/answer-keys`, { method: "POST", body: JSON.stringify({ fullMarkAnswer: answer }) });
-      }
-
-      await loadForm(selectedForm.id);
+        if (answer)
+          await apiFetch(`/api/v1/answer-keys/${existing.answerKeyId}`, {
+            method: "PATCH",
+            body: JSON.stringify({ fullMarkAnswer: answer }),
+          });
+        else
+          await apiFetch(`/api/v1/answer-keys/${existing.answerKeyId}`, {
+            method: "DELETE",
+          });
+      } else if (answer)
+        await apiFetch(`/api/v1/items/${saved.id}/answer-keys`, {
+          method: "POST",
+          body: JSON.stringify({ fullMarkAnswer: answer }),
+        });
+      await reload();
       setModalQuestion(null);
-      setNotice(existing ? "Đã cập nhật câu hỏi trên BE." : "Đã thêm câu hỏi vào BE.");
-      window.setTimeout(() => setNotice(""), 3000);
-    } catch (error) {
-      await loadForm(selectedForm.id).catch(() => undefined);
-      setApiError(getErrorMessage(error));
-      setNotice(`Không lưu được: ${getErrorMessage(error)}`);
-      window.setTimeout(() => setNotice(""), 5000);
+      setNotice(
+        existing ? "Đã cập nhật câu hỏi." : "Đã thêm câu hỏi vào bộ đề.",
+      );
+    } catch (e) {
+      setApiError(errorText(e));
+      setNotice(`Không lưu được: ${errorText(e)}`);
     } finally {
-      setIsSaving(false);
+      setSaving(false);
+      window.setTimeout(() => setNotice(""), 4000);
     }
   }
-
-  async function deleteQuestion(question: Question) {
-    setDeletingQuestion(true);
+  async function deleteQuestion(q: Question) {
+    setDeleting(true);
     try {
-      await apiFetch(`/api/v1/items/${question.id}`, { method: "DELETE" });
-      if (selectedForm) await loadForm(selectedForm.id);
-      setNotice(`Đã xóa ${question.number} khỏi BE.`);
-      window.setTimeout(() => setNotice(""), 3000);
-    } catch (error) {
-      setApiError(getErrorMessage(error));
-      setNotice(`Không xóa được: ${getErrorMessage(error)}`);
-      window.setTimeout(() => setNotice(""), 5000);
+      await apiFetch(`/api/v1/items/${q.id}`, { method: "DELETE" });
+      await reload();
+      setPendingDelete(null);
+      setNotice(`Đã xóa ${q.number}.`);
+    } catch (e) {
+      setApiError(errorText(e));
     } finally {
-      setDeletingQuestion(false);
-      setPendingDeleteQuestion(null);
+      setDeleting(false);
     }
   }
-
-  async function logout() {
-    try {
-      await apiFetch<void>("/api/session/logout", { method: "POST" });
-    } finally {
-      clearSessionAccount();
-      router.replace("/login");
-      router.refresh();
-    }
-  }
-
-  const initials = account?.fullName.split(/\s+/).filter(Boolean).slice(-2).map((part) => part[0]).join("").toUpperCase() || "U";
-
-  return (
-    <div className="app-shell">
-      <WorkspaceSidebar account={account} active="questions" questionCount={questions.length} onLogout={() => void logout()} />
-
-      <main className="main-area">
-        <header className="topbar">
-          <div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14} /><b>Kho câu hỏi</b></div>
-          <div className="topbar-actions">
-            <label className="global-search"><Search size={15} /><input aria-label="Tìm nhanh" placeholder="Tìm nhanh..." /><kbd>⌘ K</kbd></label>
-            <NotificationBell role={account?.role ?? ""} email={account?.email ?? ""} />
-            <div className="top-avatar" title={account?.fullName}>{initials}</div>
+  const visibleBySection = (sectionId: number) =>
+    visibleRows.filter((r) => r.question.sectionId === sectionId);
+  function renderRow(row: Row) {
+    const q = row.question;
+    return (
+      <tr key={q.id}>
+        <td className="check-col">
+          <input type="checkbox" aria-label={`Chọn ${q.number}`} />
+        </td>
+        <td>
+          <button className="question-cell" onClick={() => setModalQuestion(q)}>
+            <span>
+              <b>{q.prompt}</b>
+              <small>
+                {q.number} <span>·</span> {row.formNo}
+              </small>
+            </span>
+          </button>
+        </td>
+        <td>
+          <span className={`type-pill ${q.type.toLowerCase()}`}>
+            {q.typeLabel}
+          </span>
+        </td>
+        <td>
+          <span className="skill-label">
+            <i className={`skill-dot ${q.skill.toLowerCase()}`} />
+            {labelForSkill(q.skill)}
+          </span>
+        </td>
+        <td>
+          <span className="unit-chip">
+            {q.unit === null ? "—" : `U${q.unit}`}
+          </span>
+        </td>
+        <td>
+          {q.difficulty ? (
+            <span className={`difficulty ${q.difficulty.toLowerCase()}`}>
+              <i />
+              {difficultyText[q.difficulty]}
+            </span>
+          ) : (
+            <span>—</span>
+          )}
+        </td>
+        <td>
+          <b className="points">{q.points}</b>
+          <span className="point-unit"> điểm</span>
+        </td>
+        <td>
+          <div className="row-actions">
+            <button
+              aria-label={`Sửa ${q.number}`}
+              onClick={() => setModalQuestion(q)}
+            >
+              <Settings2 size={15} />
+            </button>
+            <button
+              aria-label={`Xóa ${q.number}`}
+              onClick={() => setPendingDelete(q)}
+            >
+              <Trash2 size={15} />
+            </button>
           </div>
-        </header>
-
+        </td>
+      </tr>
+    );
+  }
+  return (
+    <WorkspacePageFrame active="questions" title="Kho câu hỏi">
+      {() => (
         <div className="content-wrap">
           <div className="page-heading">
             <div>
-              <div className="eyebrow"><span className="eyebrow-dot" />PEN401 <span className="eyebrow-separator">/</span> QUẢN LÝ NỘI DUNG</div>
+              <div className="eyebrow">
+                <span className="eyebrow-dot" />
+                {currentTemplate
+                  ? `${currentTemplate.subject.code} · ${currentTemplate.code}`
+                  : "KHO CÂU HỎI"}
+                <span className="eyebrow-separator">/</span>QUẢN LÝ NỘI DUNG
+              </div>
               <h1>Kho câu hỏi</h1>
-              <p>Quản lý, phân loại và chuẩn hóa ngân hàng câu hỏi cho các bài thi oral.</p>
+              <p>
+                Khám phá câu hỏi theo cấu trúc template và các bộ đề liên kết.
+              </p>
             </div>
             <div className="heading-actions">
-              {forms.length > 1 && <DropdownSelect
+              <DropdownSelect
                 className="dropdown-form-picker"
-                ariaLabel="Chọn bộ đề"
-                value={String(selectedForm?.id ?? "")}
-                options={forms.map((form) => ({ value: String(form.id), label: `${form.courseCode} · ${form.formNo}` }))}
-                onChange={(value) => { void loadForm(Number(value)).catch((error) => { setApiState("error"); setApiError(getErrorMessage(error)); }); }}
-              />}
-              <button className="secondary-button"><Clock3 size={15} />Lịch sử thay đổi</button>
-              <button className="primary-button" onClick={() => setModalQuestion("new")} disabled={apiState !== "connected" || sections.length === 0}><Plus size={17} />Tạo câu hỏi</button>
+                ariaLabel="Chọn template"
+                value={templateId}
+                options={templates.map((t) => ({
+                  value: String(t.id),
+                  label: `${t.subject.code} · ${t.code} – ${t.name}`,
+                }))}
+                onChange={(v) => {
+                  setTemplateId(v);
+                  setExamFormId("");
+                  void loadTemplate(Number(v), "");
+                }}
+              />
+              <DropdownSelect
+                className="dropdown-form-picker"
+                ariaLabel="Lọc theo bộ đề"
+                value={examFormId}
+                options={[
+                  { value: "", label: "Tất cả bộ đề" },
+                  ...forms.map((f) => ({
+                    value: String(f.id),
+                    label: `${f.formNo} · ${f.title}`,
+                  })),
+                ]}
+                onChange={(v) => {
+                  setExamFormId(v);
+                  if (templateId) void loadTemplate(Number(templateId), v);
+                }}
+              />
+              <button className="secondary-button">
+                <Clock3 size={15} />
+                Lịch sử thay đổi
+              </button>
+              <button
+                className="primary-button"
+                onClick={() => {
+                  setNewFormId(examFormId || String(forms[0]?.id ?? ""));
+                  setNewTemplateSection(String(sectionOptions[0]?.value ?? ""));
+                  setModalQuestion("new");
+                }}
+                disabled={!forms.length || apiState === "loading"}
+              >
+                <Plus size={17} />
+                Tạo câu hỏi
+              </button>
             </div>
           </div>
-
-          <div className="demo-banner"><div className="demo-badge"><Sparkles size={14} /> KẾT NỐI BACKEND</div><span>{selectedForm ? `${selectedForm.title} · Dữ liệu được tải trực tiếp từ PostgreSQL qua API.` : apiState === "empty" ? "Backend chưa có bộ đề nào." : "Đang tải kho câu hỏi từ backend."}</span><button onClick={() => { void loadBank(); }}><span className={`connection-dot ${apiState === "connected" ? "online" : apiState === "error" ? "offline" : ""}`} />{apiState === "connected" ? "API đã kết nối" : apiState === "loading" ? "Đang kết nối" : apiState === "empty" ? "Chưa có dữ liệu" : "Thử kết nối lại"}<ArrowUpRight size={13} /></button></div>
-          {apiError && <div className="api-error" role="alert">{apiError}</div>}
-
-          <section className="stats-grid" aria-label="Thống kê kho câu hỏi">
-            <article className="stat-card"><div className="stat-top"><span>Tổng câu hỏi</span><span className="stat-icon violet"><FileQuestion size={17} /></span></div><div className="stat-value">{questions.length}<span className="stat-unit">câu</span></div><div className="stat-foot"><span>{selectedForm?.formNo ?? "Chưa chọn bộ đề"}</span></div></article>
-            <article className="stat-card"><div className="stat-top"><span>Dạng câu hỏi</span><span className="stat-icon blue"><Target size={17} /></span></div><div className="stat-value">{new Set(questions.map((question) => question.type)).size}<span className="stat-unit">dạng</span></div><div className="stat-foot"><span>Trắc nghiệm, tự luận & nói</span></div></article>
-            <article className="stat-card"><div className="stat-top"><span>Phân bổ kỹ năng</span><span className="stat-icon mint"><Activity size={17} /></span></div><div className="stat-value">{new Set(questions.map((question) => question.skill)).size}<span className="stat-unit">nhóm</span></div><div className="stat-foot"><span>Reading, Listening, Speaking...</span></div></article>
-            <article className="stat-card"><div className="stat-top"><span>Đơn vị học tập</span><span className="stat-icon amber"><Boxes size={17} /></span></div><div className="stat-value">{new Set(questions.map((question) => question.unit)).size}<span className="stat-unit">unit</span></div><div className="stat-foot"><span>Được gắn vào câu hỏi mẫu</span></div></article>
+          {!forms.length && currentTemplate && (
+            <div className="settings-note">
+              Template chưa có bộ đề.{" "}
+              <button
+                className="text-action"
+                onClick={() =>
+                  router.push(`/exam-forms?templateId=${currentTemplate.id}`)
+                }
+              >
+                Tạo bộ đề từ template →
+              </button>
+            </div>
+          )}
+          {apiError && (
+            <div className="api-error" role="alert">
+              {apiError}
+            </div>
+          )}
+          <div className="demo-banner">
+            <div className="demo-badge">
+              <Sparkles size={14} />
+              KẾT NỐI BACKEND
+            </div>
+            <span>
+              {currentTemplate
+                ? `${currentTemplate.subject.code} · ${currentTemplate.code} · ${forms.length} bộ đề liên kết.`
+                : "Chọn template để duyệt câu hỏi."}
+            </span>
+            <button onClick={() => void reload()}>
+              <span
+                className={`connection-dot ${apiState === "connected" ? "online" : apiState === "error" ? "offline" : ""}`}
+              />
+              {apiState === "connected"
+                ? "API đã kết nối"
+                : apiState === "loading"
+                  ? "Đang tải"
+                  : apiState === "empty"
+                    ? "Chưa có câu hỏi"
+                    : "Thử kết nối lại"}
+              <ArrowUpRight size={13} />
+            </button>
+          </div>
+          <section className="stats-grid">
+            <article className="stat-card">
+              <div className="stat-top">
+                Tổng câu hỏi
+                <FileQuestion size={17} />
+              </div>
+              <div className="stat-value">{questions.length}</div>
+              <div className="stat-foot">
+                {examFormId
+                  ? (forms.find((f) => String(f.id) === examFormId)?.formNo ??
+                    "Bộ đề đang chọn")
+                  : "Tất cả bộ đề"}
+              </div>
+            </article>
+            <article className="stat-card">
+              <div className="stat-top">
+                Dạng câu hỏi
+                <Target size={17} />
+              </div>
+              <div className="stat-value">
+                {new Set(questions.map((q) => q.type)).size}
+              </div>
+              <div className="stat-foot">Trong template hiện tại</div>
+            </article>
+            <article className="stat-card">
+              <div className="stat-top">
+                Kỹ năng
+                <Activity size={17} />
+              </div>
+              <div className="stat-value">
+                {new Set(questions.map((q) => q.skill)).size}
+              </div>
+              <div className="stat-foot">Phân bổ kỹ năng</div>
+            </article>
+            <article className="stat-card">
+              <div className="stat-top">
+                Tổng điểm
+                <Boxes size={17} />
+              </div>
+              <div className="stat-value">
+                {totalPoints.toLocaleString("vi-VN")}
+              </div>
+              <div className="stat-foot">Tổng điểm câu hỏi</div>
+            </article>
           </section>
-
           <section className="question-panel question-bank-panel">
             <div className="panel-heading">
-              <div><div className="panel-title-line"><h2>Danh sách câu hỏi</h2><span className="count-pill">{filteredQuestions.length}</span></div><p>Nội dung mẫu được dựng theo cấu trúc đề PEN401.</p></div>
-              <div className="panel-tools"><label className="table-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm theo nội dung, kỹ năng..." /></label><button className={`filter-button ${showFilters ? "selected" : ""}`} onClick={() => setShowFilters(!showFilters)}><SlidersHorizontal size={16} />Bộ lọc{activeFilterCount > 0 && <span className="filter-count">{activeFilterCount}</span>}</button><button className="sort-button" aria-label="Sắp xếp"><ArrowDownWideNarrow size={16} /></button></div>
+              <div>
+                <div className="panel-title-line">
+                  <h2>Câu hỏi theo cấu trúc template</h2>
+                  <span className="count-pill">{visibleRows.length}</span>
+                </div>
+                <p>
+                  {currentTemplate
+                    ? `${currentTemplate.subject.code} · ${currentTemplate.code} · ${currentTemplate.name}`
+                    : "Chưa chọn template"}
+                </p>
+              </div>
+              <div className="panel-tools">
+                <label className="table-search">
+                  <Search size={16} />
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Tìm nội dung, kỹ năng..."
+                  />
+                </label>
+                <button
+                  className={`filter-button ${showFilters ? "selected" : ""}`}
+                  onClick={() => setShowFilters(!showFilters)}
+                >
+                  <SlidersHorizontal size={16} />
+                  Bộ lọc
+                  {(type !== "Tất cả dạng" ||
+                    difficulty !== "Tất cả mức độ") && (
+                    <span className="filter-count">
+                      {Number(type !== "Tất cả dạng") +
+                        Number(difficulty !== "Tất cả mức độ")}
+                    </span>
+                  )}
+                </button>
+                <button className="sort-button" aria-label="Sắp xếp">
+                  <ArrowDownWideNarrow size={16} />
+                </button>
+              </div>
             </div>
-            {showFilters && <div className="filter-row">
-              <label><span>Phần thi</span><DropdownSelect className="dropdown-filter" ariaLabel="Lọc theo phần thi" value={section} options={sectionFilterOptions.map((option) => ({ value: option, label: option === "Tất cả phần" ? option : `Phần ${option}` }))} onChange={setSection} /></label>
-              <label><span>Dạng câu hỏi</span><DropdownSelect className="dropdown-filter" ariaLabel="Lọc theo dạng câu hỏi" value={type} options={typeOptions.map((option) => ({ value: option, label: option }))} onChange={setType} /></label>
-              <label><span>Độ khó</span><DropdownSelect className="dropdown-filter" ariaLabel="Lọc theo độ khó" value={difficulty} options={[{ value: "Tất cả mức độ", label: "Tất cả mức độ" }, ...difficultyOptions]} onChange={setDifficulty} /></label>
-              <button className="reset-filter" onClick={() => { setSection("Tất cả phần"); setType("Tất cả dạng"); setDifficulty("Tất cả mức độ"); }}>Xóa bộ lọc</button><span className="filter-icon"><Filter size={15} /> Lọc danh sách</span>
-            </div>}
-            <div className="section-tabs" role="tablist" aria-label="Lọc theo phần thi">{sectionFilterOptions.map((option) => <button key={option} role="tab" aria-selected={section === option} className={section === option ? "tab-active" : ""} onClick={() => setSection(option)}>{option === "Tất cả phần" ? "Tất cả" : `Phần ${option}`}</button>)}</div>
-            <div className="table-scroll"><table className="mobile-card-table question-table"><thead><tr><th className="check-col"><input type="checkbox" aria-label="Chọn tất cả" /></th><th>CÂU HỎI <ChevronDown size={12} /></th><th>DẠNG</th><th>KỸ NĂNG</th><th>UNIT</th><th>ĐỘ KHÓ</th><th>ĐIỂM</th><th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>
-              {filteredQuestions.map((question) => <tr key={question.id}><td className="check-col"><input type="checkbox" aria-label={`Chọn ${question.number}`} /></td><td><button className="question-cell" onClick={() => setModalQuestion(question)}><span><b>{question.prompt}</b><small>{question.number} <span>·</span> {selectedForm?.formNo ?? ""} <span>·</span> Phần {question.section}</small></span></button></td><td><span className={`type-pill ${question.type.toLowerCase()}`}>{question.typeLabel}</span></td><td><span className="skill-label"><i className={`skill-dot ${question.skill.toLowerCase()}`} />{labelForSkill(question.skill)}</span></td><td><span className="unit-chip">{question.unit === null ? "—" : `U${question.unit}`}</span></td><td>{question.difficulty ? <span className={`difficulty ${question.difficulty.toLowerCase()}`}><i />{difficultyText[question.difficulty]}</span> : <span className="muted">—</span>}</td><td><b className="points">{question.points}</b><span className="point-unit"> điểm</span></td><td><div className="row-actions"><button aria-label={`Sửa ${question.number}`} onClick={() => setModalQuestion(question)}><Settings2 size={15} /></button><button aria-label={`Xóa ${question.number}`} onClick={() => setPendingDeleteQuestion(question)}><Trash2 size={15} /></button></div></td></tr>)}
-              {filteredQuestions.length === 0 && <tr><td colSpan={8}><div className="empty-state"><Search size={20} /><b>{apiState === "loading" ? "Đang tải câu hỏi từ BE..." : apiState === "empty" ? "Backend chưa có bộ đề thi" : apiState === "error" ? "Không lấy được dữ liệu từ BE" : "Không tìm thấy câu hỏi"}</b><span>{apiState === "empty" ? "Hãy chạy seed Form 01 trong repo BE để nạp dữ liệu mẫu." : apiState === "error" ? "Kiểm tra BE, database và cấu hình API_PROXY_TARGET." : "Thử đổi từ khóa hoặc xóa bộ lọc đang dùng."}</span></div></td></tr>}
-            </tbody></table></div>
-            <div className="table-footer"><span>Hiển thị <b>{filteredQuestions.length === 0 ? 0 : 1}–{filteredQuestions.length}</b> trong <b>{filteredQuestions.length}</b> câu hỏi</span><div className="pagination"><button aria-label="Trang trước" disabled><ChevronLeft size={15} /></button><button className="page-current">1</button><button aria-label="Trang tiếp theo" disabled><ChevronRight size={15} /></button><span>Trang 1 / 1</span></div></div>
+            {showFilters && (
+              <div className="filter-row">
+                <label>
+                  <span>Dạng câu hỏi</span>
+                  <DropdownSelect
+                    className="dropdown-filter"
+                    ariaLabel="Lọc theo dạng câu hỏi"
+                    value={type}
+                    options={typeOptions.map((x) => ({ value: x, label: x }))}
+                    onChange={setType}
+                  />
+                </label>
+                <label>
+                  <span>Độ khó</span>
+                  <DropdownSelect
+                    className="dropdown-filter"
+                    ariaLabel="Lọc theo độ khó"
+                    value={difficulty}
+                    options={[
+                      { value: "Tất cả mức độ", label: "Tất cả mức độ" },
+                      ...difficultyOptions,
+                    ]}
+                    onChange={setDifficulty}
+                  />
+                </label>
+                <button
+                  className="reset-filter"
+                  onClick={() => {
+                    setQuery("");
+                    setType("Tất cả dạng");
+                    setDifficulty("Tất cả mức độ");
+                  }}
+                >
+                  Xóa bộ lọc
+                </button>
+                <span className="filter-icon">
+                  <Filter size={15} /> Lọc danh sách
+                </span>
+              </div>
+            )}
+            <div className="template-question-groups">
+              {data?.parts.map((part) => {
+                const partRows = visibleRows.filter(
+                  (r) => r.partNo === part.partNo,
+                );
+                if (activeFilters && !partRows.length) return null;
+                const isCollapsed = collapsed.includes(part.id);
+                const count = rows.filter(
+                  (r) => r.partNo === part.partNo,
+                ).length;
+                const points = rows
+                  .filter((r) => r.partNo === part.partNo)
+                  .reduce((a, r) => a + r.question.points, 0);
+                return (
+                  <section className="template-question-part" key={part.id}>
+                    <button
+                      className="template-question-part-heading"
+                      onClick={() =>
+                        setCollapsed((prev) =>
+                          isCollapsed
+                            ? prev.filter((x) => x !== part.id)
+                            : [...prev, part.id],
+                        )
+                      }
+                    >
+                      <ChevronDown
+                        className={isCollapsed ? "collapsed" : ""}
+                        size={17}
+                      />
+                      <span>
+                        <b>
+                          Part {part.partNo} · {part.title}
+                        </b>
+                        <small>
+                          {partSkillLabels[part.skill]} · {count} câu · {points}{" "}
+                          điểm
+                        </small>
+                      </span>
+                    </button>
+                    {!isCollapsed &&
+                      part.sections.map((sec) => {
+                        const sectionRows = visibleBySection(sec.id);
+                        if (activeFilters && !sectionRows.length) return null;
+                        return (
+                          <div
+                            className="template-question-section"
+                            key={sec.id}
+                          >
+                            <h3>
+                              {sec.code} · {sec.title}
+                              <span>{sectionRows.length} câu</span>
+                            </h3>
+                            <div className="table-scroll">
+                              <table className="mobile-card-table question-table">
+                                <thead>
+                                  <tr>
+                                    <th className="check-col">
+                                      <input
+                                        type="checkbox"
+                                        aria-label="Chọn tất cả"
+                                      />
+                                    </th>
+                                    <th>CÂU HỎI</th>
+                                    <th>DẠNG</th>
+                                    <th>KỸ NĂNG</th>
+                                    <th>UNIT</th>
+                                    <th>ĐỘ KHÓ</th>
+                                    <th>ĐIỂM</th>
+                                    <th>
+                                      <span className="sr-only">Thao tác</span>
+                                    </th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {sectionRows.map(renderRow)}
+                                  {!sectionRows.length && (
+                                    <tr>
+                                      <td colSpan={8}>
+                                        <div className="detail-empty">
+                                          {activeFilters
+                                            ? "Không có câu hỏi phù hợp."
+                                            : "Chưa có câu hỏi"}
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  )}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </section>
+                );
+              })}
+              {data &&
+                data.unlinkedItems.length > 0 &&
+                (!activeFilters ||
+                  visibleRows.some((r) => r.partNo === null)) && (
+                  <section className="template-question-part">
+                    <div className="template-question-part-heading unlinked">
+                      <span>
+                        <b>Câu hỏi chưa gắn part</b>
+                        <small>
+                          {visibleRows.filter((r) => r.partNo === null).length}{" "}
+                          câu
+                        </small>
+                      </span>
+                    </div>
+                    <div className="table-scroll">
+                      <table className="mobile-card-table question-table">
+                        <thead>
+                          <tr>
+                            <th className="check-col">
+                              <span className="sr-only">Chọn</span>
+                            </th>
+                            <th>CÂU HỎI</th>
+                            <th>DẠNG</th>
+                            <th>KỸ NĂNG</th>
+                            <th>UNIT</th>
+                            <th>ĐỘ KHÓ</th>
+                            <th>ĐIỂM</th>
+                            <th>
+                              <span className="sr-only">Thao tác</span>
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {visibleRows
+                            .filter((r) => r.partNo === null)
+                            .map((r) => renderRow(r))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                )}
+              {apiState === "loading" && (
+                <div className="empty-state">Đang tải câu hỏi...</div>
+              )}
+              {apiState === "error" && (
+                <div className="empty-state">
+                  Không tải được dữ liệu template.
+                </div>
+              )}
+              {data && activeFilters && !visibleRows.length && (
+                <div className="empty-state">
+                  <Search size={20} />
+                  <b>Không tìm thấy câu hỏi</b>
+                  <span>Thử từ khóa khác hoặc xóa bộ lọc.</span>
+                </div>
+              )}
+              {data && !rows.length && apiState === "empty" && (
+                <div className="empty-state">
+                  Các part và section trong template chưa có câu hỏi.
+                </div>
+              )}
+            </div>
+            <div className="table-footer">
+              <span>
+                Hiển thị <b>{visibleRows.length}</b> trong{" "}
+                <b>{questions.length}</b> câu hỏi
+              </span>
+              <span>
+                Template: <b>{currentTemplate?.code ?? "—"}</b>
+              </span>
+            </div>
           </section>
-
-          <footer className="page-footer"><span>© 2026 OralBank <i /> PEN401 Academic Workspace</span><span><span className={`footer-status ${apiState === "connected" ? "online" : ""}`} />{apiState === "connected" ? "Dữ liệu trực tiếp từ BE" : "Kết nối backend"}<span className="footer-divider">·</span>{selectedForm?.formNo ?? "Chưa chọn bộ đề"}</span></footer>
-        </div>
-      </main>
-
-      {modalQuestion !== null && (
-        <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setModalQuestion(null); }}>
-          <form className="question-modal" onSubmit={saveQuestion}>
-            <div className="modal-header">
-              <div><span className="modal-kicker">{modalQuestion === "new" ? "THÊM VÀO KHO ĐỀ" : `CHỈNH SỬA · ${modalQuestion.number}`}</span><h2>{modalQuestion === "new" ? "Tạo câu hỏi mới" : "Cập nhật câu hỏi"}</h2><p>Thay đổi sẽ được lưu trực tiếp vào backend.</p></div>
-              <button type="button" className="icon-button" onClick={() => setModalQuestion(null)} aria-label="Đóng"><X size={18} /></button>
+          <footer className="page-footer">
+            <span>
+              © 2026 OralBank <i />
+              Kho câu hỏi
+            </span>
+            <span>
+              <span
+                className={`footer-status ${apiState === "connected" ? "online" : ""}`}
+              />
+              {apiState === "connected"
+                ? "Dữ liệu trực tiếp từ BE"
+                : "Kết nối backend"}
+            </span>
+          </footer>
+          {modalQuestion !== null && (
+            <div
+              className="modal-backdrop"
+              onMouseDown={(e) => {
+                if (e.target === e.currentTarget) setModalQuestion(null);
+              }}
+            >
+              <form className="question-modal" onSubmit={saveQuestion}>
+                <div className="modal-header">
+                  <div>
+                    <span className="modal-kicker">
+                      {modalQuestion === "new"
+                        ? "THÊM VÀO TEMPLATE"
+                        : `CHỈNH SỬA · ${modalQuestion.number}`}
+                    </span>
+                    <h2>
+                      {modalQuestion === "new"
+                        ? "Tạo câu hỏi mới"
+                        : "Cập nhật câu hỏi"}
+                    </h2>
+                    <p>Câu hỏi được lưu trong section của bộ đề đã chọn.</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    onClick={() => setModalQuestion(null)}
+                    aria-label="Đóng"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+                <div className="form-grid">
+                  {modalQuestion === "new" && (
+                    <>
+                      <label className="form-full">
+                        Bộ đề
+                        <DropdownSelect
+                          value={newFormId}
+                          name="examFormId"
+                          className="dropdown-field"
+                          ariaLabel="Bộ đề câu hỏi"
+                          options={(examFormId
+                            ? forms.filter((f) => String(f.id) === examFormId)
+                            : forms
+                          ).map((f) => ({
+                            value: String(f.id),
+                            label: `${f.formNo} · ${f.title}`,
+                          }))}
+                          onChange={setNewFormId}
+                        />
+                      </label>
+                      <label className="form-full">
+                        Template section
+                        <DropdownSelect
+                          value={newTemplateSection}
+                          name="templateSectionId"
+                          className="dropdown-field"
+                          ariaLabel="Template section"
+                          options={sectionOptions}
+                          onChange={setNewTemplateSection}
+                        />
+                      </label>
+                    </>
+                  )}
+                  <label className="form-full">
+                    Nội dung câu hỏi
+                    <textarea
+                      name="prompt"
+                      required
+                      rows={3}
+                      defaultValue={
+                        modalQuestion !== "new" ? modalQuestion.prompt : ""
+                      }
+                    />
+                  </label>
+                  <label>
+                    Dạng câu hỏi
+                    <DropdownSelect
+                      name="typeLabel"
+                      ariaLabel="Dạng câu hỏi"
+                      className="dropdown-field"
+                      defaultValue={
+                        modalQuestion !== "new"
+                          ? modalQuestion.typeLabel
+                          : "Câu hỏi"
+                      }
+                      options={typeOptions
+                        .slice(1)
+                        .map((x) => ({ value: x, label: x }))}
+                    />
+                  </label>
+                  <label>
+                    Kỹ năng
+                    <DropdownSelect
+                      name="skill"
+                      ariaLabel="Kỹ năng"
+                      className="dropdown-field"
+                      defaultValue={
+                        modalQuestion !== "new"
+                          ? modalQuestion.skill
+                          : "READING"
+                      }
+                      options={skillOptions}
+                    />
+                  </label>
+                  <label>
+                    Phương thức trả lời
+                    <DropdownSelect
+                      name="responseMode"
+                      ariaLabel="Phương thức trả lời"
+                      className="dropdown-field"
+                      defaultValue={
+                        modalQuestion !== "new"
+                          ? modalQuestion.responseMode
+                          : "WRITE"
+                      }
+                      options={responseOptions}
+                    />
+                  </label>
+                  {modalQuestion !== "new" && (
+                    <label>
+                      Section
+                      <input
+                        disabled
+                        value={
+                          rows.find((r) => r.question.id === modalQuestion.id)
+                            ?.sectionLabel ?? modalQuestion.section
+                        }
+                      />
+                    </label>
+                  )}
+                  <label>
+                    Unit
+                    <DropdownSelect
+                      name="unit"
+                      ariaLabel="Unit"
+                      className="dropdown-field"
+                      defaultValue={
+                        modalQuestion !== "new"
+                          ? String(modalQuestion.unit ?? "")
+                          : String(units[0]?.unitNo ?? "")
+                      }
+                      options={[
+                        { value: "", label: "Không gắn Unit" },
+                        ...units.map((u) => ({
+                          value: String(u.unitNo),
+                          label: `Unit ${u.unitNo} · ${u.unitName}`,
+                        })),
+                      ]}
+                    />
+                  </label>
+                  <label>
+                    Độ khó
+                    <DropdownSelect
+                      name="difficulty"
+                      ariaLabel="Độ khó"
+                      className="dropdown-field"
+                      defaultValue={
+                        modalQuestion !== "new"
+                          ? (modalQuestion.difficulty ?? "AVERAGE")
+                          : "AVERAGE"
+                      }
+                      options={difficultyOptions}
+                    />
+                  </label>
+                  <label>
+                    Điểm tối đa
+                    <input
+                      name="points"
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      required
+                      defaultValue={
+                        modalQuestion !== "new" ? modalQuestion.points : 1
+                      }
+                    />
+                  </label>
+                  <label className="form-full">
+                    Đáp án / hướng dẫn chấm
+                    <textarea
+                      name="answer"
+                      rows={2}
+                      defaultValue={
+                        modalQuestion !== "new" ? modalQuestion.answer : ""
+                      }
+                    />
+                  </label>
+                </div>
+                <div className="modal-footer">
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => setModalQuestion(null)}
+                  >
+                    Hủy
+                  </button>
+                  <button className="primary-button" disabled={saving}>
+                    <Plus size={15} />
+                    {saving
+                      ? "Đang lưu..."
+                      : modalQuestion === "new"
+                        ? "Thêm câu hỏi"
+                        : "Lưu thay đổi"}
+                  </button>
+                </div>
+              </form>
             </div>
-            <div className="form-grid">
-              <label className="form-full">Nội dung câu hỏi<textarea name="prompt" required rows={3} defaultValue={modalQuestion !== "new" ? modalQuestion.prompt : ""} placeholder="Nhập nội dung câu hỏi..." /></label>
-              <label>Dạng câu hỏi<DropdownSelect name="typeLabel" ariaLabel="Dạng câu hỏi" className="dropdown-field" defaultValue={modalQuestion !== "new" ? modalQuestion.typeLabel : "Câu hỏi"} options={typeOptions.slice(1).map((option) => ({ value: option, label: option }))} /></label>
-              <label>Kỹ năng<DropdownSelect name="skill" ariaLabel="Kỹ năng" className="dropdown-field" defaultValue={modalQuestion !== "new" ? modalQuestion.skill : "READING"} options={skillOptions} /></label>
-              <label>Phương thức trả lời<DropdownSelect name="responseMode" ariaLabel="Phương thức trả lời" className="dropdown-field" defaultValue={modalQuestion !== "new" ? modalQuestion.responseMode : "WRITE"} options={responseModeOptions} /></label>
-              <label>Phần thi<DropdownSelect name="section" ariaLabel="Phần thi" className="dropdown-field" defaultValue={modalQuestion !== "new" ? modalQuestion.section : section !== "Tất cả phần" ? section : sections[0]?.code ?? ""} options={sections.map((item) => ({ value: item.code, label: `Phần ${item.code} · ${item.title}` }))} disabled={modalQuestion !== "new"} /></label>
-              <label>Unit<DropdownSelect name="unit" ariaLabel="Unit" className="dropdown-field" defaultValue={modalQuestion !== "new" ? String(modalQuestion.unit ?? "") : String(units[0]?.unitNo ?? "")} options={[{ value: "", label: "Không gắn Unit" }, ...units.map((unit) => ({ value: String(unit.unitNo), label: `Unit ${unit.unitNo} · ${unit.unitName}` }))]} /></label>
-              <label>Độ khó<DropdownSelect name="difficulty" ariaLabel="Độ khó" className="dropdown-field" defaultValue={modalQuestion !== "new" ? modalQuestion.difficulty ?? "AVERAGE" : "AVERAGE"} options={difficultyOptions} /></label>
-              <label>Điểm tối đa<input name="points" type="number" min="0" step="0.5" required defaultValue={modalQuestion !== "new" ? modalQuestion.points : 1} /></label>
-              <label className="form-full">Đáp án / hướng dẫn chấm<textarea name="answer" rows={2} defaultValue={modalQuestion !== "new" ? modalQuestion.answer : ""} placeholder="Nhập đáp án hoặc tiêu chí chấm..." /></label>
+          )}
+          {pendingDelete && (
+            <ConfirmDeleteDialog
+              title="Xóa câu hỏi?"
+              subject={`Câu ${pendingDelete.number}`}
+              detail={pendingDelete.prompt}
+              description="Câu hỏi sẽ bị xóa khỏi bộ đề."
+              warning="Nội dung câu hỏi và đáp án mẫu liên kết sẽ bị xóa."
+              confirmLabel="Xóa câu hỏi"
+              busy={deleting}
+              onCancel={() => setPendingDelete(null)}
+              onConfirm={() => void deleteQuestion(pendingDelete)}
+            />
+          )}
+          {notice && (
+            <div className="toast">
+              <Sparkles size={16} />
+              {notice}
+              <button onClick={() => setNotice("")} aria-label="Đóng thông báo">
+                <X size={15} />
+              </button>
             </div>
-            <div className="modal-footer"><button type="button" className="secondary-button" onClick={() => setModalQuestion(null)}>Hủy</button><button type="submit" className="primary-button" disabled={isSaving}><Plus size={16} />{isSaving ? "Đang lưu..." : modalQuestion === "new" ? "Thêm câu hỏi" : "Lưu thay đổi"}</button></div>
-          </form>
+          )}
         </div>
       )}
-      {pendingDeleteQuestion && <ConfirmDeleteDialog title="Xóa câu hỏi khỏi bộ đề?" subject={`Câu ${pendingDeleteQuestion.number}`} detail={pendingDeleteQuestion.prompt} description="Câu hỏi này sẽ bị gỡ khỏi bộ đề hiện tại." warning="Nội dung câu hỏi và đáp án mẫu đã lưu trong bộ đề sẽ bị xóa." confirmLabel="Xóa câu hỏi" busy={deletingQuestion} onCancel={() => setPendingDeleteQuestion(null)} onConfirm={() => void deleteQuestion(pendingDeleteQuestion)} />}
-      {notice && <div className="toast"><Sparkles size={16} />{notice}<button onClick={() => setNotice("")} aria-label="Đóng thông báo"><X size={15} /></button></div>}
-    </div>
+    </WorkspacePageFrame>
   );
 }

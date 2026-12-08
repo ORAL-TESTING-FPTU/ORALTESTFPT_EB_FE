@@ -34,6 +34,8 @@ export type ExamFormSummary = {
   courseCode: string;
   formNo: string;
   title: string;
+  templateId?: number | null;
+  template?: { id: number; code: string; name: string } | null;
 };
 
 export type BankSection = {
