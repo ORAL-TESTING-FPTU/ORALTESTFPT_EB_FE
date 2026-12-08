@@ -206,6 +206,20 @@ export default function TemplatesPage({
     }
   }
 
+  const templateToolbar = (
+    <div className="management-toolbar template-management-toolbar">
+      <span className="exam-code template-subject-chip">{workspace.current?.code} · {workspace.current?.name}</span>
+      <label className="table-search template-search">
+        <Search size={15} />
+        <input
+          className="template-search-input"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Tìm mã hoặc tên template..."
+        />
+      </label>
+    </div>
+  );
   if (!workspaceReady) {
     return (
       <WorkspacePageFrame active="templates" title="Template đề thi">
@@ -286,25 +300,15 @@ export default function TemplatesPage({
               <div className="stat-foot">Liên kết tới template</div>
             </article>
           </section>
-          <div className="management-toolbar template-management-toolbar">
-            <span className="exam-code template-subject-chip">{workspace.current?.code} · {workspace.current?.name}</span>
-            <label className="table-search template-search">
-              <Search size={15} />
-              <input
-                className="template-search-input"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Tìm mã hoặc tên template..."
-              />
-            </label>
-          </div>
           {loading && (
-            <section className="question-panel management-panel">
+            <section className="question-panel management-panel template-list-panel">
+              {templateToolbar}
               <div className="empty-state">Đang tải template...</div>
             </section>
           )}
           {!loading && visibleBySubject.length === 0 && (
-            <section className="question-panel management-panel">
+            <section className="question-panel management-panel template-list-panel">
+              {templateToolbar}
               <div className="empty-state">
                 {search
                   ? "Không tìm thấy template phù hợp."
@@ -314,10 +318,10 @@ export default function TemplatesPage({
           )}
           {!loading && visibleBySubject.map(({ subject, templates: rows }) => (
             <section
-              className="question-panel management-panel"
+              className="question-panel management-panel template-list-panel"
               key={subject.id}
             >
-              <div className="panel-heading">
+              <div className="panel-heading template-list-heading">
                 <div>
                   <div className="panel-title-line">
                     <h2>Danh sách template</h2>
@@ -326,6 +330,7 @@ export default function TemplatesPage({
                     </span>
                   </div>
                 </div>
+                {templateToolbar}
                 <button
                   className="primary-button"
                   onClick={() => startCreate(subject)}
