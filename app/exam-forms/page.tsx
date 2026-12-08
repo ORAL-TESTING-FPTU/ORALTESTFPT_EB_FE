@@ -1,4 +1,5 @@
 "use client";
+import Portal from "@/components/exam/Portal";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -271,7 +272,7 @@ export default function ExamFormsPage() {
       </main>
 
       {editing && (
-        <div
+        <Portal><div
           className="modal-backdrop"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !saving) {
@@ -432,18 +433,18 @@ export default function ExamFormsPage() {
               </button>
             </div>
           </form>
-        </div>
+        </div></Portal>
       )}
 
       {confirmDeleteForm && <ConfirmDeleteDialog title="Xóa bộ đề thi?" subject={`${confirmDeleteForm.formNo}`} detail={confirmDeleteForm.title} description="Bạn sắp xóa bộ đề sau." warning="Toàn bộ cấu trúc, phần thi, section, câu hỏi đã xếp và quy định thuộc bộ đề cũng sẽ bị xóa. Thao tác này không thể hoàn tác." confirmLabel="Xóa bộ đề" busy={deletingFormId !== null} onCancel={() => setConfirmDeleteForm(null)} onConfirm={() => void deleteForm(confirmDeleteForm)} />}
 
-      {(detail || detailLoading) && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDetail(null); }}><section className="question-modal exam-detail-modal">
+      {(detail || detailLoading) && <Portal><div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDetail(null); }}><section className="question-modal exam-detail-modal">
         <div className="modal-header"><div><span className="modal-kicker">CHI TIẾT BỘ ĐỀ</span><h2>{detail ? `${detail.formNo}` : "Đang tải cấu trúc..."}</h2><p>{detail?.title}</p></div><button type="button" className="icon-button" onClick={() => setDetail(null)} aria-label="Đóng"><X size={18} /></button></div>
         {detail && <><div className="detail-summary"><span><b>{detail.totalMinutes} phút</b>Tổng thời lượng</span><span><b>{detail.testingMinutes} phút</b>Thời gian làm bài</span><span><b>{Number(detail.totalPoints).toLocaleString("vi-VN")}</b>Điểm tối đa</span></div>
           <div className="detail-section"><h3>Cấu trúc các phần</h3>{detail.parts.length ? detail.parts.map((part) => <article className="detail-part" key={part.id}><div className="detail-part-heading"><span className="part-index">{String(part.partNo).padStart(2, "0")}</span><div><b>{part.title}</b><small>{part.skill.replaceAll("_", " ")} · {Math.round(part.timeLimitSec / 60)} phút · {part.sections.length} section</small></div><span className="detail-points">{part.rawPoints} điểm</span></div>{part.sections.length > 0 && <div className="detail-sections">{part.sections.map((section) => <span key={section.id}>{section.code} · {section.title}<small>{section.items.length} câu</small></span>)}</div>}</article>) : <div className="detail-empty">Bộ đề chưa có phần thi.</div>}</div>
           <div className="detail-section"><h3>Quy định thi <span className="count-pill">{detail.rules.length}</span></h3>{detail.rules.length ? <ol className="detail-rules">{detail.rules.map((rule) => <li key={rule.id}><span>{String(rule.orderNo).padStart(2, "0")}</span>{rule.ruleText}</li>)}</ol> : <div className="detail-empty">Chưa khai báo quy định cho bộ đề này.</div>}</div>
         </>}
-      </section></div>}
+      </section></div></Portal>}
     </div>
   );
 }

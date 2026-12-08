@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { BookOpen, X } from "lucide-react";
 import { ApiError, apiFetch } from "@/lib/api";
+import Portal from "@/components/exam/Portal";
 import { invalidateSubjectCache } from "@/lib/subject-workspace";
 import type { Subject } from "@/lib/subjects";
 
@@ -51,7 +52,7 @@ export default function SubjectFormModal({ subject, onClose, onSaved, onDelete }
   }
 
   return (
-    <div
+    <Portal><div
       className="modal-backdrop"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !saving) onClose();
@@ -111,6 +112,6 @@ export default function SubjectFormModal({ subject, onClose, onSaved, onDelete }
           </div>
         </form>
       </section>
-    </div>
+    </div></Portal>
   );
 }

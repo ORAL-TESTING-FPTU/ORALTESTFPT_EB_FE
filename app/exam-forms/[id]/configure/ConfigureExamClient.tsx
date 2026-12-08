@@ -1,4 +1,5 @@
 "use client";
+import Portal from "@/components/exam/Portal";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -349,7 +350,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
         </div>
       </main>
 
-      {pickerOpen && <div className="modal-backdrop builder-picker-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setPickerOpen(false); }}><section className="question-modal builder-picker">
+      {pickerOpen && <Portal><div className="modal-backdrop builder-picker-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setPickerOpen(false); }}><section className="question-modal builder-picker">
         <div className="modal-header"><div><span className="modal-kicker">KHO CÂU HỎI</span><h2>Chọn câu cho Section {selectedSection?.code}</h2><p>Câu hỏi sẽ được sao chép vào đề; câu gốc trong kho vẫn giữ nguyên.</p></div><button className="icon-button" aria-label="Đóng" onClick={() => setPickerOpen(false)} disabled={busy}><X size={18} /></button></div>
         <div className="picker-controls"><label className="picker-search"><Search size={15} /><input value={pickerQuery} onChange={(event) => setPickerQuery(event.target.value)} placeholder="Tìm theo nội dung, dạng câu hoặc kỹ năng..." /></label><DropdownSelect className="picker-form-select" ariaLabel="Chọn bộ đề nguồn" value={sourceFormId} options={sourceFormOptions} onChange={(value) => { const id = Number(value); setSourceFormId(value); setSourcePartId(""); setSourceTemplate(null); void loadSourceForm(id); }} disabled={pickerLoading || sourceFormOptions.length === 0} placeholder="Chọn bộ đề nguồn" /><DropdownSelect className="picker-part-select" ariaLabel="Lọc câu hỏi theo phần thi" value={sourcePartId} options={sourcePartOptions} onChange={setSourcePartId} disabled={sourceLoading || !sourceTemplate} /></div>
         {sourceError && <div className="api-error" role="alert">{sourceError}</div>}
@@ -357,7 +358,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
           {!sourceLoading && !pickerLoading && sourceQuestions.length === 0 && <div className="picker-empty">{sourceTemplate ? "Không tìm thấy câu hỏi phù hợp trong bộ đề nguồn này." : "Chọn một bộ đề để tải kho câu hỏi."}</div>}
         </div>}
         <div className="picker-footer"><span><Sparkles size={13} />Sao chép cả câu hỏi và đáp án mẫu; câu nguồn không bị thay đổi.</span><button className="secondary-button" onClick={() => setPickerOpen(false)} disabled={busy}>Đóng</button></div>
-      </section></div>}
+      </section></div></Portal>}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 "use client";
+import Portal from "@/components/exam/Portal";
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -423,7 +424,7 @@ export default function TemplateDetailClient({
             </>
           )}
           {editingMeta && template && (
-            <div
+            <Portal><div
               className="modal-backdrop"
               onMouseDown={(e) => {
                 if (e.target === e.currentTarget && !busy)
@@ -502,10 +503,10 @@ export default function TemplateDetailClient({
                   </div>
                 </form>
               </section>
-            </div>
+            </div></Portal>
           )}
           {editor && (
-            <div
+            <Portal><div
               className="modal-backdrop"
               onMouseDown={(e) => {
                 if (e.target === e.currentTarget && !busy) setEditor(null);
@@ -694,7 +695,7 @@ export default function TemplateDetailClient({
                   </div>
                 </form>
               </section>
-            </div>
+            </div></Portal>
           )}
           {remove && (
             <ConfirmDeleteDialog

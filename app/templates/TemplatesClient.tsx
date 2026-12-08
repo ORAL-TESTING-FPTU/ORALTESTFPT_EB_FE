@@ -1,4 +1,5 @@
 "use client";
+import Portal from "@/components/exam/Portal";
 
 import {
   useCallback,
@@ -426,7 +427,7 @@ export default function TemplatesPage({
             </section>
           ))}
           {editing && (
-            <div
+            <Portal><div
               className="modal-backdrop"
               onMouseDown={(e) => {
                 if (e.target === e.currentTarget && !busy) setEditing(null);
@@ -551,7 +552,7 @@ export default function TemplatesPage({
                   </div>
                 </form>
               </section>
-            </div>
+            </div></Portal>
           )}
           {deleting && (
             <ConfirmDeleteDialog

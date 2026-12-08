@@ -1,4 +1,5 @@
 "use client";
+import Portal from "@/components/exam/Portal";
 
 import {
   useCallback,
@@ -896,7 +897,7 @@ export default function QuestionsPage() {
             </span>
           </footer>
           {modalQuestion !== null && (
-            <div
+            <Portal><div
               className="modal-backdrop"
               onMouseDown={(e) => {
                 if (e.target === e.currentTarget) setModalQuestion(null);
@@ -1102,7 +1103,7 @@ export default function QuestionsPage() {
                   </button>
                 </div>
               </form>
-            </div>
+            </div></Portal>
           )}
           {pendingDelete && (
             <ConfirmDeleteDialog
