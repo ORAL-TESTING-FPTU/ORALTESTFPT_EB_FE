@@ -27,6 +27,8 @@ QUICK_LOGIN_MANAGER_PASSWORD=
 
 Đổi thông tin preset cho khớp các tài khoản đã seed/provision trong BE. Không dùng preset mẫu ở môi trường production.
 
+Đăng nhập Google cần `NEXT_PUBLIC_GOOGLE_CLIENT_ID` bằng `GOOGLE_CLIENT_ID` của BE. `NEXT_PUBLIC_GOOGLE_ALLOWED_DOMAIN` giới hạn gợi ý tài khoản ở màn hình Google (mặc định `hyperdatalab.org`); khi chuyển sang FPT, đặt giá trị thành `fpt.edu.vn` cùng với `GOOGLE_ALLOWED_DOMAINS` ở BE/Worker. Trong Google Cloud, tạo OAuth client loại Web application và khai báo origin của FE (local: `http://localhost:3001`) trong Authorized JavaScript origins. BE vẫn xác minh domain trong ID token và chỉ chấp nhận email thuộc tài khoản active có sẵn; không tự tạo tài khoản.
+
 `proxy.ts` chuyển tiếp `/api/v1/*` tới BE và gắn bearer token từ cookie HttpOnly `oralbank_session`. Route handlers trong `app/api/session/*` xử lý login, kiểm tra session và logout. Token không được trả về JavaScript trên trình duyệt.
 
 ## Tích hợp
