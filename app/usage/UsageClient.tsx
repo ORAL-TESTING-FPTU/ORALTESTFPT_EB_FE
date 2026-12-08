@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Activity, ChevronLeft, ChevronRight, Copy, FileJson, FileText, Info, RotateCcw, X } from "lucide-react";
+import { Activity, ChevronLeft, ChevronRight, Copy, FileJson, FileText, Info, X } from "lucide-react";
+import DatePicker from "@/components/DatePicker";
 import DropdownSelect from "@/components/DropdownSelect";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import { copyText, errorText, formatDateTime } from "@/lib/api-code";
 import { emptyFilters, errorExplanation, listUsage, rangeError, type UsageFilters, type UsageRow } from "@/lib/exam-usage";
-import Portal from "@/components/exam/Portal";
+import Drawer from "@/components/exam/Drawer";
 import styles from "@/components/exam/exam.module.css";
 
 const formatOptions = [{ value: "", label: "Mọi định dạng" }, { value: "JSON_EXPORT", label: "JSON" }, { value: "PDF_EXPORT", label: "PDF" }];
@@ -53,16 +54,16 @@ export default function UsageClient() {
     </section>
 
     <section className="question-panel management-panel">
-      <form className={styles.row} style={{ padding: "14px 18px", alignItems: "flex-end" }} onSubmit={(event) => { event.preventDefault(); apply(); }}>
-        <label className={styles.field} style={{ margin: 0 }}>Client<input value={filters.clientCode} onChange={(event) => set("clientCode")(event.target.value)} placeholder="Mã client" /></label>
-        <label className={styles.field} style={{ margin: 0 }}>Mã môn<input value={filters.courseCode} onChange={(event) => set("courseCode")(event.target.value)} placeholder="PEN401" /></label>
-        <label className={styles.field} style={{ margin: 0 }}>Mã đề<input value={filters.formNo} onChange={(event) => set("formNo")(event.target.value)} placeholder="Form 01" /></label>
-        <DropdownSelect value={filters.format} options={formatOptions} onChange={set("format")} ariaLabel="Định dạng" />
-        <DropdownSelect value={filters.outcome} options={outcomeOptions} onChange={set("outcome")} ariaLabel="Kết quả" />
-        <label className={styles.field} style={{ margin: 0 }}>Từ ngày<input type="date" value={filters.from} onChange={(event) => set("from")(event.target.value)} /></label>
-        <label className={styles.field} style={{ margin: 0 }}>Đến ngày<input type="date" value={filters.to} onChange={(event) => set("to")(event.target.value)} /></label>
-        <button className={`${styles.btn} ${styles.btnPrimary}`} disabled={Boolean(filterError)}>Lọc</button>
-        <button type="button" className={styles.btn} onClick={reset}><RotateCcw size={14} />Đặt lại</button>
+      <form className="management-filter-row" onSubmit={(event) => { event.preventDefault(); apply(); }}>
+        <label>Client<input value={filters.clientCode} onChange={(event) => set("clientCode")(event.target.value)} placeholder="Mã client" /></label>
+        <label>Mã môn<input value={filters.courseCode} onChange={(event) => set("courseCode")(event.target.value)} placeholder="PEN401" /></label>
+        <label>Mã đề<input value={filters.formNo} onChange={(event) => set("formNo")(event.target.value)} placeholder="Form 01" /></label>
+        <label>Định dạng<DropdownSelect value={filters.format} options={formatOptions} onChange={set("format")} ariaLabel="Định dạng" className="dropdown-filter" /></label>
+        <label>Kết quả<DropdownSelect value={filters.outcome} options={outcomeOptions} onChange={set("outcome")} ariaLabel="Kết quả" className="dropdown-filter" /></label>
+        <label>Từ ngày<DatePicker value={filters.from} onChange={set("from")} ariaLabel="Từ ngày" /></label>
+        <label>Đến ngày<DatePicker value={filters.to} onChange={set("to")} ariaLabel="Đến ngày" /></label>
+        <button className="primary-button" disabled={Boolean(filterError)}>Lọc</button>
+        <button type="button" className="reset-filter" onClick={reset}>Xóa bộ lọc</button>
       </form>
       {filterError && <p className={styles.error} style={{ margin: "0 18px 12px" }} role="alert">{filterError}</p>}
       <div className="table-scroll"><table className="mobile-card-table management-table"><thead><tr><th>THỜI GIAN</th><th>CLIENT</th><th>BỘ ĐỀ</th><th>ĐỊNH DẠNG</th><th>KẾT QUẢ</th><th>MATCHING KEY</th></tr></thead><tbody>
@@ -80,7 +81,7 @@ export default function UsageClient() {
       <div className="table-footer"><span>Trang <b>{page}</b>/<b>{totalPages}</b> · <b>{total}</b> lượt</span><div className="pagination"><button disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))} aria-label="Trang trước"><ChevronLeft size={15} /></button><button disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)} aria-label="Trang sau"><ChevronRight size={15} /></button></div></div>
     </section>
 
-    {selected && <Portal><aside className={styles.drawer} aria-label="Chi tiết lượt cấp đề">
+    {selected && <Drawer label="Chi tiết lượt cấp đề" onClose={() => setSelected(null)}>
       <div className={styles.dialogHead}><div><h3>Lượt #{selected.id}</h3><p>{formatDateTime(selected.createdAt)}</p></div><button className={styles.iconBtn} onClick={() => setSelected(null)} aria-label="Đóng"><X size={16} /></button></div>
       {selected.errorCode && <p className={styles.error}>{selected.errorCode}: {errorExplanation[selected.errorCode] ?? "Lượt gọi thất bại."}</p>}
       <dl className={styles.kv}>
@@ -95,6 +96,6 @@ export default function UsageClient() {
         <dt>Checksum</dt><dd>{selected.checksum ? <><span className={styles.mono}>{selected.checksum.slice(0, 12)}</span> <button className={styles.copy} onClick={() => void copy(selected.checksum!)}><Copy size={12} />{copied === selected.checksum ? "Đã sao chép" : "Sao chép"}</button></> : "—"}</dd>
         <dt>Request ID</dt><dd><span className={styles.mono}>{selected.requestId}</span> <button className={styles.copy} onClick={() => void copy(selected.requestId)}><Copy size={12} />{copied === selected.requestId ? "Đã sao chép" : "Sao chép"}</button></dd>
       </dl>
-    </aside></Portal>}
+    </Drawer>}
   </div>}</WorkspacePageFrame>;
 }

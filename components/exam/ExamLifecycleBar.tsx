@@ -50,14 +50,14 @@ export default function ExamLifecycleBar({ examFormId, status, approvedRevisionN
       {error && !dialog && <p className={styles.error} role="alert" style={{ flexBasis: "100%", margin: 0 }}>{error}</p>}
     </div>
 
-    {dialog === "reject" && <Portal><div className="modal-backdrop"><section className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="reject-title">
+    {dialog === "reject" && <Portal><div className="modal-backdrop" style={{ zIndex: 1300 }}><section className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="reject-title">
       <div className={styles.dialogHead}><div><h3 id="reject-title">Từ chối bộ đề</h3><p>Người soạn đề sẽ thấy lý do này và có thể mở lại để chỉnh sửa.</p></div></div>
       {error && <p className={styles.error} role="alert">{error}</p>}
       <label className={styles.field}>Lý do từ chối<textarea autoFocus value={reason} maxLength={1000} onChange={(event) => setReason(event.target.value)} placeholder="Ví dụ: Câu 5 thiếu đáp án chấp nhận" /><span className={styles.counter}>{reason.trim().length}/1000</span></label>
       <div className={styles.dialogFoot}><button className={styles.btn} onClick={() => setDialog(null)} disabled={busy !== null}>Hủy</button><button className={`${styles.btn} ${styles.btnPrimary}`} disabled={busy !== null || reason.trim().length === 0} onClick={() => void run("reject", reason.trim())}>{busy ? "Đang xử lý..." : "Từ chối bộ đề"}</button></div>
     </section></div></Portal>}
 
-    {dialog === "deactivate" && <Portal><div className="modal-backdrop"><section className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="deactivate-title">
+    {dialog === "deactivate" && <Portal><div className="modal-backdrop" style={{ zIndex: 1300 }}><section className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="deactivate-title">
       <div className={styles.dialogHead}><div><h3 id="deactivate-title">Ngừng sử dụng bộ đề?</h3><p>Hệ thống ngoài sẽ không còn nhận được bộ đề này qua API. Lịch sử phiên bản và lịch sử cấp đề vẫn được giữ lại.</p></div></div>
       {error && <p className={styles.error} role="alert">{error}</p>}
       <div className={styles.dialogFoot}><button className={styles.btn} onClick={() => setDialog(null)} disabled={busy !== null}>Hủy</button><button className={`${styles.btn} ${styles.btnDanger}`} disabled={busy !== null} onClick={() => void run("deactivate")}>{busy ? "Đang xử lý..." : "Ngừng sử dụng"}</button></div>

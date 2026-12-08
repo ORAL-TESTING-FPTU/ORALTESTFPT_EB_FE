@@ -6,6 +6,7 @@ import DropdownSelect from "@/components/DropdownSelect";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import { copyText, errorText, formatDateTime, relativeTime } from "@/lib/api-code";
 import { ALL_SCOPES, clientErrors, codePattern, createClient, createToken, getClient, listClients, revokeToken, rotateToken, updateClient, type ApiClient, type ClientToken, type IssuedToken } from "@/lib/clients";
+import Drawer from "@/components/exam/Drawer";
 import Portal from "@/components/exam/Portal";
 import styles from "@/components/exam/exam.module.css";
 
@@ -64,7 +65,7 @@ export default function ClientsClient() {
     <section className="question-panel management-panel">
       <div className="panel-heading"><div><div className="panel-title-line"><h2>Danh sách client</h2><span className="count-pill">{total}</span></div><p>Token chỉ lưu dạng băm và chỉ hiển thị một lần khi tạo.</p></div>
         <form className="panel-actions" onSubmit={(event) => { event.preventDefault(); setPage(1); setApplied(search.trim()); }}>
-          <label className="global-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm theo tên, mã, nhóm nghiên cứu" aria-label="Tìm client" /></label>
+          <label className="global-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm client..." aria-label="Tìm client" /></label>
           <DropdownSelect value={activeFilter} options={activeOptions} onChange={(value) => { setPage(1); setActiveFilter(value); }} ariaLabel="Lọc trạng thái" />
         </form>
       </div>
@@ -112,7 +113,7 @@ function ClientForm({ client, onClose, onSaved }: { client: ApiClient | null; on
   }
   function toggle(scope: string) { setScopes((current) => current.includes(scope) ? current.filter((item) => item !== scope) : [...current, scope]); }
 
-  return <Portal><div className="modal-backdrop"><form className={styles.dialog} onSubmit={(event) => void submit(event)} role="dialog" aria-modal="true" aria-labelledby="client-form-title">
+  return <Portal><div className="modal-backdrop" style={{ zIndex: 1300 }}><form className={styles.dialog} onSubmit={(event) => void submit(event)} role="dialog" aria-modal="true" aria-labelledby="client-form-title">
     <div className={styles.dialogHead}><div><h3 id="client-form-title">{client ? "Sửa client" : "Thêm client"}</h3><p>Client là hệ thống bên ngoài được phép lấy bộ đề đã duyệt.</p></div><button type="button" className={styles.iconBtn} onClick={onClose} aria-label="Đóng"><X size={16} /></button></div>
     {error && <p className={styles.error} role="alert">{error}</p>}
     <label className={styles.field}>Mã client<input name="code" defaultValue={client?.code ?? ""} disabled={Boolean(client)} maxLength={50} placeholder="Ví dụ: research-lab-a" autoFocus={!client} />{codeError && <span className={styles.error} style={{ margin: 0 }}>{codeError}</span>}</label>
@@ -142,7 +143,7 @@ function ClientDrawer({ client, onClose, onChanged, onIssued, onError }: { clien
   }
   const tokens = client.tokens ?? [];
 
-  return <Portal><aside className={styles.drawer} aria-label={`Token của ${client.name}`}>
+  return <Drawer label={`Token của ${client.name}`} onClose={onClose}>
     <div className={styles.dialogHead}><div><h3>{client.name}</h3><p className={styles.mono}>{client.code}</p></div><button className={styles.iconBtn} onClick={onClose} aria-label="Đóng"><X size={16} /></button></div>
     <dl className={styles.kv}><dt>Matching key</dt><dd className={styles.mono}>{client.matchingKey}</dd><dt>Quyền</dt><dd>{client.scopes.map((scope) => <span key={scope} className={styles.chip}>{scope}</span>)}</dd><dt>Trạng thái</dt><dd>{client.isActive ? "Đang hoạt động" : "Đã tắt (token không dùng được)"}</dd></dl>
     <div className={styles.row} style={{ margin: "18px 0 10px" }}>
@@ -159,7 +160,7 @@ function ClientDrawer({ client, onClose, onChanged, onIssued, onError }: { clien
         {token.status === "ACTIVE" && <button className={`${styles.btn} ${styles.btnDanger}`} disabled={busy !== ""} onClick={() => void act(`revoke-${token.id}`, () => revokeToken(client.id, token.id), "Thu hồi token này? Hệ thống đang dùng nó sẽ mất quyền ngay.")}>Thu hồi</button>}
       </div>}
     </li>)}</ul>}
-  </aside></Portal>;
+  </Drawer>;
 }
 
 function TokenModal({ token, client, onClose }: { token: IssuedToken; client: ApiClient; onClose: () => void }) {
@@ -168,14 +169,14 @@ function TokenModal({ token, client, onClose }: { token: IssuedToken; client: Ap
   const [copied, setCopied] = useState(false);
   const masked = `${token.token.slice(0, 13)}${"•".repeat(24)}`;
 
-  return <Portal><div className="modal-backdrop"><section className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="token-title">
+  return <Portal><div className="modal-backdrop" style={{ zIndex: 1300 }}><section className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="token-title">
     <div className={styles.dialogHead}><div><h3 id="token-title">Token cho {client.name}</h3><p>Sao chép và lưu vào nơi an toàn ngay bây giờ.</p></div></div>
     <p className={styles.warn}><b>Token chỉ hiển thị một lần, không thể xem lại.</b> Nếu mất, hãy xoay vòng để tạo token mới.</p>
     <div className={styles.tokenBox}><span className={styles.mono} style={{ flex: 1 }}>{revealed ? token.token : masked}</span>
       <button className={styles.iconBtn} onClick={() => setRevealed((value) => !value)} aria-label={revealed ? "Ẩn token" : "Hiện token"}>{revealed ? <EyeOff size={15} /> : <Eye size={15} />}</button>
       <button className={styles.iconBtn} onClick={async () => { if (await copyText(token.token)) { setCopied(true); window.setTimeout(() => setCopied(false), 1500); } }} aria-label="Sao chép token"><Copy size={15} /></button></div>
     {copied && <p className={styles.hint}>Đã sao chép.</p>}
-    <p className={styles.note} style={{ marginTop: 12 }}>Gửi qua HTTPS trong header: <span className={styles.mono}>Authorization: Bearer &lt;token&gt;</span><br />Ví dụ: <span className={styles.mono}>GET /api/v1/client/exam-forms/{"{id}"}/export?format=json</span></p>
+    <p className={styles.note} style={{ marginTop: 12 }}>Gửi qua HTTPS trong header: <span className={styles.mono}>Authorization: Bearer &lt;token&gt;</span><br />Ví dụ: <span className={styles.mono}>GET /api/v1/client/exam-forms/{"{id}"}/export?format=json</span><br />Gọi tới địa chỉ <b>máy chủ API</b> của hệ thống, không phải địa chỉ trang web quản trị.</p>
     <label className={styles.check}><input type="checkbox" checked={saved} onChange={(event) => setSaved(event.target.checked)} />Tôi đã sao chép và lưu token này.</label>
     <div className={styles.dialogFoot}><button className={`${styles.btn} ${styles.btnPrimary}`} disabled={!saved} onClick={onClose}>Đóng</button></div>
   </section></div></Portal>;

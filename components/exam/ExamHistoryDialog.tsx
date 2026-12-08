@@ -29,7 +29,7 @@ export default function ExamHistoryDialog({ examFormId, onClose }: { examFormId:
 
   async function copy(value: string) { if (await copyText(value)) { setCopied(value); window.setTimeout(() => setCopied(""), 1500); } }
 
-  return <Portal><div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+  return <Portal><div className="modal-backdrop" style={{ zIndex: 1300 }} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section className={`${styles.dialog} ${styles.dialogWide}`} role="dialog" aria-modal="true" aria-labelledby="exam-history-title">
       <div className={styles.dialogHead}><div><h3 id="exam-history-title">Lịch sử duyệt bộ đề</h3><p>Mọi lần gửi duyệt, duyệt, từ chối và chỉnh sửa đều được lưu lại.</p></div><button className={styles.iconBtn} onClick={onClose} aria-label="Đóng"><X size={16} /></button></div>
       <div className={styles.tabs} role="tablist">
