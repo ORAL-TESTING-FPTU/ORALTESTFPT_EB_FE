@@ -1,3 +1,5 @@
+import { apiFetch } from "@/lib/api";
+
 export const QUESTION_SKILLS = [
   "READING",
   "LISTENING",
@@ -28,6 +30,11 @@ export type DashboardSummary = {
     updatedAt: string;
   }>;
 };
+
+export function getDashboardSummary(subjectId: number | string) {
+  const query = new URLSearchParams({ subjectId: String(subjectId) });
+  return apiFetch<DashboardSummary>(`/api/v1/dashboard/summary?${query}`);
+}
 
 export const skillLabels: Record<QuestionSkill, string> = {
   READING: "Reading",

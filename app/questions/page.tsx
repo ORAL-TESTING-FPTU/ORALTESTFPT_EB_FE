@@ -48,6 +48,7 @@ import type {
   TemplateQuestions,
 } from "@/lib/templates";
 import { partSkillLabels } from "@/lib/templates";
+import { useSubjectWorkspace } from "@/lib/subject-workspace";
 
 const difficultyText: Record<Difficulty, string> = {
   EASY: "Dễ",
@@ -135,6 +136,9 @@ type Row = {
 
 export default function QuestionsPage() {
   const router = useRouter();
+  const workspace = useSubjectWorkspace();
+  const workspaceSubjectId = workspace.current?.id;
+  const workspaceReady = !workspace.loading && workspace.current !== null;
   const hasSyncedUrl = useRef(false);
   const [templates, setTemplates] = useState<ExamTemplate[]>([]);
   const [templateId, setTemplateId] = useState("");
@@ -163,10 +167,10 @@ export default function QuestionsPage() {
   const [collapsed, setCollapsed] = useState<number[]>([]);
   const loadTemplateList = useCallback(async () => {
     const list = await apiFetch<ExamTemplate[]>("/api/v1/templates");
-    const active = list.filter((t) => t.isActive);
+    const active = list.filter((t) => t.isActive && t.subjectId === workspaceSubjectId);
     setTemplates(active);
     return active;
-  }, []);
+  }, [workspaceSubjectId]);
   const loadTemplate = useCallback(async (id: number, formId: string) => {
     setApiState("loading");
     setApiError("");
@@ -214,6 +218,7 @@ export default function QuestionsPage() {
     }
   }, []);
   useEffect(() => {
+    if (!workspaceReady) return;
     let live = true;
     const params = new URLSearchParams(window.location.search);
     const requested = params.get("templateId");
@@ -247,7 +252,7 @@ export default function QuestionsPage() {
       live = false;
       window.clearTimeout(timer);
     };
-  }, [loadTemplateList, loadTemplate]);
+  }, [loadTemplateList, loadTemplate, workspaceSubjectId, workspaceReady]);
   useEffect(() => {
     if (!hasSyncedUrl.current) {
       hasSyncedUrl.current = true;
@@ -464,6 +469,14 @@ export default function QuestionsPage() {
       </tr>
     );
   }
+  if (!workspaceReady) {
+    return (
+      <WorkspacePageFrame active="questions" title="Kho câu hỏi">
+        {() => <div className="content-wrap"><div className="empty-state">Đang tải không gian môn học...</div></div>}
+      </WorkspacePageFrame>
+    );
+  }
+
   return (
     <WorkspacePageFrame active="questions" title="Kho câu hỏi">
       {() => (
@@ -489,7 +502,7 @@ export default function QuestionsPage() {
                 value={templateId}
                 options={templates.map((t) => ({
                   value: String(t.id),
-                  label: `${t.subject.code} · ${t.code} – ${t.name}`,
+                  label: `${t.code} – ${t.name}`,
                 }))}
                 onChange={(v) => {
                   setTemplateId(v);

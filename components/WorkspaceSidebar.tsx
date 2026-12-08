@@ -2,14 +2,16 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import {
-  Activity, ArrowUpRight, BookOpenCheck, Boxes, CircleHelp, Menu, Library, LayoutTemplate,
+  Activity, ArrowUpRight, BookOpenCheck, Boxes, CircleHelp, Menu, LayoutTemplate, ChevronDown, Check,
   ClipboardList, FileQuestion, LayoutDashboard, LogOut, Settings2, UsersRound, X,
 } from "lucide-react";
+import { useSubjectWorkspace } from "@/lib/subject-workspace";
 
 export type WorkspaceAccount = { id: number; email: string; fullName: string; role: "ADMIN" | "MANAGER" };
-export type WorkspaceSection = "overview" | "questions" | "exams" | "subjects" | "templates" | "topics" | "users" | "activity" | "settings";
+export type WorkspaceSection = "overview" | "questions" | "exams" | "templates" | "topics" | "users" | "activity" | "settings";
 
 export default function WorkspaceSidebar({
   account,
@@ -23,6 +25,11 @@ export default function WorkspaceSidebar({
   onLogout: () => void;
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [subjectMenuOpen, setSubjectMenuOpen] = useState(false);
+  const subjectMenuRef = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+  const pathname = usePathname();
+  const { subjects, current, loading, switchSubject } = useSubjectWorkspace();
   const closeMenu = () => setMobileOpen(false);
 
   useEffect(() => {
@@ -33,6 +40,24 @@ export default function WorkspaceSidebar({
     window.addEventListener("keydown", closeOnEscape);
     return () => { document.body.style.overflow = previousOverflow; window.removeEventListener("keydown", closeOnEscape); };
   }, [mobileOpen]);
+
+  useEffect(() => {
+    if (!subjectMenuOpen) return;
+    const closeOutside = (event: MouseEvent) => { if (!subjectMenuRef.current?.contains(event.target as Node)) setSubjectMenuOpen(false); };
+    const closeEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setSubjectMenuOpen(false); };
+    document.addEventListener("mousedown", closeOutside);
+    window.addEventListener("keydown", closeEscape);
+    return () => { document.removeEventListener("mousedown", closeOutside); window.removeEventListener("keydown", closeEscape); };
+  }, [subjectMenuOpen]);
+
+  function chooseSubject(id: number) {
+    if (!switchSubject(id)) return;
+    setSubjectMenuOpen(false);
+    closeMenu();
+    if (/^\/templates\/[^/]+/.test(pathname)) router.replace("/templates");
+    else if (/^\/exam-forms\/[^/]+/.test(pathname)) router.replace("/exam-forms");
+    else if (pathname === "/questions" && new URLSearchParams(window.location.search).has("templateId")) router.replace("/questions");
+  }
 
   const initials = account?.fullName.split(/\s+/).filter(Boolean).slice(-2).map((part) => part[0]).join("").toUpperCase() || "U";
   const isAdmin = account?.role === "ADMIN";
@@ -47,10 +72,19 @@ export default function WorkspaceSidebar({
         <div className="brand-mark"><BookOpenCheck size={20} strokeWidth={2.2} /></div>
         <Image className="brand-logo" src="/fpt-education-university.webp" alt="FPT Education · FPT University" width={240} height={96} priority /><button className="sidebar-mobile-close icon-button" type="button" onClick={closeMenu} aria-label="Close menu"><X size={19} /></button>
       </div>
+      <div className="subject-workspace-switcher" ref={subjectMenuRef}>
+        <span className="subject-switcher-label">KHÔNG GIAN MÔN HỌC</span>
+        <button type="button" className="subject-switcher-trigger" aria-haspopup="listbox" aria-expanded={subjectMenuOpen} onClick={() => setSubjectMenuOpen((open) => !open)}>
+          <span className="subject-switcher-copy"><b>{loading ? "Đang tải..." : current?.code ?? "Chưa chọn môn"}</b><small>{current?.name ?? "Chọn không gian"}</small></span><ChevronDown size={15} />
+        </button>
+        {subjectMenuOpen && <div className="subject-switcher-menu" role="listbox" aria-label="Chọn không gian môn học">
+          {subjects.map((subject) => <button type="button" role="option" aria-selected={subject.id === current?.id} key={subject.id} onClick={() => chooseSubject(subject.id)}><span><b>{subject.code}</b><small>{subject.name}</small></span>{subject.id === current?.id && <Check size={15}/>}</button>)}
+          <div className="subject-switcher-links"><Link href="/workspace" onClick={() => setSubjectMenuOpen(false)}>Xem tất cả môn học</Link></div>
+        </div>}
+      </div>
       <nav className="sidebar-nav" aria-label="Điều hướng chính">
         <p className="nav-label">KHÔNG GIAN LÀM VIỆC</p>
         <Link className={`nav-item ${active === "overview" ? "active" : ""}`} href="/"><LayoutDashboard size={17} /><span>Tổng quan</span></Link>
-        <Link className={`nav-item ${active === "subjects" ? "active" : ""}`} href="/subjects"><Library size={17} /><span>Môn học</span></Link>
         <Link className={`nav-item ${active === "templates" ? "active" : ""}`} href="/templates"><LayoutTemplate size={17} /><span>Template đề thi</span></Link>
         <Link className={`nav-item ${active === "questions" ? "active" : ""}`} href="/questions"><FileQuestion size={17} /><span>Kho câu hỏi</span>{typeof questionCount === "number" && <span className="nav-count">{questionCount}</span>}</Link>
         <Link className={`nav-item ${active === "exams" ? "active" : ""}`} href="/exam-forms"><ClipboardList size={17} /><span>Bộ đề thi</span></Link>

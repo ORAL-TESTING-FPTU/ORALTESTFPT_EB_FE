@@ -1,0 +1,114 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { X } from "lucide-react";
+import { ApiError, apiFetch } from "@/lib/api";
+import { invalidateSubjectCache } from "@/lib/subject-workspace";
+import type { Subject } from "@/lib/subjects";
+
+type Props = {
+  /** Subject to edit; omit to create a new one. */
+  subject?: Subject | null;
+  onClose: () => void;
+  onSaved: (subject: Subject) => void;
+  /** When given, shows a "Xóa môn học" action in the footer. */
+  onDelete?: () => void;
+};
+
+function messageFor(error: unknown) {
+  if (error instanceof ApiError || error instanceof Error) return error.message;
+  return "Không kết nối được với API.";
+}
+
+export default function SubjectFormModal({ subject, onClose, onSaved, onDelete }: Props) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const isNew = !subject;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const body = {
+      code: String(values.get("code")).trim().toUpperCase(),
+      name: String(values.get("name")).trim(),
+      description: String(values.get("description")).trim() || null,
+      isActive: values.get("isActive") === "on",
+    };
+
+    setSaving(true);
+    setError("");
+    try {
+      const saved = isNew
+        ? await apiFetch<Subject>("/api/v1/subjects", { method: "POST", body: JSON.stringify(body) })
+        : await apiFetch<Subject>(`/api/v1/subjects/${subject.id}`, { method: "PATCH", body: JSON.stringify(body) });
+      invalidateSubjectCache();
+      onSaved(saved);
+    } catch (cause) {
+      setError(messageFor(cause));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div
+      className="modal-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !saving) onClose();
+      }}
+    >
+      <section className="question-modal management-modal" role="dialog" aria-modal="true" aria-labelledby="subject-form-title">
+        <div className="modal-header">
+          <div>
+            <span className="modal-kicker">MÔN HỌC</span>
+            <h2 id="subject-form-title">{isNew ? "Thêm môn học" : "Chỉnh sửa môn học"}</h2>
+          </div>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Đóng">
+            <X size={17} />
+          </button>
+        </div>
+        <form onSubmit={(event) => void submit(event)}>
+          {error && <div className="api-error" role="alert">{error}</div>}
+          <div className="form-grid">
+            <label>
+              Mã môn
+              <input
+                name="code"
+                required
+                maxLength={20}
+                autoCapitalize="characters"
+                defaultValue={subject?.code ?? ""}
+                placeholder="Ví dụ: ENG101"
+                onChange={(event) => {
+                  const caret = event.currentTarget.selectionStart;
+                  event.currentTarget.value = event.currentTarget.value.toUpperCase();
+                  event.currentTarget.setSelectionRange(caret, caret);
+                }}
+              />
+            </label>
+            <label>
+              Tên môn
+              <input name="name" required maxLength={150} defaultValue={subject?.name ?? ""} placeholder="Tên môn học" />
+            </label>
+            <label className="form-full">
+              Mô tả
+              <textarea name="description" defaultValue={subject?.description ?? ""} placeholder="Mô tả ngắn" />
+            </label>
+            <label className="management-checkbox form-full">
+              <input name="isActive" type="checkbox" defaultChecked={subject?.isActive ?? true} /> Đang hoạt động
+            </label>
+          </div>
+          <div className="modal-footer">
+            {onDelete && (
+              <button type="button" className="danger-text-button" onClick={onDelete} disabled={saving}>
+                Xóa môn học
+              </button>
+            )}
+            <button type="button" className="secondary-button" onClick={onClose}>Hủy</button>
+            <button className="primary-button" disabled={saving}>{saving ? "Đang lưu..." : "Lưu môn học"}</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+}

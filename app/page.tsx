@@ -6,7 +6,7 @@ import DashboardOverview from "@/components/DashboardOverview";
 export default function OverviewPage() {
   return (
     <WorkspacePageFrame active="overview" title="Tổng quan">
-      {() => <DashboardOverview />}
+      {(account) => <DashboardOverview account={account} />}
     </WorkspacePageFrame>
   );
 }
