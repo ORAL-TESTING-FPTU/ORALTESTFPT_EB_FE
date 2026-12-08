@@ -76,6 +76,8 @@ export type BuilderPart = {
 
 export type ExamBuilderTemplate = {
   id: number;
+  templateId?: number | null;
+  template?: { id: number; code: string; name: string } | null;
   courseCode: string;
   formNo: string;
   title: string;
