@@ -24,6 +24,7 @@ import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { Subject } from "@/lib/subjects";
 import type { ExamTemplate } from "@/lib/templates";
+import { useSubjectWorkspace } from "@/lib/subject-workspace";
 
 const messageFor = (error: unknown) =>
   error instanceof ApiError
@@ -38,9 +39,13 @@ export default function TemplatesPage({
   initialSubjectId?: string;
 }) {
   const router = useRouter();
+  const workspace = useSubjectWorkspace();
+  const activeSubjects = workspace.subjects;
+  const currentSubjectId = workspace.current?.id;
+  const switchSubject = workspace.switchSubject;
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [templates, setTemplates] = useState<ExamTemplate[]>([]);
-  const [subjectId, setSubjectId] = useState(initialSubjectId);
+  const subjectId = String(currentSubjectId ?? "");
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<ExamTemplate | "new" | null>(null);
   const [createDefaults, setCreateDefaults] = useState({
@@ -74,21 +79,16 @@ export default function TemplatesPage({
     return () => window.clearTimeout(timer);
   }, [load]);
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (subjectId) params.set("subjectId", subjectId);
-    else params.delete("subjectId");
-    router.replace(`/templates${params.size ? `?${params}` : ""}`, {
-      scroll: false,
-    });
-  }, [subjectId, router]);
-  const sortedSubjects = useMemo(
-    () => [...subjects].sort((a, b) => a.code.localeCompare(b.code)),
-    [subjects],
-  );
+    if (!initialSubjectId || !activeSubjects.length) return;
+    const requested = activeSubjects.find((subject) => String(subject.id) === initialSubjectId);
+    if (requested && String(requested.id) !== String(currentSubjectId)) switchSubject(requested.id);
+    const timer = window.setTimeout(() => router.replace("/templates", { scroll: false }), 0);
+    return () => window.clearTimeout(timer);
+  }, [initialSubjectId, activeSubjects, currentSubjectId, switchSubject, router]);
   const visibleBySubject = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return sortedSubjects
-      .filter((subject) => !subjectId || String(subject.id) === subjectId)
+    return subjects
+      .filter((subject) => String(subject.id) === subjectId)
       .map((subject) => ({
         subject,
         templates: templates.filter(
@@ -109,9 +109,10 @@ export default function TemplatesPage({
               .includes(query),
         );
       });
-  }, [sortedSubjects, templates, subjectId, search]);
-  const totalParts = templates.reduce((n, t) => n + t._count.parts, 0);
-  const inUse = templates.reduce((n, t) => n + t._count.examForms, 0);
+  }, [subjects, templates, subjectId, search]);
+  const scopedTemplates = templates.filter((template) => String(template.subjectId) === subjectId);
+  const totalParts = scopedTemplates.reduce((n, t) => n + t._count.parts, 0);
+  const inUse = scopedTemplates.reduce((n, t) => n + t._count.examForms, 0);
 
   function startCreate(subject?: Subject, source?: ExamTemplate) {
     setCreateDefaults({
@@ -124,22 +125,15 @@ export default function TemplatesPage({
   }
 
   const copyTemplateOptions = useMemo(() => {
-    const selectedSubjectId = Number(createDefaults.subjectId);
+    const selectedSubjectId = Number(subjectId);
     return [...templates]
-      .sort((a, b) => {
-        const sameSubjectA = a.subjectId === selectedSubjectId;
-        const sameSubjectB = b.subjectId === selectedSubjectId;
-        if (sameSubjectA !== sameSubjectB) return sameSubjectA ? -1 : 1;
-        return (
-          a.subject.code.localeCompare(b.subject.code) ||
-          a.code.localeCompare(b.code)
-        );
-      })
+      .sort((a, b) => a.code.localeCompare(b.code))
+      .filter((template) => template.subjectId === selectedSubjectId)
       .map((template) => ({
         value: String(template.id),
-        label: `${template.subject.code} · ${template.code} – ${template.name}`,
+        label: `${template.code} – ${template.name}`,
       }));
-  }, [templates, createDefaults.subjectId]);
+  }, [templates, subjectId]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -230,10 +224,10 @@ export default function TemplatesPage({
                 className="primary-button"
                 onClick={() =>
                   startCreate(
-                    subjects.find((subject) => String(subject.id) === subjectId),
+                    subjects.find((subject) => subject.id === workspace.current?.id),
                   )
                 }
-                disabled={!subjects.length}
+                disabled={!workspace.current}
               >
                 <Plus size={16} />
                 Tạo template
@@ -251,8 +245,8 @@ export default function TemplatesPage({
                 Tổng template
                 <Layers3 size={17} />
               </div>
-              <div className="stat-value">{templates.length}</div>
-              <div className="stat-foot">Trong danh mục</div>
+              <div className="stat-value">{scopedTemplates.length}</div>
+              <div className="stat-foot">Trong {workspace.current?.code ?? "môn học"}</div>
             </article>
             <article className="stat-card">
               <div className="stat-top">
@@ -260,7 +254,7 @@ export default function TemplatesPage({
                 <BookOpen size={17} />
               </div>
               <div className="stat-value">
-                {templates.filter((t) => t.isActive).length}
+                {scopedTemplates.filter((t) => t.isActive).length}
               </div>
               <div className="stat-foot">Có thể tạo bộ đề</div>
             </article>
@@ -282,19 +276,7 @@ export default function TemplatesPage({
             </article>
           </section>
           <div className="management-toolbar">
-            <DropdownSelect
-              className="dropdown-filter"
-              ariaLabel="Lọc theo môn học"
-              value={subjectId}
-              options={[
-                { value: "", label: "Tất cả môn học" },
-                ...subjects.map((subject) => ({
-                  value: String(subject.id),
-                  label: `${subject.code} · ${subject.name}`,
-                })),
-              ]}
-              onChange={setSubjectId}
-            />
+            <span className="exam-code">{workspace.current?.code} · {workspace.current?.name}</span>
             <label className="table-search">
               <Search size={15} />
               <input
@@ -326,7 +308,7 @@ export default function TemplatesPage({
               <div className="panel-heading">
                 <div>
                   <div className="panel-title-line">
-                    <h2>{subject.code} · {subject.name}</h2>
+                    <h2>Danh sách template</h2>
                     <span className="count-pill">
                       {rows.length} template{rows.length === 1 ? "" : "s"}
                     </span>
@@ -461,22 +443,7 @@ export default function TemplatesPage({
                     <label className="form-full">
                       Môn học
                       {editing === "new" ? (
-                        <DropdownSelect
-                          name="subjectId"
-                          className="dropdown-field"
-                          ariaLabel="Môn học"
-                          value={createDefaults.subjectId}
-                          options={subjects.map((s) => ({
-                            value: String(s.id),
-                            label: `${s.code} · ${s.name}`,
-                          }))}
-                          onChange={(value) =>
-                            setCreateDefaults((current) => ({
-                              ...current,
-                              subjectId: value,
-                            }))
-                          }
-                        />
+                        <><input value={`${workspace.current?.code ?? ""} · ${workspace.current?.name ?? ""}`} readOnly /><input type="hidden" name="subjectId" value={workspace.current?.id ?? ""} /></>
                       ) : (
                         <input
                           value={`${editing.subject.code} · ${editing.subject.name}`}

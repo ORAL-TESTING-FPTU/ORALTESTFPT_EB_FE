@@ -16,6 +16,7 @@ import {
 import { apiFetch, ApiError } from "@/lib/api";
 import { skillLabels, type DashboardSummary, type QuestionSkill } from "@/lib/dashboard";
 import styles from "@/app/overview.module.css";
+import { useSubjectWorkspace } from "@/lib/subject-workspace";
 
 const formatNumber = new Intl.NumberFormat("vi-VN");
 const skillOrder: QuestionSkill[] = ["READING", "LISTENING", "INTEGRATED", "VOCABULARY", "GRAMMAR", "WRITING", "SPEAKING"];
@@ -47,6 +48,7 @@ function LoadingRows() {
 }
 
 export default function DashboardOverview() {
+  const workspace = useSubjectWorkspace();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -74,6 +76,7 @@ export default function DashboardOverview() {
   }, [reloadKey]);
 
   const counts = summary?.counts;
+  const recentExamForms = summary?.recentExamForms.filter((form) => form.courseCode === workspace.current?.code) ?? [];
   const maxSkillCount = Math.max(1, ...(summary?.questionBySkill.map((item) => item.count) ?? [0]));
   const hasData = summary !== null;
 
@@ -119,7 +122,7 @@ export default function DashboardOverview() {
       <header className={styles.heading}>
         <div className={styles.headingCopy}>
           <div className="eyebrow"><span className="eyebrow-dot" />QUẢN LÝ KHO ĐỀ</div>
-          <h1>Tổng quan quản lý</h1>
+          <h1>Tổng quan quản lý · {workspace.current?.name ?? "Không gian môn học"}</h1>
           <p>Theo dõi dữ liệu và đi nhanh đến các khu vực vận hành thường dùng.</p>
         </div>
         <div className={styles.headingActions}>
@@ -134,6 +137,8 @@ export default function DashboardOverview() {
           </button>
         </div>
       </header>
+
+      <div className={styles.notice}>Các chỉ số tổng quan hiện do API cung cấp ở phạm vi toàn hệ thống; API chưa hỗ trợ thống kê theo môn học.</div>
 
           {error && (
         <div className={`${styles.notice} ${hasData ? styles.noticeWarning : styles.noticeError}`} role="alert">
@@ -247,17 +252,17 @@ export default function DashboardOverview() {
               <div className={styles.recentEmpty}>
                 {loading ? <span className={styles.inlineSkeleton} aria-label="Đang tải danh sách bộ đề" /> : <><b>Không tải được danh sách bộ đề</b><span>Thử tải lại sau khi kiểm tra kết nối backend.</span></>}
               </div>
-            ) : summary.recentExamForms.length === 0 ? (
+            ) : recentExamForms.length === 0 ? (
               <div className={styles.recentEmpty}>
                 <b>Chưa có bộ đề nào</b><span>Tạo mẫu đề đầu tiên để bắt đầu quản lý cấu trúc thi.</span>
                 <Link className={styles.inlineAction} href="/exam-forms">Mở quản lý bộ đề <ArrowRight size={14} /></Link>
               </div>
             ) : (
               <div className={styles.recentList} role="list" aria-label="Bộ đề mới cập nhật">
-                {summary.recentExamForms.map((form) => (
+                {recentExamForms.map((form) => (
                   <Link className={styles.recentItem} href="/exam-forms" key={form.id} role="listitem">
                     <span className={styles.formIcon}><ClipboardList size={18} /></span>
-                    <span className={styles.formCopy}><b>{form.title}</b><small>{form.courseCode} <i>·</i> {form.formNo}</small></span>
+                    <span className={styles.formCopy}><b>{form.title}</b><small>{form.formNo}</small></span>
                     <span className={styles.updatedAt}><Clock3 size={14} /><time dateTime={form.updatedAt}>{formatDate(form.updatedAt)}</time></span>
                     <ArrowRight className={styles.recentArrow} size={16} />
                   </Link>
