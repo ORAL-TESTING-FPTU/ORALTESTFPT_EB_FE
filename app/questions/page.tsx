@@ -728,7 +728,8 @@ export default function QuestionsPage() {
                 return (
                   <section className="template-question-part" key={part.id}>
                     <button
-                      className="template-question-part-heading"
+                      className={`template-question-part-heading ${isCollapsed ? "is-collapsed" : "is-expanded"}`}
+                      aria-expanded={!isCollapsed}
                       onClick={() =>
                         setCollapsed((prev) =>
                           isCollapsed
@@ -743,7 +744,8 @@ export default function QuestionsPage() {
                       />
                       <span>
                         <b>
-                          Part {part.partNo} · {part.title}
+                          <span className="template-part-index">Part {part.partNo}</span>
+                          <span>{part.title}</span>
                         </b>
                         <small>
                           {partSkillLabels[part.skill]} · {count} câu · {points}{" "}

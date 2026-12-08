@@ -675,3 +675,34 @@
 .question-bank-workspace .question-table .question-cell b{color:#273244;font-size:12px;font-weight:650}
 .question-bank-workspace .question-table .question-cell small{color:#728093;font-size:10px}
 .question-bank-workspace .question-table .skill-label{color:#5d6878;font-size:11px}
+/* Flatten nested question groups on mobile. */
+@media(max-width:600px){
+  .question-bank-panel .template-question-groups{display:grid;gap:8px;margin-top:10px;padding:0 2px}
+  .question-bank-panel .table-search input{background:transparent}
+  .question-bank-panel .template-question-part{margin:0;border:0;border-radius:0;overflow:visible;background:transparent}
+  .question-bank-panel .template-question-part-heading{padding:10px 4px;background:transparent;color:#465365}
+  .question-bank-panel .template-question-part-heading b{color:#273244;font-size:12px}
+  .question-bank-panel .template-question-part-heading small{color:#728093;font-size:10px}
+  .question-bank-panel .template-question-section{border-top:0}
+  .question-bank-panel .template-question-section h3{padding:9px 4px;background:transparent;color:#4b5868;font-size:10px}
+  .question-bank-panel .template-question-section h3 span{color:#728093;font-size:10px}
+  .question-bank-panel .question-table tbody{gap:7px}
+  .question-bank-panel .question-table tbody tr:not(:has(td[colspan])){border:1px solid #e6eaf0;box-shadow:none}
+}
+/* Make question-bank parts easy to scan on mobile. */
+@media(max-width:600px){
+  .question-bank-panel>.panel-heading{border-bottom:1px solid var(--line);border-radius:12px}
+}
+
+@media(max-width:600px){
+  .question-bank-panel .template-question-part-heading{position:relative;min-height:48px;gap:9px;padding:9px 11px;border:1px solid #e5e8ef;border-left:2px solid #b7b0f1;border-radius:12px;overflow:visible;background:#f8f9fc;color:#596779}
+  .question-bank-panel .template-question-part-heading.is-expanded{border-color:#d9d3ff;border-left-color:#685bdc;border-radius:12px;background:#f2efff}
+
+
+  .question-bank-panel .template-question-part-heading>svg{width:16px;height:16px;flex:none;color:#7569d7}
+  .question-bank-panel .template-question-part-heading>span{min-width:0;gap:4px}
+  .question-bank-panel .template-question-part-heading b{display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:#273244;font-size:12px;line-height:1.35}
+  .question-bank-panel .template-question-part-heading.is-expanded b{color:#403789}
+  .question-bank-panel .template-question-part-heading .template-part-index{display:inline-flex;align-items:center;padding:3px 7px;border-radius:6px;background:#e8e4ff;color:#5549bd;font-size:9px;font-weight:800;letter-spacing:.03em;white-space:nowrap}
+  .question-bank-panel .template-question-part-heading small{color:#687588;font-size:10px;line-height:1.35}
+}
