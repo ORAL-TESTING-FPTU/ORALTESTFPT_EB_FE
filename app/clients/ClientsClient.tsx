@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ChevronLeft, ChevronRight, Copy, Eye, EyeOff, KeyRound, Pencil, Plus, RefreshCw, Search, ShieldCheck, Users, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Eye, EyeOff, KeyRound, Pencil, Plus, RefreshCw, Search, ShieldAlert, ShieldCheck, Users, X } from "lucide-react";
+import layout from "./clients.module.css";
 import DropdownSelect from "@/components/DropdownSelect";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import { copyText, errorText, formatDateTime, relativeTime } from "@/lib/api-code";
@@ -47,6 +48,7 @@ export default function ClientsClient() {
 
   const activeClients = clients.filter((client) => client.isActive).length;
   const activeTokens = clients.reduce((sum, client) => sum + (client.tokenCount?.active ?? 0), 0);
+  const inactiveTokens = clients.reduce((sum, client) => sum + Math.max((client.tokenCount?.total ?? 0) - (client.tokenCount?.active ?? 0), 0), 0);
 
   return <WorkspacePageFrame active="clients" title="Client tích hợp" requireAdmin>{() => <div className="content-wrap">
     <div className="page-heading">
@@ -56,31 +58,31 @@ export default function ClientsClient() {
     {error && <div className="api-error" role="alert">{error}</div>}
     {notice && <div className="management-notice"><ShieldCheck size={15} />{notice}<button onClick={() => setNotice("")} aria-label="Đóng thông báo"><X size={14} /></button></div>}
 
-    <section className="stats-grid" aria-label="Thống kê client">
-      <article className="stat-card"><div className="stat-top"><span>Tổng client</span><span className="stat-icon violet"><Users size={17} /></span></div><div className="stat-value">{total}</div></article>
-      <article className="stat-card"><div className="stat-top"><span>Đang hoạt động · trang này</span><span className="stat-icon mint"><ShieldCheck size={17} /></span></div><div className="stat-value">{activeClients}</div></article>
-      <article className="stat-card"><div className="stat-top"><span>Token hiệu lực · trang này</span><span className="stat-icon blue"><KeyRound size={17} /></span></div><div className="stat-value">{activeTokens}</div></article>
+    <section className={`stats-grid ${layout.summaryGrid}`} aria-label="Thống kê client">
+      <article className="stat-card"><div className="stat-top"><span>Tổng client</span><span className="stat-icon violet"><Users size={17} /></span></div><div className="stat-value">{total}</div><div className="stat-foot">Đã đăng ký trong hệ thống</div></article>
+      <article className="stat-card"><div className="stat-top"><span>Client hoạt động · trang này</span><span className="stat-icon mint"><ShieldCheck size={17} /></span></div><div className="stat-value">{activeClients}</div><div className="stat-foot">Được phép gọi API</div></article>
+      <article className="stat-card"><div className="stat-top"><span>Token hiệu lực · trang này</span><span className="stat-icon blue"><KeyRound size={17} /></span></div><div className="stat-value">{activeTokens}</div><div className="stat-foot">Sẵn sàng xác thực</div></article>
+      <article className="stat-card"><div className="stat-top"><span>Token hết hạn/thu hồi · trang này</span><span className="stat-icon amber"><ShieldAlert size={17} /></span></div><div className="stat-value">{inactiveTokens}</div><div className="stat-foot">Đã thu hồi hoặc hết hạn</div></article>
     </section>
 
-    <section className="question-panel management-panel">
-      <div className="panel-heading"><div><div className="panel-title-line"><h2>Danh sách client</h2><span className="count-pill">{total}</span></div><p>Token chỉ lưu dạng băm và chỉ hiển thị một lần khi tạo.</p></div>
-        <form className="panel-actions" onSubmit={(event) => { event.preventDefault(); setPage(1); setApplied(search.trim()); }}>
-          <label className="global-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm client..." aria-label="Tìm client" /></label>
-          <DropdownSelect value={activeFilter} options={activeOptions} onChange={(value) => { setPage(1); setActiveFilter(value); }} ariaLabel="Lọc trạng thái" />
+    <section className={`question-panel management-panel ${layout.managementPanel}`}>
+      <div className={`panel-heading ${layout.panelHeading}`}><div><div className="panel-title-line"><h2>Danh sách client</h2><span className="count-pill">{total}</span></div><p>Token chỉ lưu dạng băm và chỉ hiển thị một lần khi tạo.</p></div>
+        <form className={`panel-actions ${layout.toolbar}`} onSubmit={(event) => { event.preventDefault(); setPage(1); setApplied(search.trim()); }}>
+          <label className={layout.clientSearch}><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm client..." aria-label="Tìm client" /></label>
+          <DropdownSelect className={`dropdown-filter ${layout.filter}`} value={activeFilter} options={activeOptions} onChange={(value) => { setPage(1); setActiveFilter(value); }} ariaLabel="Lọc trạng thái" />
         </form>
       </div>
-      <div className="table-scroll"><table className="mobile-card-table management-table"><thead><tr><th>CLIENT</th><th>NHÓM / CƠ CHẾ</th><th>MATCHING KEY</th><th>QUYỀN</th><th>TOKEN</th><th>TRẠNG THÁI</th><th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>
+      <div className="table-scroll"><table className={`mobile-card-table management-table ${layout.managementTable}`}><thead><tr><th>CLIENT</th><th>MATCHING KEY</th><th>QUYỀN</th><th>TOKEN</th><th>TRẠNG THÁI</th><th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>
         {clients.map((client) => <tr key={client.id}>
           <td data-label="Client"><b>{client.name}</b><small className={styles.hint}>{client.code}</small></td>
-          <td data-label="Nhóm / cơ chế">{client.researchGroup ?? <span className="management-muted">—</span>}<small className={styles.hint}>{client.mechanism ?? ""}</small></td>
-          <td data-label="Matching key"><span className={styles.mono}>{client.matchingKey}</span> <button className={styles.copy} onClick={() => void copyText(client.matchingKey)} aria-label="Sao chép matching key"><Copy size={12} /></button></td>
-          <td data-label="Quyền">{client.scopes.map((scope) => <span key={scope} className={styles.chip}>{scope}</span>)}</td>
+          <td data-label="Matching key"><div className={layout.matchingKey}><span className={styles.mono}>{client.matchingKey}</span><button className={styles.copy} onClick={() => void copyText(client.matchingKey)} aria-label="Sao chép matching key"><Copy size={12} /></button></div></td>
+          <td data-label="Quyền"><div className={layout.scopes}>{client.scopes.map((scope) => <span key={scope} className={styles.chip}>{scope}</span>)}</div></td>
           <td data-label="Token">{client.tokenCount?.active ?? 0}/{client.tokenCount?.total ?? 0}</td>
           <td data-label="Trạng thái"><span className={`${styles.badge} ${client.isActive ? styles.approved : styles.inactive}`}>{client.isActive ? "Hoạt động" : "Đã tắt"}</span></td>
           <td data-label="Thao tác"><div className="row-actions"><button className={styles.iconBtn} onClick={() => void openDetail(client)} aria-label={`Xem token của ${client.name}`} title="Token"><KeyRound size={15} /></button><button className={styles.iconBtn} onClick={() => setForm(client)} aria-label={`Sửa ${client.name}`} title="Sửa"><Pencil size={15} /></button></div></td>
         </tr>)}
-        {!loading && clients.length === 0 && <tr><td colSpan={7}><div className="empty-state"><Users size={20} /><b>Chưa có client nào</b><span>Thêm client để cấp token cho hệ thống bên ngoài.</span></div></td></tr>}
-        {loading && <tr><td colSpan={7}><div className="empty-state">Đang tải client...</div></td></tr>}
+        {!loading && clients.length === 0 && <tr><td colSpan={6}><div className="empty-state"><Users size={20} /><b>Chưa có client nào</b><span>Thêm client để cấp token cho hệ thống bên ngoài.</span></div></td></tr>}
+        {loading && <tr><td colSpan={6}><div className="empty-state">Đang tải client...</div></td></tr>}
       </tbody></table></div>
       <div className="table-footer"><span>Trang <b>{page}</b> · <b>{clients.length}</b> / <b>{total}</b> client</span><div className="pagination"><button disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))} aria-label="Trang trước"><ChevronLeft size={15} /></button><button disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)} aria-label="Trang sau"><ChevronRight size={15} /></button></div></div>
     </section>
@@ -104,7 +106,7 @@ function ClientForm({ client, onClose, onSaved }: { client: ApiClient | null; on
     const code = text("code");
     if (!client && (code.length < 1 || code.length > 50 || !codePattern.test(code))) { setCodeError("Mã gồm 1–50 ký tự chữ/số, có thể chứa _ . -, bắt đầu bằng chữ hoặc số."); return; }
     setCodeError(""); setSaving(true); setError("");
-    const body = { name: text("name"), researchGroup: text("researchGroup") || null, mechanism: text("mechanism") || null, contactEmail: text("contactEmail") || null, scopes };
+    const body = { name: text("name"), contactEmail: text("contactEmail") || null, scopes };
     try {
       if (client) { await updateClient(client.id, { ...body, isActive: client.isActive }); await onSaved("Đã cập nhật client."); }
       else { await createClient({ ...body, code, ...(text("matchingKey") ? { matchingKey: text("matchingKey") } : {}) }); await onSaved("Đã tạo client. Hãy mở mục Token để cấp token đầu tiên."); }
@@ -118,9 +120,8 @@ function ClientForm({ client, onClose, onSaved }: { client: ApiClient | null; on
     {error && <p className={styles.error} role="alert">{error}</p>}
     <label className={styles.field}>Mã client<input name="code" defaultValue={client?.code ?? ""} disabled={Boolean(client)} maxLength={50} placeholder="Ví dụ: research-lab-a" autoFocus={!client} />{codeError && <span className={styles.error} style={{ margin: 0 }}>{codeError}</span>}</label>
     <label className={styles.field}>Tên client<input name="name" defaultValue={client?.name ?? ""} required maxLength={150} /></label>
-    <div className={styles.row}><label className={styles.field} style={{ flex: 1 }}>Nhóm nghiên cứu<input name="researchGroup" defaultValue={client?.researchGroup ?? ""} maxLength={150} /></label><label className={styles.field} style={{ flex: 1 }}>Cơ chế / mục đích<input name="mechanism" defaultValue={client?.mechanism ?? ""} maxLength={150} /></label></div>
     <label className={styles.field}>Email liên hệ<input name="contactEmail" type="email" defaultValue={client?.contactEmail ?? ""} maxLength={255} /></label>
-    {!client && <label className={styles.field}>Matching key (để trống để tự sinh)<input name="matchingKey" maxLength={64} /><small className={styles.hint}>Mã đối chiếu công khai giữa hai hệ thống. Không phải bí mật và không dùng thay token.</small></label>}
+    {!client && <label className={styles.field}>Matching key (để trống để tự sinh)<input name="matchingKey" maxLength={64} /><small className={styles.hint}>Mã đối chiếu công khai; file xuất kèm mã/tên client và matching key. Token chỉ dùng để xác thực.</small></label>}
     <div className={styles.scopeList} role="group" aria-label="Quyền">{ALL_SCOPES.map((scope) => <label key={scope.value} className={styles.scopeItem}><input type="checkbox" checked={scopes.includes(scope.value)} onChange={() => toggle(scope.value)} /><span><b className={styles.mono}>{scope.label}</b><small>{scope.help}</small></span></label>)}</div>
     <div className={styles.dialogFoot}><button type="button" className={styles.btn} onClick={onClose}>Hủy</button><button className={`${styles.btn} ${styles.btnPrimary}`} disabled={saving || scopes.length === 0}>{saving ? "Đang lưu..." : client ? "Lưu thay đổi" : "Tạo client"}</button></div>
   </form></div></Portal>;
