@@ -47,7 +47,7 @@ export default function UsageClient() {
     <p className={styles.note}><Info size={14} style={{ verticalAlign: "-2px" }} /> Đây là lịch sử <b>lượt gọi API</b>. Nó không chứng minh bộ đề đã thực sự được dùng để tổ chức kỳ thi; việc đó cần client xác nhận riêng.</p>
     {error && <div className="api-error" role="alert">{error}</div>}
 
-    <section className="stats-grid" aria-label="Thống kê">
+    <section className={`stats-grid ${styles.usageStats}`} aria-label="Thống kê">
       <article className="stat-card"><div className="stat-top"><span>Tổng lượt (theo bộ lọc)</span><span className="stat-icon violet"><Activity size={17} /></span></div><div className="stat-value">{total}</div></article>
       <article className="stat-card"><div className="stat-top"><span>Thành công · trang này</span><span className="stat-icon mint"><FileJson size={17} /></span></div><div className="stat-value">{success}<span className="stat-unit">/{rows.length}</span></div></article>
       <article className="stat-card"><div className="stat-top"><span>PDF · trang này</span><span className="stat-icon blue"><FileText size={17} /></span></div><div className="stat-value">{pdf}<span className="stat-unit">/{rows.length}</span></div></article>
