@@ -6,12 +6,12 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Activity, ArrowUpRight, BookOpenCheck, Boxes, CircleHelp, Menu, LayoutTemplate, ChevronDown, Check,
-  ClipboardList, FileQuestion, LayoutDashboard, LogOut, Settings2, UsersRound, X,
+  ClipboardList, FileQuestion, History, KeyRound, LayoutDashboard, LogOut, Settings2, UsersRound, X,
 } from "lucide-react";
 import { useSubjectWorkspace } from "@/lib/subject-workspace";
 
 export type WorkspaceAccount = { id: number; email: string; fullName: string; role: "ADMIN" | "MANAGER" };
-export type WorkspaceSection = "overview" | "questions" | "exams" | "templates" | "topics" | "users" | "activity" | "settings";
+export type WorkspaceSection = "overview" | "questions" | "exams" | "templates" | "topics" | "users" | "activity" | "settings" | "clients" | "usage";
 
 export default function WorkspaceSidebar({
   account,
@@ -90,6 +90,8 @@ export default function WorkspaceSidebar({
         <p className="nav-label nav-spaced">QUẢN TRỊ</p>
         <Link className={`nav-item ${active === "users" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/users" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={!isAdmin ? "ADMIN only" : undefined}><UsersRound size={17} /><span>Người dùng</span></Link>
         <Link className={`nav-item ${active === "activity" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/activity" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={!isAdmin ? "ADMIN only" : undefined}><Activity size={17} /><span>Hoạt động</span></Link>
+        <Link className={`nav-item ${active === "clients" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/clients" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={isAdmin ? undefined : "Chỉ quản trị viên"}><KeyRound size={17} /><span>Client tích hợp</span></Link>
+        <Link className={`nav-item ${active === "usage" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/usage" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={isAdmin ? undefined : "Chỉ quản trị viên"}><History size={17} /><span>Lịch sử cấp đề</span></Link>
         <Link className={`nav-item ${active === "settings" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/settings" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={!isAdmin ? "ADMIN only" : undefined}><Settings2 size={17} /><span>Cài đặt</span></Link>
       </nav>
       <div className="sidebar-bottom">

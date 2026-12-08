@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowUpRight, BookOpenCheck, ChevronLeft, ChevronRight, Clock3, Eye, FileText,
-  Layers3, Plus, Search, Settings2, Sparkles, Trash2, X,
+  Layers3, Plus, Search, Settings2, Sparkles, Trash2, Upload, X,
 } from "lucide-react";
 import WorkspaceSidebar, { type WorkspaceAccount } from "@/components/WorkspaceSidebar";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
@@ -17,6 +17,9 @@ import type { ExamTemplate } from "@/lib/templates";
 import { clearSubjectWorkspaceCookie } from "@/lib/subject-workspace";
 import { useSubjectWorkspace } from "@/lib/subject-workspace";
 import { clearSessionAccount, getCachedSessionAccount, getSessionAccount } from "@/lib/session";
+import ExamExportMenu from "@/components/exam/ExamExportMenu";
+import ExamStatusBadge from "@/components/exam/ExamStatusBadge";
+import type { ExamStatus } from "@/lib/exam-lifecycle";
 
 type ExamForm = {
   id: number;
@@ -29,6 +32,8 @@ type ExamForm = {
   _count?: { parts: number; rules: number };
   templateId?: number | null;
   template?: { id: number; code: string; name: string } | null;
+  status?: ExamStatus;
+  approvedRevisionNo?: number | null;
 };
 
 type ExamRule = { id: number; orderNo: number; ruleText: string };
@@ -218,7 +223,7 @@ export default function ExamFormsPage() {
         <div className="content-wrap">
           <div className="page-heading">
             <div><div className="eyebrow"><span className="eyebrow-dot" />QUẢN LÝ BỘ ĐỀ</div><h1>Bộ đề thi</h1><p>Tạo bộ đề từ template và quản lý thông tin, câu hỏi cùng quy định thi.</p></div>
-            <div className="heading-actions"><button className="primary-button" onClick={() => { setSelectedCourseCode(workspace.current?.code ?? ""); setSelectedTemplateId(""); setEditing("new"); }} disabled={!workspace.current}><Plus size={17} />Tạo bộ đề</button></div>
+            <div className="heading-actions"><Link className="secondary-button" href="/exam-forms/import"><Upload size={16} />Nhập JSON</Link><button className="primary-button" onClick={() => { setSelectedCourseCode(workspace.current?.code ?? ""); setSelectedTemplateId(""); setEditing("new"); }} disabled={!workspace.current}><Plus size={17} />Tạo bộ đề</button></div>
           </div>
           <div className="demo-banner"><div className="demo-badge"><Sparkles size={14} /> KẾT NỐI BACKEND</div><span>Dữ liệu bộ đề được tải trực tiếp từ API và PostgreSQL.</span><button onClick={() => void loadForms()}><span className={`connection-dot ${!loading && !error ? "online" : error ? "offline" : ""}`} />{loading ? "Đang tải" : error ? "Có lỗi" : "API đã kết nối"}<ArrowUpRight size={13} /></button></div>
           {error && <div className="api-error" role="alert">{error}</div>}
@@ -233,11 +238,11 @@ export default function ExamFormsPage() {
 
           <section className="question-panel exam-panel">
             <div className="panel-heading"><div><div className="panel-title-line"><h2>Danh sách bộ đề</h2><span className="count-pill">{filteredForms.length}</span></div><p>Xem cấu trúc, chỉnh sửa thông tin hoặc quản lý vòng đời của từng bộ đề.</p></div><div className="panel-tools"><label className="table-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm mã đề hoặc tiêu đề..." /></label></div></div>
-            <div className="table-scroll"><table className="mobile-card-table exam-table"><thead><tr><th>MÃ BỘ ĐỀ</th><th>TÊN BỘ ĐỀ</th><th>TEMPLATE</th><th>THỜI LƯỢNG</th><th>ĐIỂM</th><th>CẤU TRÚC</th><th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>
-              {filteredForms.map((form) => <tr key={form.id}><td data-label="Mã bộ đề"><span className="exam-code">{form.formNo}</span></td><td data-label="Tên bộ đề"><button className="exam-title-link" onClick={() => router.push(`/exam-forms/${form.id}/configure`)} title="Cấu hình câu hỏi trong bộ đề">{form.title}</button></td><td data-label="Template">{form.template?<span className="exam-code">{form.template.code} · {form.template.name}</span>:<span className="management-muted">Không dùng</span>}</td><td data-label="Thời lượng"><span>{form.totalMinutes} phút</span><small>{form.testingMinutes} phút làm bài</small></td><td data-label="Điểm"><b>{Number(form.totalPoints).toLocaleString("vi-VN")}</b><small>điểm</small></td><td data-label="Cấu trúc"><span className="exam-structure">{form._count?.parts ?? 0} phần</span><small>{form._count?.rules ?? 0} quy định</small></td><td data-label="Thao tác"><div className="row-actions exam-actions"><button aria-label={`Cấu hình ${form.formNo}`} title="Cấu hình template đề" onClick={() => router.push(`/exam-forms/${form.id}/configure`)}><Settings2 size={15} /></button><button aria-label={`Xem ${form.formNo}`} title="Xem cấu trúc" onClick={() => void openDetail(form)}><Eye size={15} /></button><button aria-label={`Sửa ${form.formNo}`} title="Sửa thông tin" onClick={() => { setSelectedCourseCode(form.courseCode); setEditing(form); }}><FileText size={15} /></button><button aria-label={`Xóa ${form.formNo}`} title="Xóa bộ đề" onClick={() => setConfirmDeleteForm(form)}><Trash2 size={15} /></button></div></td></tr>)}
+            <div className="table-scroll"><table className="mobile-card-table exam-table"><thead><tr><th>MÃ BỘ ĐỀ</th><th>TÊN BỘ ĐỀ</th><th>TEMPLATE</th><th>THỜI LƯỢNG</th><th>ĐIỂM</th><th>TRẠNG THÁI</th><th>CẤU TRÚC</th><th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>
+              {filteredForms.map((form) => <tr key={form.id}><td data-label="Mã bộ đề"><span className="exam-code">{form.formNo}</span></td><td data-label="Tên bộ đề"><button className="exam-title-link" onClick={() => router.push(`/exam-forms/${form.id}/configure`)} title="Cấu hình câu hỏi trong bộ đề">{form.title}</button></td><td data-label="Template">{form.template?<span className="exam-code">{form.template.code} · {form.template.name}</span>:<span className="management-muted">Không dùng</span>}</td><td data-label="Thời lượng"><span>{form.totalMinutes} phút</span><small>{form.testingMinutes} phút làm bài</small></td><td data-label="Điểm"><b>{Number(form.totalPoints).toLocaleString("vi-VN")}</b><small>điểm</small></td><td data-label="Trạng thái"><ExamStatusBadge status={form.status ?? "DRAFT"} approvedRevisionNo={form.approvedRevisionNo} /></td><td data-label="Cấu trúc"><span className="exam-structure">{form._count?.parts ?? 0} phần</span><small>{form._count?.rules ?? 0} quy định</small></td><td data-label="Thao tác"><div className="row-actions exam-actions">{account && <ExamExportMenu compact examFormId={form.id} formNo={form.formNo} role={account.role} approvedRevisionNo={form.approvedRevisionNo} />}<button aria-label={`Cấu hình ${form.formNo}`} title="Cấu hình template đề" onClick={() => router.push(`/exam-forms/${form.id}/configure`)}><Settings2 size={15} /></button><button aria-label={`Xem ${form.formNo}`} title="Xem cấu trúc" onClick={() => void openDetail(form)}><Eye size={15} /></button><button aria-label={`Sửa ${form.formNo}`} title="Sửa thông tin" onClick={() => { setSelectedCourseCode(form.courseCode); setEditing(form); }}><FileText size={15} /></button><button aria-label={`Xóa ${form.formNo}`} title="Xóa bộ đề" onClick={() => setConfirmDeleteForm(form)}><Trash2 size={15} /></button></div></td></tr>)}
               {!loading && filteredForms.length === 0 && (
                 <tr>
-                  <td colSpan={7}>
+                  <td colSpan={8}>
                     <div className="empty-state">
                       <FileText size={20} />
                       <b>
@@ -258,7 +263,7 @@ export default function ExamFormsPage() {
                   </td>
                 </tr>
               )}
-              {loading && <tr><td colSpan={7}><div className="empty-state">Đang tải bộ đề từ backend...</div></td></tr>}
+              {loading && <tr><td colSpan={8}><div className="empty-state">Đang tải bộ đề từ backend...</div></td></tr>}
             </tbody></table></div>
             <div className="table-footer"><span>Trang <b>{page}</b> · Hiển thị <b>{filteredForms.length}</b> trong <b>{totalForms}</b> bộ đề</span><div className="pagination"><button aria-label="Trang trước" disabled={page <= 1 || loading} onClick={() => void loadForms(page - 1)}><ChevronLeft size={15} /></button><button className="page-current">{page}</button><button aria-label="Trang tiếp theo" disabled={page >= totalPages || loading} onClick={() => void loadForms(page + 1)}><ChevronRight size={15} /></button><button className="refresh-link" onClick={() => void loadForms()}>Tải lại</button></div></div>
           </section>

@@ -84,6 +84,8 @@ export type ExamBuilderTemplate = {
   totalMinutes: number;
   testingMinutes: number;
   totalPoints: number | string;
+  status?: "DRAFT" | "SUBMITTED" | "APPROVED" | "REJECTED" | "INACTIVE";
+  approvedRevisionNo?: number | null;
   rules: Array<{ id: number; orderNo: number; ruleText: string }>;
   parts: BuilderPart[];
 };
