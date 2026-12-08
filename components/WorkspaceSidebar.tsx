@@ -4,12 +4,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
-  Activity, ArrowUpRight, BookOpenCheck, Boxes, CircleHelp, Menu, Library,
+  Activity, ArrowUpRight, BookOpenCheck, Boxes, CircleHelp, Menu, Library, LayoutTemplate,
   ClipboardList, FileQuestion, LayoutDashboard, LogOut, Settings2, UsersRound, X,
 } from "lucide-react";
 
 export type WorkspaceAccount = { id: number; email: string; fullName: string; role: "ADMIN" | "MANAGER" };
-export type WorkspaceSection = "overview" | "questions" | "exams" | "subjects" | "topics" | "users" | "activity" | "settings";
+export type WorkspaceSection = "overview" | "questions" | "exams" | "subjects" | "templates" | "topics" | "users" | "activity" | "settings";
 
 export default function WorkspaceSidebar({
   account,
@@ -54,6 +54,7 @@ export default function WorkspaceSidebar({
         <Link className={`nav-item ${active === "questions" ? "active" : ""}`} href="/questions"><FileQuestion size={17} /><span>Kho câu hỏi</span>{typeof questionCount === "number" && <span className="nav-count">{questionCount}</span>}</Link>
         <Link className={`nav-item ${active === "exams" ? "active" : ""}`} href="/exam-forms"><ClipboardList size={17} /><span>Bộ đề thi</span></Link>
         <Link className={`nav-item ${active === "subjects" ? "active" : ""}`} href="/subjects"><Library size={17} /><span>Môn học</span></Link>
+        <Link className={`nav-item ${active === "templates" ? "active" : ""}`} href="/templates"><LayoutTemplate size={17} /><span>Template đề thi</span></Link>
         <Link className={`nav-item ${active === "topics" ? "active" : ""}`} href="/topics"><Boxes size={17} /><span>Chủ đề & Unit</span></Link>
         <p className="nav-label nav-spaced">QUẢN TRỊ</p>
         <Link className={`nav-item ${active === "users" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/users" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={!isAdmin ? "ADMIN only" : undefined}><UsersRound size={17} /><span>Người dùng</span></Link>
