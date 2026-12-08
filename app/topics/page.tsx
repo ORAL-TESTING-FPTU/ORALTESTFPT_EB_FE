@@ -16,6 +16,7 @@ const errorText=(e:unknown)=>e instanceof ApiError?e.message:e instanceof Error?
 
 function TopicsContent(){
   const workspace=useSubjectWorkspace();
+  const workspaceReady=!workspace.loading&&workspace.current!==null;
   const [subjects,setSubjects]=useState<Subject[]>([]),[topics,setTopics]=useState<Topic[]>([]),[units,setUnits]=useState<Unit[]>([]);
   const [tab,setTab]=useState<"topics"|"units">("topics"),[search,setSearch]=useState(""),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
   const [topicDialog,setTopicDialog]=useState<Topic|"new"|null>(null),[unitDialog,setUnitDialog]=useState<Unit|"new"|null>(null),[topicSubjectId,setTopicSubjectId]=useState(""),[unitSubjectId,setUnitSubjectId]=useState(""),[unitTopicId,setUnitTopicId]=useState(""),[pendingDelete,setPendingDelete]=useState<PendingDelete|null>(null),[deleting,setDeleting]=useState(false);
@@ -30,7 +31,7 @@ function TopicsContent(){
       setSubjects(nextSubjects);setTopics(nextTopics);setUnits(nextUnits);
     }catch(e){setError(errorText(e));}finally{setLoading(false);}
   },[selectedId]);
-  useEffect(()=>{const t=window.setTimeout(()=>void loadData(),0);return()=>window.clearTimeout(t)},[loadData]);
+  useEffect(()=>{if(!workspaceReady)return;const t=window.setTimeout(()=>void loadData(),0);return()=>window.clearTimeout(t)},[loadData,workspaceReady]);
   const filteredTopics=useMemo(()=>topics.filter(t=>`${t.code} ${t.name} ${t.description??""}`.toLowerCase().includes(search.trim().toLowerCase())),[topics,search]);
   const filteredUnits=useMemo(()=>units.filter(u=>`${u.unitNo} ${u.unitName} ${u.topic?.name??"Chưa gán chủ đề"}`.toLowerCase().includes(search.trim().toLowerCase())),[units,search]);
   const chosenTopic=topics.filter(t=>String(t.subjectId)===unitSubjectId);
@@ -40,6 +41,8 @@ function TopicsContent(){
   async function saveUnit(e:FormEvent<HTMLFormElement>){e.preventDefault();const values=new FormData(e.currentTarget);const body={subjectId:Number(selectedId),unitNo:Number(values.get("unitNo")),unitName:String(values.get("unitName")).trim(),topicId:unitTopicId?Number(unitTopicId):null};setSaving(true);setError("");try{if(unitDialog==="new")await apiFetch<Unit>("/api/v1/units",{method:"POST",body:JSON.stringify(body)});else if(unitDialog)await apiFetch<Unit>(`/api/v1/units/${unitDialog.id}`,{method:"PATCH",body:JSON.stringify(body)});setUnitDialog(null);setNotice(unitDialog==="new"?"Đã tạo Unit.":"Đã cập nhật Unit.");await loadData()}catch(e){setError(errorText(e))}finally{setSaving(false)}}
   async function toggle(topic:Topic){try{await apiFetch<Topic>(`/api/v1/topics/${topic.id}`,{method:"PATCH",body:JSON.stringify({isActive:!topic.isActive})});await loadData()}catch(e){setError(errorText(e))}}
   async function remove(){if(!pendingDelete)return;setDeleting(true);setError("");try{await apiFetch<void>(`/api/v1/${pendingDelete.kind==="topic"?"topics":"units"}/${pendingDelete.value.id}`,{method:"DELETE"});setNotice(pendingDelete.kind==="topic"?"Đã xóa chủ đề.":"Đã xóa Unit.");setPendingDelete(null);await loadData()}catch(e){setError(errorText(e))}finally{setDeleting(false)}}
+
+  if(!workspaceReady)return <main className="workspace-route-loading">Đang tải không gian môn học...</main>;
 
   return <WorkspacePageFrame active="topics" title="Chủ đề & Unit">{()=> <div className="content-wrap">
     <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot"/>{selectedSubject?.code??"KHÔNG GIAN MÔN HỌC"}<span className="eyebrow-separator">/</span>DANH MỤC HỌC TẬP</div><h1>Chủ đề & Unit</h1><p>Quản lý nhóm chủ đề và các Unit đang được dùng trong đề thi, câu hỏi.</p></div><div className="heading-actions"><button className="secondary-button" disabled={!selectedId} onClick={()=>{setTopicSubjectId(selectedId);setTopicDialog("new")}}><Plus size={15}/>Tạo chủ đề</button><button className="primary-button" disabled={!selectedId} onClick={()=>openUnit("new")}><Plus size={15}/>Tạo Unit</button></div></div>

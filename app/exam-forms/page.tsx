@@ -58,6 +58,7 @@ export default function ExamFormsPage() {
   const workspace = useSubjectWorkspace();
   const workspaceSubjectId = workspace.current?.id;
   const workspaceSubjectCode = workspace.current?.code;
+  const workspaceReady = !workspace.loading && workspace.current !== null;
   const [account, setAccount] = useState<WorkspaceAccount | null>(() => getCachedSessionAccount());
   const [forms, setForms] = useState<ExamForm[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -117,6 +118,7 @@ export default function ExamFormsPage() {
   }, [router, workspaceSubjectId, workspaceSubjectCode]);
 
   useEffect(() => {
+    if (!workspaceReady) return;
     const onUnauthorized = () => router.replace("/login");
     window.addEventListener("oralbank:unauthorized", onUnauthorized);
     const timer = window.setTimeout(() => { void loadForms(1); }, 0);
@@ -124,7 +126,7 @@ export default function ExamFormsPage() {
       window.clearTimeout(timer);
       window.removeEventListener("oralbank:unauthorized", onUnauthorized);
     };
-  }, [loadForms, router]);
+  }, [loadForms, router, workspaceReady]);
 
   const filteredForms = useMemo(() => forms.filter((form) =>
     `${form.formNo} ${form.title}`.toLowerCase().includes(query.trim().toLowerCase()),
@@ -199,6 +201,10 @@ export default function ExamFormsPage() {
   async function logout() {
     try { await apiFetch<void>("/api/session/logout", { method: "POST" }); }
     finally { clearSubjectWorkspaceCookie(); clearSessionAccount(); router.replace("/login"); router.refresh(); }
+  }
+
+  if (!workspaceReady) {
+    return <main className="workspace-route-loading">Đang tải không gian môn học...</main>;
   }
 
   return (

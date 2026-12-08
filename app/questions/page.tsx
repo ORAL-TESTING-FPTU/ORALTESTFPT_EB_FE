@@ -138,6 +138,7 @@ export default function QuestionsPage() {
   const router = useRouter();
   const workspace = useSubjectWorkspace();
   const workspaceSubjectId = workspace.current?.id;
+  const workspaceReady = !workspace.loading && workspace.current !== null;
   const hasSyncedUrl = useRef(false);
   const [templates, setTemplates] = useState<ExamTemplate[]>([]);
   const [templateId, setTemplateId] = useState("");
@@ -217,6 +218,7 @@ export default function QuestionsPage() {
     }
   }, []);
   useEffect(() => {
+    if (!workspaceReady) return;
     let live = true;
     const params = new URLSearchParams(window.location.search);
     const requested = params.get("templateId");
@@ -250,7 +252,7 @@ export default function QuestionsPage() {
       live = false;
       window.clearTimeout(timer);
     };
-  }, [loadTemplateList, loadTemplate, workspaceSubjectId]);
+  }, [loadTemplateList, loadTemplate, workspaceSubjectId, workspaceReady]);
   useEffect(() => {
     if (!hasSyncedUrl.current) {
       hasSyncedUrl.current = true;
@@ -467,6 +469,14 @@ export default function QuestionsPage() {
       </tr>
     );
   }
+  if (!workspaceReady) {
+    return (
+      <WorkspacePageFrame active="questions" title="Kho câu hỏi">
+        {() => <div className="content-wrap"><div className="empty-state">Đang tải không gian môn học...</div></div>}
+      </WorkspacePageFrame>
+    );
+  }
+
   return (
     <WorkspacePageFrame active="questions" title="Kho câu hỏi">
       {() => (

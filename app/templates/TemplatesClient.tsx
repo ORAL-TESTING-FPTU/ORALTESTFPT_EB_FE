@@ -43,6 +43,7 @@ export default function TemplatesPage({
   const activeSubjects = workspace.subjects;
   const currentSubjectId = workspace.current?.id;
   const switchSubject = workspace.switchSubject;
+  const workspaceReady = !workspace.loading && workspace.current !== null;
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [templates, setTemplates] = useState<ExamTemplate[]>([]);
   const subjectId = String(currentSubjectId ?? "");
@@ -75,16 +76,17 @@ export default function TemplatesPage({
     }
   }, []);
   useEffect(() => {
+    if (!workspaceReady) return;
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
-  }, [load]);
+  }, [load, workspaceReady]);
   useEffect(() => {
-    if (!initialSubjectId || !activeSubjects.length) return;
+    if (!workspaceReady || !initialSubjectId || !activeSubjects.length) return;
     const requested = activeSubjects.find((subject) => String(subject.id) === initialSubjectId);
     if (requested && String(requested.id) !== String(currentSubjectId)) switchSubject(requested.id);
     const timer = window.setTimeout(() => router.replace("/templates", { scroll: false }), 0);
     return () => window.clearTimeout(timer);
-  }, [initialSubjectId, activeSubjects, currentSubjectId, switchSubject, router]);
+  }, [initialSubjectId, activeSubjects, currentSubjectId, switchSubject, router, workspaceReady]);
   const visibleBySubject = useMemo(() => {
     const query = search.trim().toLowerCase();
     return subjects
@@ -203,6 +205,15 @@ export default function TemplatesPage({
       setBusy(false);
     }
   }
+
+  if (!workspaceReady) {
+    return (
+      <WorkspacePageFrame active="templates" title="Template đề thi">
+        {() => <div className="content-wrap"><div className="empty-state">Đang tải không gian môn học...</div></div>}
+      </WorkspacePageFrame>
+    );
+  }
+
   return (
     <WorkspacePageFrame active="templates" title="Template đề thi">
       {() => (
