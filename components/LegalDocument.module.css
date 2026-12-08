@@ -1,0 +1,55 @@
+﻿.page { min-height: 100vh; padding: 0 24px; background: #f6f8fa; color: #17212f; font-family: var(--font-body, Arial, sans-serif); }
+.shell { max-width: 920px; margin: 0 auto; }
+.header { height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 20px; border-bottom: 1px solid #e8edf1; }
+.brand { display: inline-flex; align-items: center; gap: 10px; color: #202b3a; font: 800 17px/1.05 var(--font-display, Arial, sans-serif); letter-spacing: -.5px; }
+.brand > span:last-child { display: grid; }
+.brand > span:last-child > span { color: #6558e8; }
+.brand small { margin-top: 4px; color: #98a1ad; font: 700 8px/1 var(--font-body, Arial, sans-serif); letter-spacing: 1.2px; }
+.brandMark { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 11px; background: #eeeaff; color: #6558e8; font: 800 17px var(--font-display, Arial, sans-serif); }
+.nav { display: flex; align-items: center; gap: 6px; }
+.nav a { padding: 9px 12px; border-radius: 8px; color: #758090; font-size: 12px; font-weight: 600; }
+.nav a:hover, .nav .active { background: #f0eeff; color: #5549d2; }
+.hero { padding: 38px 0 25px; }
+.back { display: inline-flex; align-items: center; gap: 7px; color: #798493; font-size: 12px; font-weight: 600; }
+.back:hover, .contact a:hover { color: #5145cc; }
+.titleBlock { display: flex; align-items: flex-start; gap: 15px; margin-top: 28px; }
+.icon { display: grid; flex: 0 0 46px; width: 46px; height: 46px; place-items: center; border: 1px solid #e7e4ff; border-radius: 14px; background: #f0eeff; color: #6558e8; }
+.eyebrow { margin: 0 0 7px; color: #6558e8; font-size: 10px; font-weight: 800; letter-spacing: 1.3px; text-transform: uppercase; }
+.titleBlock h1 { margin: 0; color: #202b3a; font: 800 clamp(27px, 5vw, 38px)/1.15 var(--font-display, Arial, sans-serif); letter-spacing: -1.2px; }
+.summary { max-width: 660px; margin: 10px 0 0; color: #7f8997; font-size: 14px; line-height: 1.65; }
+.updated { margin: 22px 0 0 61px; color: #9aa3ae; font-size: 11px; }
+.article { padding: 8px 34px 34px; border: 1px solid #e8edf1; border-radius: 14px; background: #fff; box-shadow: 0 3px 12px #17212f05; }
+.section { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 15px; padding: 26px 0; border-bottom: 1px solid #edf0f3; }
+.sectionNumber { padding-top: 2px; color: #897fe8; font: 700 11px var(--font-display, Arial, sans-serif); }
+.section h2 { margin: 0 0 9px; color: #293545; font: 700 15px var(--font-display, Arial, sans-serif); letter-spacing: -.2px; }
+.section p, .section li { margin: 0 0 9px; color: #677383; font-size: 13px; line-height: 1.75; }
+.section p:last-child { margin-bottom: 0; }
+.section ul { display: grid; gap: 4px; margin: 8px 0 0; padding-left: 19px; }
+.contact { margin: 24px 0 0 49px; padding: 17px 19px; border: 1px solid #eeecfc; border-radius: 11px; background: #faf9ff; }
+.contact strong { color: #394456; font-size: 12px; }
+.contact p { margin: 6px 0 10px; color: #7f8997; font-size: 12px; line-height: 1.6; }
+.contact a { display: inline-flex; align-items: center; gap: 4px; color: #5b50d1; font-size: 11px; font-weight: 700; }
+.footer { display: flex; justify-content: space-between; gap: 16px; padding: 22px 0 30px; color: #98a1ad; font-size: 10px; }
+.footer div { display: flex; flex-wrap: wrap; gap: 18px; }
+.footer a:hover { color: #5b50d1; }
+@media (max-width: 600px) {
+  .page { padding: 0 15px; }
+  .header { height: 66px; }
+  .brand { gap: 8px; font-size: 15px; }
+  .brandMark { width: 31px; height: 31px; }
+  .nav { gap: 0; }
+  .nav a { padding: 8px 7px; font-size: 10px; white-space: nowrap; }
+  .hero { padding-top: 25px; }
+  .titleBlock { gap: 11px; margin-top: 23px; }
+  .icon { flex-basis: 40px; width: 40px; height: 40px; border-radius: 12px; }
+  .titleBlock h1 { letter-spacing: -.7px; }
+  .summary { font-size: 13px; }
+  .updated { margin-left: 51px; }
+  .article { padding: 0 17px 20px; border-radius: 12px; }
+  .section { grid-template-columns: 24px minmax(0, 1fr); gap: 8px; padding: 21px 0; }
+  .section h2 { font-size: 14px; }
+  .section p, .section li { font-size: 12px; }
+  .contact { margin-left: 32px; padding: 14px; }
+  .footer { flex-direction: column; }
+}
+@media (max-width: 370px) { .brand small { font-size: 7px; } .nav a { font-size: 9px; padding-inline: 5px; } }
