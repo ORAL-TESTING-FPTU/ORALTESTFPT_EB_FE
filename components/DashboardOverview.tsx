@@ -13,8 +13,8 @@ import {
   RefreshCw,
   TriangleAlert,
 } from "lucide-react";
-import { apiFetch, ApiError } from "@/lib/api";
-import { skillLabels, type DashboardSummary, type QuestionSkill } from "@/lib/dashboard";
+import { ApiError } from "@/lib/api";
+import { getDashboardSummary, skillLabels, type DashboardSummary, type QuestionSkill } from "@/lib/dashboard";
 import styles from "@/app/overview.module.css";
 import { useSubjectWorkspace } from "@/lib/subject-workspace";
 
@@ -49,39 +49,56 @@ function LoadingRows() {
 
 export default function DashboardOverview() {
   const workspace = useSubjectWorkspace();
-  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const workspaceSubjectId = workspace.current?.id;
+  const workspaceSubjectKey = workspaceSubjectId === undefined ? null : String(workspaceSubjectId);
+  const [summaryState, setSummaryState] = useState<{ subjectId: string; data: DashboardSummary } | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState("");
+  const [errorState, setErrorState] = useState<{ subjectId: string; message: string } | null>(null);
   const [lastLoadedAt, setLastLoadedAt] = useState<Date | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
+    if (workspace.loading || workspaceSubjectId === undefined) return;
     let active = true;
-    apiFetch<DashboardSummary>("/api/v1/dashboard/summary")
-      .then((data) => {
-        if (!active) return;
-        setSummary(data);
-        setLastLoadedAt(new Date());
-        setError("");
-      })
-      .catch((cause: unknown) => { if (active) setError(messageFor(cause)); })
-      .finally(() => {
-        if (active) {
-          setLoading(false);
-          setRefreshing(false);
-        }
-      });
-    return () => { active = false; };
-  }, [reloadKey]);
+    const subjectId = String(workspaceSubjectId);
+    const timer = window.setTimeout(() => {
+      setLoading(true);
+      void getDashboardSummary(workspaceSubjectId)
+        .then((data) => {
+          if (!active) return;
+          setSummaryState({ subjectId, data });
+          setLastLoadedAt(new Date());
+          setErrorState(null);
+        })
+        .catch((cause: unknown) => {
+          if (!active) return;
+          setSummaryState((current) =>
+            current?.subjectId === subjectId ? current : null,
+          );
+          setErrorState({ subjectId, message: messageFor(cause) });
+        })
+        .finally(() => {
+          if (active) {
+            setLoading(false);
+            setRefreshing(false);
+          }
+        });
+    }, 0);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [reloadKey, workspace.loading, workspaceSubjectId]);
 
-  const counts = summary?.counts;
-  const recentExamForms = summary?.recentExamForms.filter((form) => form.courseCode === workspace.current?.code) ?? [];
-  const maxSkillCount = Math.max(1, ...(summary?.questionBySkill.map((item) => item.count) ?? [0]));
-  const hasData = summary !== null;
+  const currentSummary = summaryState?.subjectId === workspaceSubjectKey ? summaryState.data : null;
+  const counts = currentSummary?.counts;
+  const recentExamForms = currentSummary?.recentExamForms ?? [];
+  const maxSkillCount = Math.max(1, ...(currentSummary?.questionBySkill.map((item) => item.count) ?? [0]));
+  const hasData = currentSummary !== null;
+  const error = errorState?.subjectId === workspaceSubjectKey ? errorState.message : "";
+  const workspaceReady = !workspace.loading && workspace.current !== null;
+  const isLoading = !workspaceReady || loading || (!hasData && !error);
 
   function reload() {
-    setError("");
+    setErrorState(null);
     setRefreshing(true);
     setReloadKey((key) => key + 1);
   }
@@ -128,17 +145,15 @@ export default function DashboardOverview() {
         <div className={styles.headingActions}>
           <div className={styles.syncStatus} role="status" aria-live="polite">
             <span className={`${styles.statusDot} ${error && !hasData ? styles.statusError : ""}`} />
-            <span>{loading ? "Đang tải dữ liệu" : error && !hasData ? "Chưa kết nối" : "Dữ liệu trực tiếp"}</span>
-            {lastLoadedAt && <time dateTime={lastLoadedAt.toISOString()}>· {formatTime(lastLoadedAt)}</time>}
+            <span>{isLoading ? "Đang tải dữ liệu" : error && !hasData ? "Chưa kết nối" : "Dữ liệu trực tiếp"}</span>
+            {hasData && lastLoadedAt && <time dateTime={lastLoadedAt.toISOString()}>· {formatTime(lastLoadedAt)}</time>}
           </div>
-          <button className="secondary-button" type="button" onClick={reload} disabled={loading || refreshing}>
+          <button className="secondary-button" type="button" onClick={reload} disabled={isLoading || refreshing}>
             <RefreshCw size={15} className={refreshing ? styles.spinning : ""} />
             {refreshing ? "Đang tải..." : "Làm mới"}
           </button>
         </div>
       </header>
-
-      <div className={styles.notice}>Các chỉ số tổng quan hiện do API cung cấp ở phạm vi toàn hệ thống; API chưa hỗ trợ thống kê theo môn học.</div>
 
           {error && (
         <div className={`${styles.notice} ${hasData ? styles.noticeWarning : styles.noticeError}`} role="alert">
@@ -155,9 +170,9 @@ export default function DashboardOverview() {
             <div className={styles.metricBody}>
               <h2>{metric.label}</h2>
               <div className={styles.metricValue}>
-                {loading && !hasData ? <span className={styles.valueSkeleton} /> : hasData ? formatNumber.format(metric.value ?? 0) : "—"}
+                {isLoading && !hasData ? <span className={styles.valueSkeleton} /> : hasData ? formatNumber.format(metric.value ?? 0) : "—"}
               </div>
-              <p>{hasData || loading ? metric.detail : "Chưa có dữ liệu để hiển thị"}</p>
+              <p>{hasData || isLoading ? metric.detail : "Chưa có dữ liệu để hiển thị"}</p>
             </div>
             {index < metrics.length - 1 && <span className={styles.metricDivider} aria-hidden="true" />}
           </article>
@@ -170,7 +185,7 @@ export default function DashboardOverview() {
             <div><h2>Phân bố câu hỏi theo kỹ năng</h2><p>Số lượng câu hỏi hiện có trong từng nhóm</p></div>
             <span className={styles.totalBadge}>{hasData ? `${formatNumber.format(counts?.questions ?? 0)} câu` : "—"}</span>
           </div>
-          {loading && !hasData ? <LoadingRows /> : !hasData ? (
+          {isLoading && !hasData ? <LoadingRows /> : !hasData ? (
             <div className={styles.panelEmpty}>
               <span className={styles.emptyIcon}><TriangleAlert size={19} /></span>
               <b>Chưa có số liệu</b>
@@ -186,7 +201,7 @@ export default function DashboardOverview() {
           ) : (
             <div className={styles.skillList} role="list" aria-label="Số câu hỏi theo kỹ năng">
               {skillOrder.map((skill) => {
-                const amount = summary.questionBySkill.find((item) => item.skillTag === skill)?.count ?? 0;
+                const amount = currentSummary.questionBySkill.find((item) => item.skillTag === skill)?.count ?? 0;
                 const percent = Math.round(amount / maxSkillCount * 100);
                 return (
                   <div className={styles.skillRow} key={skill} role="listitem" aria-label={`${skillLabels[skill]}: ${formatNumber.format(amount)} câu`}>
@@ -250,7 +265,7 @@ export default function DashboardOverview() {
           <div className={styles.recentColumn}>
             {!hasData ? (
               <div className={styles.recentEmpty}>
-                {loading ? <span className={styles.inlineSkeleton} aria-label="Đang tải danh sách bộ đề" /> : <><b>Không tải được danh sách bộ đề</b><span>Thử tải lại sau khi kiểm tra kết nối backend.</span></>}
+                {isLoading ? <span className={styles.inlineSkeleton} aria-label="Đang tải danh sách bộ đề" /> : <><b>Không tải được danh sách bộ đề</b><span>Thử tải lại sau khi kiểm tra kết nối backend.</span></>}
               </div>
             ) : recentExamForms.length === 0 ? (
               <div className={styles.recentEmpty}>
@@ -281,7 +296,7 @@ export default function DashboardOverview() {
 
       <footer className={styles.footer}>
           <span>OralBank <i /> Không gian học thuật</span>
-        <span><span className={`${styles.statusDot} ${error && !hasData ? styles.statusError : ""}`} />{error && !hasData ? "Backend chưa đồng bộ" : loading ? "Đang tải dữ liệu" : "Đồng bộ trực tiếp với backend"}</span>
+        <span><span className={`${styles.statusDot} ${error && !hasData ? styles.statusError : ""}`} />{error && !hasData ? "Backend chưa đồng bộ" : isLoading ? "Đang tải dữ liệu" : "Đồng bộ trực tiếp với backend"}</span>
       </footer>
     </div>
   );
