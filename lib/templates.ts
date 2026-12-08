@@ -41,6 +41,12 @@ export type TemplatePart = {
   rawPoints: number;
   sections: TemplateSection[];
 };
+export type TemplatePartSaveResponse = TemplatePart & {
+  affectedExamForms?: number;
+};
+export type TemplateSectionSaveResponse = TemplateSection & {
+  affectedExamForms?: number;
+};
 export type ExamTemplate = {
   id: number;
   subjectId: number;
@@ -89,7 +95,4 @@ export type TemplateQuestion = ApiQuestionItem & {
   sectionCode: string;
   examForm: { id: number; formNo: string };
 };
-export type TemplateExamForm = ExamFormSummary & {
-  templateId?: number | null;
-  template?: { id: number; code: string; name: string } | null;
-};
+export type TemplateExamForm = ExamFormSummary;

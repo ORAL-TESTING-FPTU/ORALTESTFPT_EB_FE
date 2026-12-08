@@ -12,7 +12,9 @@ import {
   type PartSkill,
   type TemplateDetail,
   type TemplatePart,
+  type TemplatePartSaveResponse,
   type TemplateSection,
+  type TemplateSectionSaveResponse,
 } from "@/lib/templates";
 
 type FormRef = { id: number; formNo: string; title: string };
@@ -56,6 +58,7 @@ export default function TemplateDetailClient({
   const [editingMeta, setEditingMeta] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const load = useCallback(async () => {
     setError("");
     try {
@@ -83,7 +86,9 @@ export default function TemplateDetailClient({
     const data = new FormData(event.currentTarget);
     setBusy(true);
     setError("");
+    setNotice("");
     try {
+      let result: { affectedExamForms?: number } = {};
       if (editor.kind === "part") {
         const body = {
           partNo: Number(data.get("partNo")),
@@ -95,12 +100,12 @@ export default function TemplateDetailClient({
           rawPoints: Number(data.get("rawPoints")),
         };
         if (editor.value)
-          await apiFetch(`/api/v1/template-parts/${editor.value.id}`, {
+          result = await apiFetch<TemplatePartSaveResponse>(`/api/v1/template-parts/${editor.value.id}`, {
             method: "PATCH",
             body: JSON.stringify(body),
           });
         else
-          await apiFetch(`/api/v1/templates/${templateId}/parts`, {
+          result = await apiFetch<TemplatePartSaveResponse>(`/api/v1/templates/${templateId}/parts`, {
             method: "POST",
             body: JSON.stringify(body),
           });
@@ -115,17 +120,20 @@ export default function TemplateDetailClient({
           maxPoints: Number(data.get("maxPoints")),
         };
         if (editor.value)
-          await apiFetch(`/api/v1/template-sections/${editor.value.id}`, {
+          result = await apiFetch<TemplateSectionSaveResponse>(`/api/v1/template-sections/${editor.value.id}`, {
             method: "PATCH",
             body: JSON.stringify(body),
           });
         else
-          await apiFetch(`/api/v1/template-parts/${editor.part.id}/sections`, {
+          result = await apiFetch<TemplateSectionSaveResponse>(`/api/v1/template-parts/${editor.part.id}/sections`, {
             method: "POST",
             body: JSON.stringify(body),
           });
       }
       setEditor(null);
+      if (typeof result.affectedExamForms === "number") {
+        setNotice(`Đã cập nhật cho ${result.affectedExamForms} bộ đề.`);
+      }
       await load();
     } catch (e) {
       setError(messageFor(e));
@@ -260,9 +268,9 @@ export default function TemplateDetailClient({
               </div>
               <div className="settings-note">
                 <Clock3 size={16} />
-                Chỉnh sửa template không thay đổi các bộ đề đã được tạo; cấu
-                trúc mới chỉ áp dụng cho bộ đề tạo sau này.
+                Thay đổi cấu trúc sẽ áp dụng cho {template._count.examForms} bộ đề đang sử dụng template này.
               </div>
+              {notice && <div className="management-notice" role="status">{notice}</div>}
               <section className="question-panel management-panel">
                 <div className="panel-heading">
                   <div>
@@ -697,7 +705,7 @@ export default function TemplateDetailClient({
                   : `${remove.section.code} · ${remove.section.title}`
               }
               description="Thao tác sẽ cập nhật cấu trúc template."
-              warning="Không thể xóa khi cấu trúc này đã được bộ đề sử dụng (API trả về 409)."
+              warning={`Thao tác này cũng xóa cấu trúc khỏi ${template?._count.examForms ?? 0} bộ đề đang sử dụng template. Không thể xóa nếu bất kỳ bộ đề nào có câu hỏi hoặc stimuli trong cấu trúc này.`}
               confirmLabel="Xóa"
               busy={busy}
               onCancel={() => setRemove(null)}
