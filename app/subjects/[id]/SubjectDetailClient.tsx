@@ -8,6 +8,7 @@ import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import { ApiError, apiFetch } from "@/lib/api";
 import { labelForSkill, type Difficulty, type ItemType, type SkillTag } from "@/lib/questions";
 import type { Subject, SubjectDetail } from "@/lib/subjects";
+import { invalidateSubjectCache } from "@/lib/subject-workspace";
 
 const messageFor = (e: unknown) => e instanceof ApiError ? e.message : e instanceof Error ? e.message : "Không kết nối được với API.";
 type UnitQuestion = { id: number; itemNo: number; type: ItemType; skillTag: SkillTag; promptText: string | null; maxPoints: number | string; difficulty: Difficulty | null; responseMode: "SPEAK_ALOUD" | "WRITE" };
@@ -40,7 +41,7 @@ export default function SubjectDetailClient({ subjectId }: { subjectId: string }
     event.preventDefault(); if (!subject) return; const values = new FormData(event.currentTarget);
     const body = { code: String(values.get("code")).trim().toUpperCase(), name: String(values.get("name")).trim(), description: String(values.get("description")).trim() || null, isActive: values.get("isActive") === "on" };
     setSaving(true); setError("");
-    try { await apiFetch<Subject>(`/api/v1/subjects/${id}`, { method: "PATCH", body: JSON.stringify(body) }); setEditing(false); await load(); }
+    try { await apiFetch<Subject>(`/api/v1/subjects/${id}`, { method: "PATCH", body: JSON.stringify(body) }); invalidateSubjectCache(); setEditing(false); await load(); }
     catch (cause) { setError(messageFor(cause)); } finally { setSaving(false); }
   }
   async function toggleUnit(unitId: number) {

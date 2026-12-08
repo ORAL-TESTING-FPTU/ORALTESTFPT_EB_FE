@@ -7,7 +7,7 @@ import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { Subject } from "@/lib/subjects";
-import { setSubjectWorkspaceCookie } from "@/lib/subject-workspace";
+import { invalidateSubjectCache, setSubjectWorkspaceCookie } from "@/lib/subject-workspace";
 
 const messageFor = (error: unknown) => error instanceof ApiError ? error.message : error instanceof Error ? error.message : "Không kết nối được với API.";
 
@@ -39,17 +39,18 @@ export default function SubjectsPage() {
     try {
       if (editing === "new") await apiFetch<Subject>("/api/v1/subjects", { method: "POST", body: JSON.stringify(body) });
       else if (editing) await apiFetch<Subject>(`/api/v1/subjects/${editing.id}`, { method: "PATCH", body: JSON.stringify(body) });
+      invalidateSubjectCache();
       setEditing(null); await load();
     } catch (cause) { setError(messageFor(cause)); }
     finally { setSaving(false); }
   }
   async function toggle(subject: Subject) {
-    setError(""); try { await apiFetch<Subject>(`/api/v1/subjects/${subject.id}`, { method: "PATCH", body: JSON.stringify({ isActive: !subject.isActive }) }); await load(); }
+    setError(""); try { await apiFetch<Subject>(`/api/v1/subjects/${subject.id}`, { method: "PATCH", body: JSON.stringify({ isActive: !subject.isActive }) }); invalidateSubjectCache(); await load(); }
     catch (cause) { setError(messageFor(cause)); }
   }
   async function remove() {
     if (!deletingSubject) return; setDeleting(true); setError("");
-    try { await apiFetch<void>(`/api/v1/subjects/${deletingSubject.id}`, { method: "DELETE" }); setDeletingSubject(null); await load(); }
+    try { await apiFetch<void>(`/api/v1/subjects/${deletingSubject.id}`, { method: "DELETE" }); invalidateSubjectCache(); setDeletingSubject(null); await load(); }
     catch (cause) { setError(messageFor(cause)); setDeletingSubject(null); }
     finally { setDeleting(false); }
   }

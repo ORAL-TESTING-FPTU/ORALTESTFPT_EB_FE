@@ -46,6 +46,7 @@ export function invalidateSubjectCache() {
   requestGeneration += 1;
   cachedSubjects = null;
   subjectRequest = null;
+  window.dispatchEvent(new CustomEvent(SUBJECT_CHANGE_EVENT, { detail: { refreshSubjects: true } }));
 }
 
 export function useSubjectWorkspace() {
@@ -54,10 +55,10 @@ export function useSubjectWorkspace() {
   const [current, setCurrent] = useState<Subject | null>(null);
   const [loading, setLoading] = useState(() => cachedSubjects === null);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (force = false) => {
     setLoading(true);
     try {
-      const active = await getActiveSubjects();
+      const active = await getActiveSubjects(force);
       setSubjects(active);
       const cookieId = readSubjectWorkspaceCookie();
       const selected = active.find((subject) => String(subject.id) === cookieId) ?? null;
@@ -73,8 +74,9 @@ export function useSubjectWorkspace() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void refresh().catch(() => setLoading(false)); }, 0);
-    const onChange = () => {
-      void refresh().catch(() => setLoading(false));
+    const onChange = (event: Event) => {
+      const refreshSubjects = (event as CustomEvent<{ refreshSubjects?: boolean }>).detail?.refreshSubjects === true;
+      void refresh(refreshSubjects).catch(() => setLoading(false));
     };
     window.addEventListener(SUBJECT_CHANGE_EVENT, onChange);
     return () => { window.clearTimeout(timer); window.removeEventListener(SUBJECT_CHANGE_EVENT, onChange); };
