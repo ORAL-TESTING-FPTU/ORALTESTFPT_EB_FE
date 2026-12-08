@@ -12,6 +12,9 @@ import WorkspaceSidebar, { type WorkspaceAccount } from "@/components/WorkspaceS
 import NotificationBell from "@/components/NotificationBell";
 import { ApiError, apiFetch } from "@/lib/api";
 import { clearSessionAccount, getCachedSessionAccount, getSessionAccount } from "@/lib/session";
+import ExamExportMenu from "@/components/exam/ExamExportMenu";
+import ExamLifecycleBar from "@/components/exam/ExamLifecycleBar";
+import { lifecycleErrors } from "@/lib/exam-lifecycle";
 import type { BuilderAnswerKey, BuilderItem, BuilderSection, BuilderStimulus, ExamBuilderList, ExamBuilderTemplate } from "@/lib/exam-builder";
 
 type SourceQuestion = { item: BuilderItem; section: BuilderSection; partId: number; partNo: number; partTitle: string; formTitle: string };
@@ -25,6 +28,7 @@ const typeNames: Record<BuilderItem["type"], string> = {
 };
 
 function errorMessage(error: unknown) {
+  if (error instanceof ApiError && error.message.toUpperCase().includes("LOCKED")) return lifecycleErrors.EXAM_LOCKED;
   return error instanceof ApiError ? error.message : error instanceof Error ? error.message : "Không kết nối được với API.";
 }
 
@@ -275,8 +279,10 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
           {loading ? <div className="builder-loading"><LoaderCircle size={20} />Đang tải template đề thi...</div> : template ? <>
             <section className="builder-heading">
               <div><div className="eyebrow"><span className="eyebrow-dot" />{template.courseCode} <span className="eyebrow-separator">/</span> CẤU HÌNH ĐỀ</div><h1>{template.title}</h1><p>{template.formNo} · {template.parts.length} phần thi · {questionCount} câu hỏi đã xếp</p></div>
-              <div className="builder-actions"><button className="secondary-button auto-pick-button" onClick={showAutomaticFeature}><Sparkles size={15} />Tự động chọn</button></div>
+              <div className="builder-actions">{account && <ExamExportMenu examFormId={template.id} formNo={template.formNo} role={account.role} approvedRevisionNo={template.approvedRevisionNo} />}<button className="secondary-button auto-pick-button" onClick={showAutomaticFeature}><Sparkles size={15} />Tự động chọn</button></div>
             </section>
+
+            {account && <ExamLifecycleBar examFormId={template.id} status={template.status ?? "DRAFT"} approvedRevisionNo={template.approvedRevisionNo} role={account.role} onChanged={(next, message) => { setTemplate((current) => current ? { ...current, status: next.status, approvedRevisionNo: next.approvedRevisionNo } : current); setNotice(message); }} />}
 
             <section className="builder-workspace">
               <aside className="builder-outline">
