@@ -27,10 +27,12 @@
 .text-button{display:inline-flex;align-items:center;gap:6px;padding:6px;border:0;background:transparent;color:#727d8c;font-size:10px;cursor:pointer}.text-button:hover{color:#c04b54}.text-button:disabled{opacity:.55;cursor:wait}
 /* Subject workspace picker */
 .subject-browser-page{min-height:100vh;min-height:100dvh;background:radial-gradient(ellipse at 8% 0%,#f3efff 0,transparent 38%),radial-gradient(ellipse at 100% 100%,#eefaf5 0,transparent 32%),#f7f8fb}
+.subject-browser-logo-link{display:inline-flex;flex:none;align-items:center;border-radius:6px}.subject-browser-logo-link:focus-visible,.brand-logo-link:focus-visible{outline:2px solid #aaa1ff;outline-offset:4px}
+.brand-logo-link{display:flex;min-width:0;align-items:center}
 .subject-browser-topbar{position:sticky;top:0;z-index:20;height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 max(20px,calc((100vw - 1240px)/2));border-bottom:1px solid #eceff3;background:#ffffffe6;backdrop-filter:blur(10px)}
 .subject-browser-logo{width:118px;height:auto;object-fit:contain}
 .subject-browser-account{display:flex;align-items:center;gap:9px;min-width:0}.subject-browser-account-copy{display:grid;gap:2px;min-width:0}.subject-browser-account-copy b{color:#273244;font-size:11px}.subject-browser-account-copy small{overflow:hidden;color:#8a94a1;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
-.subject-browser-container{width:min(1240px,100%);margin:0 auto;padding:30px 20px 40px}
+.subject-browser-container{width:min(1240px,100%);margin:0 auto;padding:30px 0 40px}
 .subject-browser-heading{margin-bottom:20px}.subject-browser-heading h1{margin:0 0 7px;color:#202b3a;font:750 27px var(--font-display);letter-spacing:-.8px}.subject-browser-heading p{max-width:640px;margin:0;color:#7d8794;font-size:12px;line-height:1.6}
 .subject-browser-panel{padding:20px 22px;border:1px solid #e9ecf1;border-radius:16px;background:#fff;box-shadow:0 12px 40px #17243a0d}
 .subject-browser-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid #eef0f4}.subject-browser-panel-head h2{display:flex;align-items:center;gap:8px;margin:0;color:#273244;font:720 15px var(--font-display)}
@@ -574,6 +576,44 @@
 .template-table .management-actions button{transition:transform .12s ease,background-color .12s ease}
 .template-table .management-actions button:active{transform:translateY(1px);background:#f0edff}
 @media(prefers-reduced-motion:reduce){.template-table tbody tr.template-clickable-row>td,.template-table .management-actions button{transition:none}}
+
+/* Keep the template subject context and search field visually distinct. */
+.template-management-toolbar{gap:12px;margin:0 0 16px}
+.template-subject-chip{display:inline-flex;min-width:0;max-width:min(100%,420px);min-height:38px;flex:none;align-items:center;overflow:hidden;padding:0 12px;border:1px solid #e7e4fb;border-radius:9px;background:#f5f3ff;color:#574bc8;font-size:10px;font-weight:650;text-overflow:ellipsis;white-space:nowrap}
+.template-search{width:min(100%,360px);max-width:360px;min-width:220px;height:38px;flex:1 1 280px;gap:9px;padding:0 11px;border-color:#e3e7ed;border-radius:9px;background:#f9fafc;color:#9aa4b2;transition:border-color .15s ease,background-color .15s ease,box-shadow .15s ease}
+.template-search:focus-within{border-color:#aaa1ff;background:#fff;box-shadow:0 0 0 3px #6d5ce714}
+.template-search input.template-search-input{display:block;width:100%;min-width:0;height:auto;flex:1;padding:0;border:0;outline:0;background:transparent!important;box-shadow:none!important;color:#354252;font-size:11px;appearance:none}
+.template-search input.template-search-input::placeholder{color:#9ba5b2}
+@media(max-width:700px){.template-management-toolbar{grid-template-columns:minmax(0,1fr);align-items:stretch;gap:9px}.template-subject-chip{width:fit-content;max-width:100%}.template-management-toolbar .table-search{grid-column:auto;width:100%;max-width:none;min-width:0;height:42px}.template-search input.template-search-input{font-size:12px}}
+
+/* Subject create/edit dialog */
+.subject-form-modal{width:min(640px,100%);max-height:min(760px,calc(100dvh - 48px));padding:27px 28px 24px;border:1px solid #f0f1f6;border-radius:18px;box-shadow:0 28px 90px #16233842}
+.subject-form-header{align-items:center;gap:13px;margin-bottom:23px}
+.subject-form-icon{display:grid;width:42px;height:42px;flex:none;place-items:center;border:1px solid #e8e4ff;border-radius:12px;background:linear-gradient(145deg,#f5f3ff,#eeebff);color:#6458da}
+.subject-form-heading{min-width:0;flex:1}
+.subject-form-heading .modal-kicker{display:inline-flex;color:#6558d9;font-size:9px;letter-spacing:1.15px}
+.subject-form-heading h2{margin:5px 0 4px;font-size:23px;letter-spacing:-.65px}
+.subject-form-heading p{max-width:56ch;color:#84909e;font-size:11px;line-height:1.5}
+.subject-form-modal .form-grid{gap:17px 18px;margin-top:0}
+.subject-form-modal .form-grid label{gap:7px;color:#536173;font-size:11px;font-weight:650}
+.subject-form-modal .form-grid input:not([type="checkbox"]),.subject-form-modal .form-grid textarea{border-color:#e2e7ee;border-radius:9px;background:#fff;color:#354252;font-size:12px;transition:border-color .15s ease,box-shadow .15s ease}
+.subject-form-modal .form-grid input:not([type="checkbox"]){height:42px;padding:0 11px}
+.subject-form-modal .form-grid textarea{min-height:92px;padding:10px 11px;resize:vertical}
+.subject-form-modal .form-grid input:not([type="checkbox"]):focus,.subject-form-modal .form-grid textarea:focus{border-color:#aaa1ff;box-shadow:0 0 0 3px #6d5ce714}
+.subject-form-modal .management-checkbox{min-height:44px;padding:9px 11px;border:1px solid #e8edf1;border-radius:9px;background:#fafbfc;color:#536173;font-size:11px}
+.subject-form-modal .modal-footer{align-items:center;margin-top:19px;padding-top:16px}
+.subject-form-modal .modal-footer .primary-button,.subject-form-modal .modal-footer .secondary-button{height:40px;border-radius:9px;padding:0 16px;font-size:11px}
+@media(max-width:600px){.subject-form-modal{max-height:calc(100dvh - 24px);padding:20px 17px 16px;border-radius:17px 17px 12px 12px}.subject-form-header{align-items:flex-start;gap:10px;margin-bottom:19px}.subject-form-icon{width:36px;height:36px;border-radius:10px}.subject-form-heading h2{font-size:20px}.subject-form-heading p{font-size:10px}.subject-form-modal .form-grid{gap:12px}.subject-form-modal .form-grid .form-full{grid-column:auto}.subject-form-modal .form-grid textarea{min-height:82px}.subject-form-modal .modal-footer{gap:8px;margin-top:16px;padding-top:13px}.subject-form-modal .modal-footer .primary-button,.subject-form-modal .modal-footer .secondary-button{min-height:42px;flex:1;padding:0 10px}.subject-form-modal .modal-footer .danger-text-button{margin-right:auto}}
+
+/* Dialog backdrop must sit above sticky page headers as well as page content. */
+.modal-backdrop{z-index:1100}
+
+/* Subtle route entrance; keep persistent workspace navigation stationary. */
+@keyframes route-content-enter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@keyframes route-content-fade{from{opacity:0}to{opacity:1}}
+.route-transition>.app-shell>.main-area>.topbar+*,.route-transition>.subject-browser-page,.route-transition>.login-page,.route-transition>main:not(.workspace-route-loading){animation:route-content-enter 200ms cubic-bezier(.23,1,.32,1) both}
+@media(prefers-reduced-motion:reduce){.route-transition>.app-shell>.main-area>.topbar+*,.route-transition>.subject-browser-page,.route-transition>.login-page,.route-transition>main:not(.workspace-route-loading){animation-name:route-content-fade;animation-duration:160ms}}
+
 .subject-filter{margin:0 0 17px}
 .subject-filter>label{display:grid;gap:7px;color:#536071;font-size:12px;font-weight:600;line-height:1.35}
 .subject-filter .dropdown-field .dropdown-trigger{height:40px;border-radius:9px;font-size:12px}
@@ -596,3 +636,42 @@
 }
 
 .danger-text-button{margin-right:auto;border:0;background:transparent;color:#b4373d;font-size:13px;font-weight:700;cursor:pointer}.danger-text-button:hover{text-decoration:underline;text-underline-offset:3px}.danger-text-button:disabled{opacity:.5;cursor:not-allowed}
+
+/* Fill the activity period card with context and a full-width control. */
+.activity-window{display:grid;grid-template-columns:minmax(0,1fr) minmax(145px,.9fr);justify-content:stretch;gap:14px}
+.activity-window-copy{display:flex;min-width:0;align-items:center;gap:10px}
+.activity-window-icon{display:grid;width:34px;height:34px;flex:none;place-items:center;border:1px solid #e7e3ff;border-radius:9px;background:#f2f0ff;color:#675bd8}
+.activity-window-copy>span:last-child{display:grid;min-width:0;gap:4px}
+.activity-window-copy b{color:#4b5869;font-size:10px;font-weight:700}
+.activity-window-copy small{color:#758191;font-size:9px;line-height:1.4}
+.activity-window-select{width:100%;min-width:0}
+.activity-window-select .dropdown-trigger{height:39px;border-radius:9px;font-size:10px}
+@media(max-width:900px){.activity-window{grid-template-columns:minmax(0,1fr) minmax(180px,.8fr)}}
+@media(max-width:600px){.activity-window{grid-template-columns:minmax(0,1fr);gap:12px;padding:13px}.activity-window-select .dropdown-trigger{height:42px;font-size:12px}}
+
+/* Sharper hierarchy and readable table type on the template workspace. */
+.template-workspace .stat-top{color:#5d6878;font-size:12px;font-weight:600}
+.template-workspace .stat-top svg{color:#7065ce}
+.template-workspace .stat-foot{color:#697587;font-size:10px}
+.template-workspace .template-table thead{background:#f7f8fb}
+.template-workspace .template-table th{height:40px;color:#657284;font-size:10px;letter-spacing:.4px}
+.template-workspace .template-table td{height:66px;color:#4b5868;font-size:12px}
+.template-workspace .template-table td b{color:#273244;font-size:12px}
+.template-workspace .template-table td small{color:#728093;font-size:10px}
+.template-workspace .template-table td .exam-code{font-size:10px}
+.template-workspace .template-table .management-actions button{min-height:32px;font-size:10px}
+
+/* Improve contrast and scanability in the question-bank workspace. */
+.question-bank-workspace .stat-top{color:#5d6878;font-size:12px;font-weight:600}
+.question-bank-workspace .stat-foot{color:#697587;font-size:10px}
+.question-bank-workspace .template-question-part{border-color:#dfe5ed}
+.question-bank-workspace .template-question-part-heading{background:#f5f7fa;color:#465365}
+.question-bank-workspace .template-question-part-heading b{color:#273244;font-size:12px}
+.question-bank-workspace .template-question-part-heading small{color:#647284;font-size:10px}
+.question-bank-workspace .template-question-section h3{background:#fafbfc;color:#465365;font-size:11px}
+.question-bank-workspace .template-question-section h3 span{color:#647284;font-size:10px}
+.question-bank-workspace .question-table th{height:40px;background:#f7f8fb;color:#5f6d80;font-size:10px;font-weight:700;letter-spacing:.35px}
+.question-bank-workspace .question-table td{color:#4b5868;font-size:12px}
+.question-bank-workspace .question-table .question-cell b{color:#273244;font-size:12px;font-weight:650}
+.question-bank-workspace .question-table .question-cell small{color:#728093;font-size:10px}
+.question-bank-workspace .question-table .skill-label{color:#5d6878;font-size:11px}

@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   Activity, ArrowUpRight, BookOpenCheck, Boxes, CircleHelp, Menu, LayoutTemplate, ChevronDown, Check,
   ClipboardList, FileQuestion, LayoutDashboard, LogOut, Settings2, UsersRound, X,
@@ -28,7 +28,6 @@ export default function WorkspaceSidebar({
   const [subjectMenuOpen, setSubjectMenuOpen] = useState(false);
   const subjectMenuRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
-  const pathname = usePathname();
   const { subjects, current, loading, switchSubject } = useSubjectWorkspace();
   const closeMenu = () => setMobileOpen(false);
 
@@ -54,9 +53,8 @@ export default function WorkspaceSidebar({
     if (!switchSubject(id)) return;
     setSubjectMenuOpen(false);
     closeMenu();
-    if (/^\/templates\/[^/]+/.test(pathname)) router.replace("/templates");
-    else if (/^\/exam-forms\/[^/]+/.test(pathname)) router.replace("/exam-forms");
-    else if (pathname === "/questions" && new URLSearchParams(window.location.search).has("templateId")) router.replace("/questions");
+    router.replace("/");
+    router.refresh();
   }
 
   const initials = account?.fullName.split(/\s+/).filter(Boolean).slice(-2).map((part) => part[0]).join("").toUpperCase() || "U";
@@ -70,7 +68,7 @@ export default function WorkspaceSidebar({
       <aside id="workspace-navigation" className={mobileOpen ? "sidebar sidebar-open" : "sidebar"} onClick={(event) => { if ((event.target as HTMLElement).closest("a")) closeMenu(); }}>
       <div className="brand">
         <div className="brand-mark"><BookOpenCheck size={20} strokeWidth={2.2} /></div>
-        <Image className="brand-logo" src="/fpt-education-university.webp" alt="FPT Education · FPT University" width={240} height={96} priority /><button className="sidebar-mobile-close icon-button" type="button" onClick={closeMenu} aria-label="Close menu"><X size={19} /></button>
+        <Link className="brand-logo-link" href="/workspace" aria-label="Về trang chọn môn học"><Image className="brand-logo" src="/fpt-education-university.webp" alt="FPT Education · FPT University" width={240} height={96} priority /></Link><button className="sidebar-mobile-close icon-button" type="button" onClick={closeMenu} aria-label="Close menu"><X size={19} /></button>
       </div>
       <div className="subject-workspace-switcher" ref={subjectMenuRef}>
         <span className="subject-switcher-label">KHÔNG GIAN MÔN HỌC</span>

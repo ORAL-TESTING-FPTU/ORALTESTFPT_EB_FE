@@ -480,7 +480,7 @@ export default function QuestionsPage() {
   return (
     <WorkspacePageFrame active="questions" title="Kho câu hỏi">
       {() => (
-        <div className="content-wrap">
+        <div className="content-wrap question-bank-workspace">
           <div className="page-heading">
             <div>
               <div className="eyebrow">

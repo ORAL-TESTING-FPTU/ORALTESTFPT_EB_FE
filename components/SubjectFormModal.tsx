@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { X } from "lucide-react";
+import { BookOpen, X } from "lucide-react";
 import { ApiError, apiFetch } from "@/lib/api";
 import { invalidateSubjectCache } from "@/lib/subject-workspace";
 import type { Subject } from "@/lib/subjects";
@@ -57,11 +57,13 @@ export default function SubjectFormModal({ subject, onClose, onSaved, onDelete }
         if (event.target === event.currentTarget && !saving) onClose();
       }}
     >
-      <section className="question-modal management-modal" role="dialog" aria-modal="true" aria-labelledby="subject-form-title">
-        <div className="modal-header">
-          <div>
-            <span className="modal-kicker">MÔN HỌC</span>
+      <section className="question-modal management-modal subject-form-modal" role="dialog" aria-modal="true" aria-labelledby="subject-form-title" aria-describedby="subject-form-description">
+        <div className="modal-header subject-form-header">
+          <span className="subject-form-icon" aria-hidden="true"><BookOpen size={19} /></span>
+          <div className="subject-form-heading">
+            <span className="modal-kicker">CẤU HÌNH MÔN HỌC</span>
             <h2 id="subject-form-title">{isNew ? "Thêm môn học" : "Chỉnh sửa môn học"}</h2>
+            <p id="subject-form-description">Khai báo thông tin để tổ chức kho câu hỏi và bộ đề theo môn.</p>
           </div>
           <button type="button" className="icon-button" onClick={onClose} aria-label="Đóng">
             <X size={17} />

@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import {
@@ -43,12 +44,6 @@ const SORT_OPTIONS = [
   { value: "recent", label: "Cập nhật gần đây" },
 ];
 const PAGE_SIZES = [12, 24, 48];
-
-function safeNext(value: string | null) {
-  return value && value.startsWith("/") && !value.startsWith("//")
-    ? value
-    : "/";
-}
 
 function parseSort(value: string | null): SortKey {
   return value === "name" || value === "recent" ? value : "code";
@@ -183,7 +178,7 @@ function WorkspacePicker() {
 
   function chooseSubject(subject: Subject) {
     setSubjectWorkspaceCookie(subject.id);
-    router.replace(safeNext(next));
+    router.replace("/");
     router.refresh();
   }
 
@@ -336,14 +331,16 @@ function WorkspacePicker() {
   return (
     <main className="subject-browser-page">
       <header className="subject-browser-topbar">
-        <Image
-          className="subject-browser-logo"
-          src="/fpt-education-university.webp"
-          alt="FPT Education · FPT University"
-          width={240}
-          height={96}
-          priority
-        />
+        <Link className="subject-browser-logo-link" href="/workspace" aria-label="Về trang chọn môn học">
+          <Image
+            className="subject-browser-logo"
+            src="/fpt-education-university.webp"
+            alt="FPT Education · FPT University"
+            width={240}
+            height={96}
+            priority
+          />
+        </Link>
         <div className="subject-browser-account">
           <span className="profile-avatar">{initials}</span>
           <span className="subject-browser-account-copy">

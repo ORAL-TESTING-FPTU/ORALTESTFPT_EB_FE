@@ -217,7 +217,7 @@ export default function TemplatesPage({
   return (
     <WorkspacePageFrame active="templates" title="Template đề thi">
       {() => (
-        <div className="content-wrap">
+        <div className="content-wrap template-workspace">
           <div className="page-heading">
             <div>
               <div className="eyebrow">
@@ -286,11 +286,12 @@ export default function TemplatesPage({
               <div className="stat-foot">Liên kết tới template</div>
             </article>
           </section>
-          <div className="management-toolbar">
-            <span className="exam-code">{workspace.current?.code} · {workspace.current?.name}</span>
-            <label className="table-search">
+          <div className="management-toolbar template-management-toolbar">
+            <span className="exam-code template-subject-chip">{workspace.current?.code} · {workspace.current?.name}</span>
+            <label className="table-search template-search">
               <Search size={15} />
               <input
+                className="template-search-input"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Tìm mã hoặc tên template..."

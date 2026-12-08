@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Pencil, TriangleAlert } from "lucide-react";
+import { ArrowRight, BookOpenCheck, CheckCircle2, ClipboardList, FolderTree, Layers3, LayoutDashboard, Pencil, ShieldCheck, TriangleAlert } from "lucide-react";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import SubjectFormModal from "@/components/SubjectFormModal";
 import type { WorkspaceAccount } from "@/components/WorkspaceSidebar";
@@ -16,6 +17,7 @@ import styles from "@/app/overview.module.css";
 
 const formatNumber = new Intl.NumberFormat("vi-VN");
 const HEAT_STEPS = 5;
+const TAB_INDICATOR_BASE_WIDTH = 100;
 
 type OverviewData = {
   subjectId: number;
@@ -25,6 +27,13 @@ type OverviewData = {
 };
 
 type TopicRow = { key: string; code: string; name: string; inactive: boolean; units: SubjectUnit[]; questions: number };
+const DASHBOARD_TABS = [
+  { id: "overview", label: "Tổng quan", Icon: LayoutDashboard },
+  { id: "questions", label: "Câu hỏi", Icon: BookOpenCheck },
+  { id: "exams", label: "Bộ đề & template", Icon: ClipboardList },
+  { id: "readiness", label: "Sẵn sàng", Icon: ShieldCheck },
+] as const;
+type DashboardTab = (typeof DASHBOARD_TABS)[number]["id"];
 
 function formatDate(value: string) {
   const date = new Date(value);
@@ -67,7 +76,9 @@ function BarRow({ label, sub, value, max, unit }: { label: string; sub?: string;
         {sub && <small>{sub}</small>}
       </span>
       <span className={styles.barTrack} aria-hidden="true">
-        <span className={styles.barFill} style={{ width: `${width}%` }} />
+        <span className={styles.barRail}>
+          <span className={styles.barFill} style={{ width: `${width}%` }} />
+        </span>
         <span className={styles.barValue}>{formatNumber.format(value)}</span>
       </span>
     </div>
@@ -84,6 +95,53 @@ export default function DashboardOverview({ account }: { account: WorkspaceAccou
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [activeTab, setActiveTab] = useState<DashboardTab>("overview");
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const tabListRef = useRef<HTMLDivElement | null>(null);
+  const [tabIndicator, setTabIndicator] = useState({ x: 0, scale: 0 });
+  const activeTabIndex = DASHBOARD_TABS.findIndex((tab) => tab.id === activeTab);
+
+  const measureTabIndicator = useCallback(() => {
+    const list = tabListRef.current;
+    const button = tabRefs.current[activeTabIndex];
+    if (!list || !button) return;
+
+    const listRect = list.getBoundingClientRect();
+    const buttonRect = button.getBoundingClientRect();
+    setTabIndicator({
+      x: buttonRect.left - listRect.left + list.scrollLeft,
+      scale: buttonRect.width / TAB_INDICATOR_BASE_WIDTH,
+    });
+  }, [activeTabIndex]);
+
+  useLayoutEffect(() => {
+    measureTabIndicator();
+    const list = tabListRef.current;
+    if (!list) return;
+
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measureTabIndicator);
+      return () => window.removeEventListener("resize", measureTabIndicator);
+    }
+
+    const observer = new ResizeObserver(measureTabIndicator);
+    observer.observe(list);
+    tabRefs.current.forEach((button) => { if (button) observer.observe(button); });
+    return () => observer.disconnect();
+  }, [measureTabIndicator]);
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) {
+    let nextIndex = currentIndex;
+    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % DASHBOARD_TABS.length;
+    else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + DASHBOARD_TABS.length) % DASHBOARD_TABS.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = DASHBOARD_TABS.length - 1;
+    else return;
+
+    event.preventDefault();
+    setActiveTab(DASHBOARD_TABS[nextIndex].id);
+    tabRefs.current[nextIndex]?.focus();
+  }
 
   const refresh = useCallback(async (id: number) => {
     setError("");
@@ -171,26 +229,220 @@ export default function DashboardOverview({ account }: { account: WorkspaceAccou
   const maxTemplateForms =Math.max(1, ...templates.map((template) => template._count.examForms));
 
   const checks = [
-    { ok: counts.topics > 0, label: counts.topics > 0 ? `${counts.activeTopics}/${counts.topics} chủ đề đang hoạt động` : "Chưa có chủ đề" },
-    { ok: counts.unassignedUnits === 0, label: counts.unassignedUnits === 0 ? "Mọi Unit đã gán chủ đề" : `${counts.unassignedUnits} Unit chưa gán chủ đề` },
-    { ok: emptyUnits === 0, label: emptyUnits === 0 ? "Unit nào cũng có câu hỏi" : `${emptyUnits} Unit chưa có câu hỏi` },
-    { ok: templates.length > 0, label: templates.length > 0 ? `${templates.length} template đề thi` : "Chưa có template đề thi" },
+    { ok: counts.topics > 0, label: counts.topics > 0 ? `${counts.activeTopics}/${counts.topics} chủ đề đang hoạt động` : "Chưa có chủ đề", href: "/topics" },
+    { ok: counts.unassignedUnits === 0, label: counts.unassignedUnits === 0 ? "Mọi Unit đã gán chủ đề" : `${counts.unassignedUnits} Unit chưa gán chủ đề`, href: "/topics" },
+    { ok: emptyUnits === 0, label: emptyUnits === 0 ? "Unit nào cũng có câu hỏi" : `${emptyUnits} Unit chưa có câu hỏi`, href: "/questions" },
+    { ok: templates.length > 0, label: templates.length > 0 ? `${templates.length} template đề thi` : "Chưa có template đề thi", href: "/templates" },
     {
       ok: counts.examForms > 0 && templatesWithoutForms === 0,
       label: counts.examForms === 0
         ? "Chưa có bộ đề nào"
         : templatesWithoutForms === 0 ? "Template nào cũng có bộ đề" : `${templatesWithoutForms} template chưa có bộ đề`,
+      href: "/exam-forms",
     },
   ];
   const readyCount = checks.filter((check) => check.ok).length;
 
   const kpis = [
-    { label: "Câu hỏi", value: counts.questions },
-    { label: "Bộ đề", value: counts.examForms },
-    { label: "Template", value: templates.length },
-    { label: "Chủ đề", value: counts.topics },
-    { label: "Unit", value: counts.units },
+    { label: "Câu hỏi", value: counts.questions, Icon: BookOpenCheck },
+    { label: "Bộ đề", value: counts.examForms, Icon: ClipboardList },
+    { label: "Template", value: templates.length, Icon: LayoutDashboard },
+    { label: "Chủ đề", value: counts.topics, Icon: FolderTree },
+    { label: "Unit", value: counts.units, Icon: Layers3 },
   ];
+  const tabBadges: Partial<Record<DashboardTab, string>> = {
+    questions: formatNumber.format(counts.questions),
+    exams: formatNumber.format(counts.examForms + templates.length),
+    readiness: `${readyCount}/${checks.length}`,
+  };
+
+  const readinessSummary = (
+    <section className={styles.card} aria-labelledby="health-summary-title">
+      <div className={styles.cardHead}>
+        <div>
+          <h2 id="health-summary-title">Mức độ sẵn sàng</h2>
+          <p>{readyCount}/{checks.length} tiêu chí đạt</p>
+        </div>
+        <button className={styles.textAction} type="button" onClick={() => setActiveTab("readiness")}>
+          Xem checklist <ArrowRight size={14} />
+        </button>
+      </div>
+      <div className={styles.meter} aria-label={`${readyCount} trên ${checks.length} tiêu chí đạt`} role="img">
+        {checks.map((check, index) => <i key={index} className={check.ok ? styles.meterOk : styles.meterWarn} />)}
+      </div>
+      {checks.every((check) => check.ok) ? (
+        <p className={styles.allReady}><CheckCircle2 size={16} /> Môn học đã đạt mọi tiêu chí.</p>
+      ) : (
+        <ul className={styles.warningList}>
+          {checks.filter((check) => !check.ok).slice(0, 3).map((check) => (
+            <li key={check.label}><TriangleAlert size={15} />{check.label}</li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+
+  const recentFormsCard = (
+    <section className={styles.card} aria-labelledby="recent-title">
+      <div className={styles.cardHead}>
+        <div>
+          <h2 id="recent-title">Bộ đề cập nhật gần đây</h2>
+          <p>{summary.recentExamForms.length ? "Theo thời gian chỉnh sửa" : "Chưa có hoạt động"}</p>
+        </div>
+        <Link className={styles.textAction} href="/exam-forms">Tất cả bộ đề <ArrowRight size={14} /></Link>
+      </div>
+      {summary.recentExamForms.length === 0 ? (
+        <div className={styles.emptyWithAction}>
+          <span>Chưa có bộ đề trong môn học này.</span>
+          <Link href="/exam-forms">Tạo bộ đề <ArrowRight size={14} /></Link>
+        </div>
+      ) : (
+        <ol className={styles.timeline}>
+          {summary.recentExamForms.map((form) => (
+            <li key={form.id}>
+              <span className={styles.timelineDot} aria-hidden="true" />
+              <Link className={styles.timelineCopy} href={`/exam-forms/${form.id}/configure`}>
+                <b>{form.title}</b>
+                <small>{form.formNo}</small>
+              </Link>
+              <time dateTime={form.updatedAt}>{formatDate(form.updatedAt)}</time>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+
+  const heatmapCard = (
+    <section className={styles.card} aria-labelledby="heatmap-title">
+      <div className={styles.cardHead}>
+        <div>
+          <h2 id="heatmap-title">Câu hỏi theo chủ đề & Unit</h2>
+          <p>Mỗi ô là một Unit; màu đậm hơn nghĩa là có nhiều câu hỏi hơn</p>
+        </div>
+        <div className={styles.heatLegend} aria-hidden="true">
+          <span>0</span>
+          {Array.from({ length: HEAT_STEPS + 1 }, (_, step) => <i key={step} className={styles[`heat${step}`]} />)}
+          <span>{formatNumber.format(maxUnitQuestions)} câu</span>
+        </div>
+      </div>
+      {topicRows.length === 0 ? (
+        <div className={styles.emptyWithAction}>
+          <span>Môn học chưa có chủ đề hoặc Unit.</span>
+          <Link href="/topics">Mở Chủ đề & Unit <ArrowRight size={14} /></Link>
+        </div>
+      ) : (
+        <div className={styles.heatmap} role="table" aria-label="Số câu hỏi theo Unit">
+          {topicRows.map((row) => (
+            <div className={styles.heatRow} role="row" key={row.key}>
+              <div className={styles.heatTopic} role="rowheader">
+                {row.code && <span className={styles.heatCode}>{row.code}</span>}
+                <span className={styles.heatName}>
+                  {row.name}
+                  {row.inactive && <em> · đã tắt</em>}
+                </span>
+              </div>
+              <div className={styles.heatCells} role="cell">
+                {row.units.length === 0 ? (
+                  <span className={styles.heatNone}>Chưa có Unit</span>
+                ) : (
+                  row.units.map((unit) => {
+                    const value = questionsOf(unit);
+                    const step = heatStep(value, maxUnitQuestions);
+                    const tip = `U${unit.unitNo} · ${unit.unitName} — ${value} câu hỏi, ${unit._count?.parts ?? 0} đề`;
+                    return (
+                      <span key={unit.id} tabIndex={0} className={`${styles.heatCell} ${styles[`heat${step}`]}`} data-tip={tip} aria-label={tip}>
+                        U{unit.unitNo}
+                      </span>
+                    );
+                  })
+                )}
+              </div>
+              <div className={styles.heatTotal} role="cell">
+                <span className={styles.heatTotalBar} style={{ "--w": `${(row.questions / maxTopicQuestions) * 100}%` } as CSSProperties} aria-hidden="true" />
+                <b>{formatNumber.format(row.questions)}</b>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <Link className={styles.cardFooterAction} href="/topics">Quản lý chủ đề và Unit <ArrowRight size={14} /></Link>
+    </section>
+  );
+
+  const skillsCard = (
+    <section className={styles.card} aria-labelledby="skills-title">
+      <div className={styles.cardHead}>
+        <div>
+          <h2 id="skills-title">Phân bổ theo kỹ năng</h2>
+          <p>{formatNumber.format(counts.questions)} câu hỏi trong kho</p>
+        </div>
+        <Link className={styles.textAction} href="/questions">Kho câu hỏi <ArrowRight size={14} /></Link>
+      </div>
+      {skills.length === 0 ? (
+        <div className={styles.emptyWithAction}>
+          <span>Chưa có câu hỏi trong môn học này.</span>
+          <Link href="/questions">Thêm câu hỏi <ArrowRight size={14} /></Link>
+        </div>
+      ) : (
+        <div className={styles.bars} role="list">
+          {skills.map((item) => <BarRow key={item.skillTag} label={skillLabels[item.skillTag]} value={item.count} max={maxSkill} unit="câu" />)}
+        </div>
+      )}
+    </section>
+  );
+
+  const templatesCard = (
+    <section className={styles.card} aria-labelledby="templates-title">
+      <div className={styles.cardHead}>
+        <div>
+          <h2 id="templates-title">Bộ đề theo template</h2>
+          <p>{formatNumber.format(counts.examForms)} bộ đề · {formatNumber.format(templates.length)} template</p>
+        </div>
+        <Link className={styles.textAction} href="/templates">Quản lý template <ArrowRight size={14} /></Link>
+      </div>
+      {templates.length === 0 ? (
+        <div className={styles.emptyWithAction}>
+          <span>Môn học chưa có template đề thi.</span>
+          <Link href="/templates">Tạo template <ArrowRight size={14} /></Link>
+        </div>
+      ) : (
+        <div className={styles.bars} role="list">
+          {templates.map((template) => (
+            <BarRow key={template.id} label={template.code} sub={`${template._count.parts} part · ${template._count.sections} section${template.isActive ? "" : " · đã tắt"}`} value={template._count.examForms} max={maxTemplateForms} unit="bộ đề" />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+
+  const readinessDetails = (
+    <section className={styles.card} aria-labelledby="health-title">
+      <div className={styles.cardHead}>
+        <div>
+          <h2 id="health-title">Checklist sẵn sàng</h2>
+          <p>{readyCount}/{checks.length} tiêu chí đạt · các mục chưa đạt có đường dẫn xử lý</p>
+        </div>
+        <span className={`${styles.readinessBadge} ${readyCount === checks.length ? styles.readinessGood : styles.readinessNeedsWork}`}>
+          {readyCount === checks.length ? "Đã sẵn sàng" : `${checks.length - readyCount} mục cần xử lý`}
+        </span>
+      </div>
+      <div className={styles.meter} aria-label={`${readyCount} trên ${checks.length} tiêu chí đạt`} role="img">
+        {checks.map((check, index) => <i key={index} className={check.ok ? styles.meterOk : styles.meterWarn} />)}
+      </div>
+      <ul className={styles.checkDetails}>
+        {checks.map((check) => (
+          <li key={check.label} className={check.ok ? styles.checkOk : styles.checkWarn}>
+            <span className={styles.checkText}>
+              {check.ok ? <CheckCircle2 size={17} aria-hidden="true" /> : <TriangleAlert size={17} aria-hidden="true" />}
+              {check.label}
+            </span>
+            {check.ok ? <span className={styles.checkComplete}>Đạt</span> : <Link href={check.href}>Xem và xử lý <ArrowRight size={14} /></Link>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 
   return (
     <div className={styles.page}>
@@ -224,157 +476,100 @@ export default function DashboardOverview({ account }: { account: WorkspaceAccou
       <section className={styles.kpis} aria-label="Chỉ số của môn học">
         {kpis.map((kpi) => (
           <div className={styles.kpi} key={kpi.label}>
-            <span>{kpi.label}</span>
-            <b>{formatNumber.format(kpi.value)}</b>
+            <span className={styles.kpiIcon} aria-hidden="true"><kpi.Icon size={18} strokeWidth={1.9} /></span>
+            <span className={styles.kpiContent}>
+              <span>{kpi.label}</span>
+              <b>{formatNumber.format(kpi.value)}</b>
+            </span>
           </div>
         ))}
       </section>
 
-      <section className={styles.card} aria-labelledby="heatmap-title">
-        <div className={styles.cardHead}>
-          <div>
-            <h2 id="heatmap-title">Câu hỏi theo chủ đề & Unit</h2>
-            <p>Mỗi ô là một Unit, màu càng đậm càng nhiều câu hỏi</p>
-          </div>
-          <div className={styles.heatLegend} aria-hidden="true">
-            <span>0</span>
-            {Array.from({ length: HEAT_STEPS + 1 }, (_, step) => <i key={step} className={styles[`heat${step}`]} />)}
-            <span>{formatNumber.format(maxUnitQuestions)} câu</span>
-          </div>
-        </div>
-        {topicRows.length === 0 ? (
-          <div className={styles.empty}>Môn học chưa có chủ đề hoặc Unit.</div>
-        ) : (
-          <div className={styles.heatmap} role="table" aria-label="Số câu hỏi theo Unit">
-            {topicRows.map((row) => (
-              <div className={styles.heatRow} role="row" key={row.key}>
-                <div className={styles.heatTopic} role="rowheader">
-                  {row.code && <span className={styles.heatCode}>{row.code}</span>}
-                  <span className={styles.heatName}>
-                    {row.name}
-                    {row.inactive && <em> · đã tắt</em>}
-                  </span>
-                </div>
-                <div className={styles.heatCells} role="cell">
-                  {row.units.length === 0 ? (
-                    <span className={styles.heatNone}>Chưa có Unit</span>
-                  ) : (
-                    row.units.map((unit) => {
-                      const value = questionsOf(unit);
-                      const step = heatStep(value, maxUnitQuestions);
-                      const tip = `U${unit.unitNo} · ${unit.unitName} — ${value} câu hỏi, ${unit._count?.parts ?? 0} đề`;
-                      return (
-                        <span
-                          key={unit.id}
-                          tabIndex={0}
-                          className={`${styles.heatCell} ${styles[`heat${step}`]}`}
-                          data-tip={tip}
-                          aria-label={tip}
-                        >
-                          U{unit.unitNo}
-                        </span>
-                      );
-                    })
-                  )}
-                </div>
-                <div className={styles.heatTotal} role="cell">
-                  <span className={styles.heatTotalBar} style={{ "--w": `${(row.questions / maxTopicQuestions) * 100}%` } as CSSProperties} aria-hidden="true" />
-                  <b>{formatNumber.format(row.questions)}</b>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <div className={styles.grid}>
-        <section className={styles.card} aria-labelledby="skills-title">
-          <div className={styles.cardHead}>
-            <div>
-              <h2 id="skills-title">Câu hỏi theo kỹ năng</h2>
-              <p>{formatNumber.format(counts.questions)} câu trong kho</p>
-            </div>
-          </div>
-          {skills.length === 0 ? (
-            <div className={styles.empty}>Chưa có câu hỏi.</div>
-          ) : (
-            <div className={styles.bars} role="list">
-              {skills.map((item) => <BarRow key={item.skillTag} label={skillLabels[item.skillTag]} value={item.count} max={maxSkill} unit="câu" />)}
-            </div>
-          )}
-        </section>
-
-        <section className={styles.card} aria-labelledby="templates-title">
-          <div className={styles.cardHead}>
-            <div>
-              <h2 id="templates-title">Bộ đề theo template</h2>
-              <p>{formatNumber.format(counts.examForms)} bộ đề từ {templates.length} template</p>
-            </div>
-          </div>
-          {templates.length === 0 ? (
-            <div className={styles.empty}>Môn học chưa có template.</div>
-          ) : (
-            <div className={styles.bars} role="list">
-              {templates.map((template) => (
-                <BarRow
-                  key={template.id}
-                  label={template.code}
-                  sub={`${template._count.parts} part · ${template._count.sections} section${template.isActive ? "" : " · đã tắt"}`}
-                  value={template._count.examForms}
-                  max={maxTemplateForms}
-                  unit="bộ đề"
-                />
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className={styles.card} aria-labelledby="health-title">
-          <div className={styles.cardHead}>
-            <div>
-              <h2 id="health-title">Mức độ sẵn sàng</h2>
-              <p>{readyCount}/{checks.length} tiêu chí đạt</p>
-            </div>
-          </div>
-          <div className={styles.meter} aria-hidden="true">
-            {checks.map((check, index) => <i key={index} className={check.ok ? styles.meterOk : styles.meterWarn} />)}
-          </div>
-          <ul className={styles.checks}>
-            {checks.map((check) => (
-              <li key={check.label} className={check.ok ? styles.checkOk : styles.checkWarn}>
-                {check.ok ? <CheckCircle2 size={15} aria-label="Đạt" /> : <TriangleAlert size={15} aria-label="Cần xử lý" />}
-                {check.label}
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className={styles.card} aria-labelledby="recent-title">
-          <div className={styles.cardHead}>
-            <div>
-              <h2 id="recent-title">Bộ đề cập nhật gần đây</h2>
-              <p>{summary.recentExamForms.length ? "Theo thời gian chỉnh sửa" : "Chưa có hoạt động"}</p>
-            </div>
-          </div>
-          {summary.recentExamForms.length === 0 ? (
-            <div className={styles.empty}>Chưa có bộ đề.</div>
-          ) : (
-            <ol className={styles.timeline}>
-              {summary.recentExamForms.map((form) => (
-                <li key={form.id}>
-                  <span className={styles.timelineDot} aria-hidden="true" />
-                  <span className={styles.timelineCopy}>
-                    <b>{form.title}</b>
-                    <small>{form.formNo}</small>
-                  </span>
-                  <time dateTime={form.updatedAt}>{formatDate(form.updatedAt)}</time>
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
+      <div ref={tabListRef} className={styles.tabList} role="tablist" aria-label="Nội dung tổng quan môn học">
+        {DASHBOARD_TABS.map((tab, index) => {
+          const selected = activeTab === tab.id;
+          const badge = tabBadges[tab.id];
+          return (
+            <button
+              key={tab.id}
+              ref={(element) => { tabRefs.current[index] = element; }}
+              id={`subject-dashboard-tab-${tab.id}`}
+              className={`${styles.tabButton} ${selected ? styles.tabButtonActive : ""}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls="subject-dashboard-panel"
+              tabIndex={selected ? 0 : -1}
+              onClick={() => setActiveTab(tab.id)}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
+            >
+              <tab.Icon size={16} aria-hidden="true" />
+              <span>{tab.label}</span>
+              {badge !== undefined && <span className={styles.tabBadge}>{badge}</span>}
+            </button>
+          );
+        })}
+        <span
+          className={styles.tabIndicator}
+          role="presentation"
+          aria-hidden="true"
+          style={{ transform: `translateX(${tabIndicator.x}px) scaleX(${tabIndicator.scale})` }}
+        />
       </div>
 
+      <div
+        className={styles.tabPanel}
+        id="subject-dashboard-panel"
+        role="tabpanel"
+        aria-labelledby={`subject-dashboard-tab-${activeTab}`}
+        tabIndex={0}
+      >
+        {activeTab === "overview" && (
+          <div className={styles.grid}>
+            {readinessSummary}
+            {recentFormsCard}
+          </div>
+        )}
+        {activeTab === "questions" && (
+          <div className={styles.questionGrid}>
+            {heatmapCard}
+            {skillsCard}
+          </div>
+        )}
+        {activeTab === "exams" && (
+          <div className={styles.examWorkspace}>
+            <section className={styles.examActions} aria-label="Lối tắt quản lý đề thi">
+              <div className={styles.examActionsCopy}>
+                <span className={styles.examEyebrow}>QUẢN LÝ ĐỀ THI</span>
+                <h2>Tiếp tục xây dựng ngân hàng đề</h2>
+                <p>Chọn một bước để cập nhật cấu trúc hoặc nội dung thi.</p>
+              </div>
+              <div className={styles.examActionLinks}>
+                <Link href="/exam-forms"><ClipboardList size={16} /> Quản lý bộ đề <ArrowRight size={14} /></Link>
+                <Link href="/templates"><LayoutDashboard size={16} /> Quản lý template <ArrowRight size={14} /></Link>
+                <Link href="/questions"><BookOpenCheck size={16} /> Kho câu hỏi <ArrowRight size={14} /></Link>
+              </div>
+            </section>
+            <div className={styles.examGrid}>
+              {templatesCard}
+              {recentFormsCard}
+            </div>
+          </div>
+        )}
+        {activeTab === "readiness" && (
+          <div className={styles.readinessLayout}>
+            {readinessDetails}
+            <aside className={styles.nextSteps} aria-label="Lối tắt quản lý">
+              <h2>Đi đến quản lý</h2>
+              <p>Mở trực tiếp khu vực cần cập nhật trong môn học này.</p>
+              <Link href="/topics"><BookOpenCheck size={16} /> Chủ đề & Unit <ArrowRight size={15} /></Link>
+              <Link href="/questions"><ClipboardList size={16} /> Kho câu hỏi <ArrowRight size={15} /></Link>
+              <Link href="/templates"><LayoutDashboard size={16} /> Template đề thi <ArrowRight size={15} /></Link>
+              <Link href="/exam-forms"><ClipboardList size={16} /> Bộ đề thi <ArrowRight size={15} /></Link>
+            </aside>
+          </div>
+        )}
+      </div>
       {editing && (
         <SubjectFormModal
           subject={detail}
