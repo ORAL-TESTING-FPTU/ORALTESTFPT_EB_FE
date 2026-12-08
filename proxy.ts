@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 const sessionCookie = "oralbank_session";
+const subjectCookie = "oralbank_subject";
 
 export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
@@ -11,8 +12,16 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  const subjectExempt = pathname === "/workspace" || pathname === "/subjects" || pathname.startsWith("/subjects/");
-  if (protectedRoute && !subjectExempt && !request.cookies.get("oralbank_subject")?.value) {
+  // The subject list lives in the workspace picker and each subject's page is its overview.
+  if (pathname === "/subjects" || pathname.startsWith("/subjects/")) {
+    const subjectId = pathname.match(/^\/subjects\/(\d+)\/?$/)?.[1];
+    if (!subjectId) return NextResponse.redirect(new URL("/workspace", request.url));
+    const response = NextResponse.redirect(new URL("/", request.url));
+    response.cookies.set(subjectCookie, subjectId, { path: "/", sameSite: "lax", maxAge: 60 * 60 * 24 * 365 });
+    return response;
+  }
+
+  if (protectedRoute && pathname !== "/workspace" &&!request.cookies.get(subjectCookie)?.value) {
     const destination = new URL("/workspace", request.url);
     destination.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(destination);

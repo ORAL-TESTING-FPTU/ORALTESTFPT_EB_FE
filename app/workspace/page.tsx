@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import {
@@ -14,10 +13,12 @@ import {
   LayoutGrid,
   List,
   LogOut,
+  Plus,
   Search,
   X,
 } from "lucide-react";
 import DropdownSelect from "@/components/DropdownSelect";
+import SubjectFormModal from "@/components/SubjectFormModal";
 import { ApiError, apiFetch } from "@/lib/api";
 import {
   clearSessionAccount,
@@ -30,6 +31,7 @@ import {
   readSubjectWorkspaceCookie,
   setSubjectWorkspaceCookie,
 } from "@/lib/subject-workspace";
+import { subjectCoverClass as coverClass } from "@/lib/subject-cover";
 import type { Subject } from "@/lib/subjects";
 
 type SortKey = "code" | "name" | "recent";
@@ -41,8 +43,6 @@ const SORT_OPTIONS = [
   { value: "recent", label: "Cập nhật gần đây" },
 ];
 const PAGE_SIZES = [12, 24, 48];
-const COVER_TONES = 6;
-const COVER_PATTERNS = 4;
 
 function safeNext(value: string | null) {
   return value && value.startsWith("/") && !value.startsWith("//")
@@ -66,20 +66,6 @@ function parsePageSize(value: string | null) {
 function parsePage(value: string | null) {
   const page = Number(value);
   return Number.isInteger(page) && page > 0 ? page : 1;
-}
-
-/** Stable small hash so every subject keeps the same cover colour and pattern. */
-function hashCode(value: string) {
-  let hash = 0;
-  for (const char of value) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return hash;
-}
-
-function coverClass(code: string) {
-  const hash = hashCode(code);
-  const tone = hash % COVER_TONES;
-  const pattern = Math.floor(hash / COVER_TONES) % COVER_PATTERNS;
-  return `subject-cover tone-${tone} pattern-${pattern}`;
 }
 
 /** Page numbers with ellipsis gaps, e.g. [1, "gap", 4, 5, 6, "gap", 12]. */
@@ -106,6 +92,7 @@ function WorkspacePicker() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   const [search, setSearch] = useState(() => params.get("q") ?? "");
   const [sort, setSort] = useState<SortKey>(() => parseSort(params.get("sort")));
@@ -315,9 +302,10 @@ function WorkspacePicker() {
           <BookOpenCheck size={28} />
           <b>Chưa có môn học đang hoạt động</b>
           {account?.role === "ADMIN" ? (
-            <Link className="primary-button" href="/subjects">
+            <button type="button" className="primary-button" onClick={() => setCreating(true)}>
+              <Plus size={15} />
               Tạo môn học
-            </Link>
+            </button>
           ) : (
             <p>Vui lòng liên hệ quản trị viên để tạo hoặc kích hoạt môn học.</p>
           )}
@@ -390,6 +378,12 @@ function WorkspacePicker() {
               Danh sách môn học
               <span className="count-pill">{visibleSubjects.length}</span>
             </h2>
+            {account?.role === "ADMIN" && subjects.length > 0 && (
+              <button type="button" className="primary-button" onClick={() => setCreating(true)}>
+                <Plus size={15} />
+                Thêm môn học
+              </button>
+            )}
           </div>
 
           <div className="subject-browser-toolbar">
@@ -503,6 +497,15 @@ function WorkspacePicker() {
           )}
         </section>
       </div>
+      {creating && (
+        <SubjectFormModal
+          onClose={() => setCreating(false)}
+          onSaved={(saved) => {
+            setCreating(false);
+            if (saved.isActive) chooseSubject(saved);
+          }}
+        />
+      )}
     </main>
   );
 }

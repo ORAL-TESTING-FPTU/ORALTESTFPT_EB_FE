@@ -33,7 +33,7 @@
 .subject-browser-container{width:min(1240px,100%);margin:0 auto;padding:30px 20px 40px}
 .subject-browser-heading{margin-bottom:20px}.subject-browser-heading h1{margin:0 0 7px;color:#202b3a;font:750 27px var(--font-display);letter-spacing:-.8px}.subject-browser-heading p{max-width:640px;margin:0;color:#7d8794;font-size:12px;line-height:1.6}
 .subject-browser-panel{padding:20px 22px;border:1px solid #e9ecf1;border-radius:16px;background:#fff;box-shadow:0 12px 40px #17243a0d}
-.subject-browser-panel-head{padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid #eef0f4}.subject-browser-panel-head h2{display:flex;align-items:center;gap:8px;margin:0;color:#273244;font:720 15px var(--font-display)}
+.subject-browser-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid #eef0f4}.subject-browser-panel-head h2{display:flex;align-items:center;gap:8px;margin:0;color:#273244;font:720 15px var(--font-display)}
 .subject-browser-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px}
 .subject-browser-search{flex:1 1 260px;max-width:380px}.subject-browser-search input{width:100%;flex:1}.subject-browser-search button{display:grid;place-items:center;width:20px;height:20px;padding:0;border:0;border-radius:5px;background:transparent;color:#98a1ae}.subject-browser-search button:hover{background:#f2f3f6;color:#596578}
 .subject-browser-sort{min-width:170px}
@@ -594,3 +594,5 @@
   .topic-stats .stat-unit{font-size:10px}
   .topic-stats .stat-foot{margin-top:4px;font-size:9px}
 }
+
+.danger-text-button{margin-right:auto;border:0;background:transparent;color:#b4373d;font-size:13px;font-weight:700;cursor:pointer}.danger-text-button:hover{text-decoration:underline;text-underline-offset:3px}.danger-text-button:disabled{opacity:.5;cursor:not-allowed}

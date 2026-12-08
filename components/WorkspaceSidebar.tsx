@@ -5,13 +5,13 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Activity, ArrowUpRight, BookOpenCheck, Boxes, CircleHelp, Menu, Library, LayoutTemplate, ChevronDown, Check,
+  Activity, ArrowUpRight, BookOpenCheck, Boxes, CircleHelp, Menu, LayoutTemplate, ChevronDown, Check,
   ClipboardList, FileQuestion, LayoutDashboard, LogOut, Settings2, UsersRound, X,
 } from "lucide-react";
 import { useSubjectWorkspace } from "@/lib/subject-workspace";
 
 export type WorkspaceAccount = { id: number; email: string; fullName: string; role: "ADMIN" | "MANAGER" };
-export type WorkspaceSection = "overview" | "questions" | "exams" | "subjects" | "templates" | "topics" | "users" | "activity" | "settings";
+export type WorkspaceSection = "overview" | "questions" | "exams" | "templates" | "topics" | "users" | "activity" | "settings";
 
 export default function WorkspaceSidebar({
   account,
@@ -79,13 +79,12 @@ export default function WorkspaceSidebar({
         </button>
         {subjectMenuOpen && <div className="subject-switcher-menu" role="listbox" aria-label="Chọn không gian môn học">
           {subjects.map((subject) => <button type="button" role="option" aria-selected={subject.id === current?.id} key={subject.id} onClick={() => chooseSubject(subject.id)}><span><b>{subject.code}</b><small>{subject.name}</small></span>{subject.id === current?.id && <Check size={15}/>}</button>)}
-          <div className="subject-switcher-links"><Link href="/subjects" onClick={() => setSubjectMenuOpen(false)}>Quản lý môn học</Link><Link href="/workspace" onClick={() => setSubjectMenuOpen(false)}>Xem tất cả</Link></div>
+          <div className="subject-switcher-links"><Link href="/workspace" onClick={() => setSubjectMenuOpen(false)}>Xem tất cả môn học</Link></div>
         </div>}
       </div>
       <nav className="sidebar-nav" aria-label="Điều hướng chính">
         <p className="nav-label">KHÔNG GIAN LÀM VIỆC</p>
         <Link className={`nav-item ${active === "overview" ? "active" : ""}`} href="/"><LayoutDashboard size={17} /><span>Tổng quan</span></Link>
-        <Link className={`nav-item ${active === "subjects" ? "active" : ""}`} href="/subjects"><Library size={17} /><span>Môn học</span></Link>
         <Link className={`nav-item ${active === "templates" ? "active" : ""}`} href="/templates"><LayoutTemplate size={17} /><span>Template đề thi</span></Link>
         <Link className={`nav-item ${active === "questions" ? "active" : ""}`} href="/questions"><FileQuestion size={17} /><span>Kho câu hỏi</span>{typeof questionCount === "number" && <span className="nav-count">{questionCount}</span>}</Link>
         <Link className={`nav-item ${active === "exams" ? "active" : ""}`} href="/exam-forms"><ClipboardList size={17} /><span>Bộ đề thi</span></Link>
