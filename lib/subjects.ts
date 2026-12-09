@@ -13,6 +13,7 @@ export type SubjectTopic = {
 };
 export type SubjectUnit = {
   id: number; subjectId: number; unitNo: number; unitName: string; topicId: number | null;
+  cloIds?: number[]; clos?: Array<{ id: number; code: string; name: string }>;
   _count?: { parts: number; items: number };
 };
 export type SubjectDetail = Subject & { topics: SubjectTopic[]; unassignedUnits: SubjectUnit[] };

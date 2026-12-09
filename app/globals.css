@@ -349,15 +349,15 @@
 .activity-table td:nth-child(3)::before { content: "Hoạt động"; }
 .activity-table td:nth-child(4)::before { content: "Đối tượng"; }
 .activity-table td:nth-child(5)::before { content: "Chi tiết"; }
-.topic-table td:nth-child(1)::before { content: "Mã chủ đề"; }
-.topic-table td:nth-child(2)::before { content: "Tên chủ đề"; }
-.topic-table td:nth-child(3)::before { content: "Mô tả"; }
+.topic-table td:nth-child(1)::before { content: "Mã CLO"; }
+.topic-table td:nth-child(2)::before { content: "Tên CLO"; }
+.topic-table td:nth-child(3)::before { content: "Nội dung CLO"; }
 .topic-table td:nth-child(4)::before { content: "Số Unit"; }
 .topic-table td:nth-child(5)::before { content: "Trạng thái"; }
 .topic-table td:nth-child(6)::before { content: "Thao tác"; }
 .unit-table td:nth-child(1)::before { content: "Unit"; }
 .unit-table td:nth-child(2)::before { content: "Tên Unit"; }
-.unit-table td:nth-child(3)::before { content: "Chủ đề"; }
+.unit-table td:nth-child(3)::before { content: "CLO đã gán"; }
 .unit-table td:nth-child(4)::before { content: "Đề thi"; }
 .unit-table td:nth-child(5)::before { content: "Câu hỏi"; }
 .unit-table td:nth-child(6)::before { content: "Thao tác"; }
@@ -563,6 +563,17 @@
   .sidebar .nav-item{height:40px}
 }
 @media(prefers-reduced-motion:reduce){.sidebar .nav-item{transition:none}}
+.unit-clo-picker{min-width:0;margin:0;padding:11px 12px;border:1px solid #e5e9ef;border-radius:9px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 10px}
+.unit-clo-picker legend{padding:0 5px;color:#637080;font-size:10px;font-weight:700}
+.unit-clo-picker label{min-width:0;display:flex;flex-direction:row;align-items:flex-start;gap:8px;padding:8px;border:1px solid #edf0f3;border-radius:8px;background:#fff;cursor:pointer}
+.unit-clo-picker label:has(input:checked){border-color:#c9c3ff;background:#f8f7ff}
+.unit-clo-picker input{width:15px;height:15px;flex:0 0 15px;margin:1px 0 0;accent-color:#6558e8}
+.unit-clo-picker label span{min-width:0;display:grid;gap:3px}
+.unit-clo-picker label b{color:#5146c7;font-size:10px}
+.unit-clo-picker label small{overflow:hidden;color:#778291;font-size:9px;font-weight:500;text-overflow:ellipsis}
+.unit-clo-picker>p{grid-column:1/-1;margin:0;color:#8b95a2;font-size:10px}
+.unit-clo-badges{display:flex;flex-wrap:wrap;gap:4px}
+@media(max-width:600px){.unit-clo-picker{grid-template-columns:1fr}}
 .form-grid .form-field-hint,.form-grid .form-field-error{margin-top:-2px;font-size:9px;font-weight:500;line-height:1.4}
 .form-grid .form-field-hint{color:#929ba7}
 .form-grid .form-field-error{color:#bd555d}

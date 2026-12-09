@@ -218,8 +218,8 @@ function WorkspacePicker() {
   function renderMeta(subject: Subject) {
     return (
       <span className="subject-browser-meta">
-        <span title="Chủ đề">
-          <Boxes size={13} /> {subject._count?.topics ?? 0} chủ đề
+        <span title="CLO">
+          <Boxes size={13} /> {subject._count?.topics ?? 0} CLO
         </span>
         <span title="Unit">
           <BookOpenCheck size={13} /> {subject._count?.units ?? 0} unit

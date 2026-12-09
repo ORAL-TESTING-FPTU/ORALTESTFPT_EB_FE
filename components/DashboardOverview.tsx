@@ -212,7 +212,7 @@ export default function DashboardOverview({ account }: { account: WorkspaceAccou
     topicRows.push({
       key: "unassigned",
       code: "",
-      name: "Chưa gán chủ đề",
+      name: "Chưa gán CLO",
       inactive: false,
       units: [...detail.unassignedUnits].sort((a, b) => a.unitNo - b.unitNo),
       questions: detail.unassignedUnits.reduce((sum, unit) => sum + questionsOf(unit), 0),
@@ -247,7 +247,7 @@ export default function DashboardOverview({ account }: { account: WorkspaceAccou
     { label: "Câu hỏi", value: counts.questions, Icon: BookOpenCheck },
     { label: "Bộ đề", value: counts.examForms, Icon: ClipboardList },
     { label: "Template", value: templates.length, Icon: LayoutDashboard },
-    { label: "Chủ đề", value: counts.topics, Icon: FolderTree },
+    { label: "CLO", value: counts.topics, Icon: FolderTree },
     { label: "Unit", value: counts.units, Icon: Layers3 },
   ];
   const tabBadges: Partial<Record<DashboardTab, string>> = {
@@ -328,8 +328,8 @@ export default function DashboardOverview({ account }: { account: WorkspaceAccou
       </div>
       {topicRows.length === 0 ? (
         <div className={styles.emptyWithAction}>
-          <span>Môn học chưa có chủ đề hoặc Unit.</span>
-          <Link href="/topics">Mở Chủ đề & Unit <ArrowRight size={14} /></Link>
+          <span>Môn học chưa có CLO hoặc Unit.</span>
+          <Link href="/topics">Mở CLO & Unit <ArrowRight size={14} /></Link>
         </div>
       ) : (
         <div className={styles.heatmap} role="table" aria-label="Số câu hỏi theo Unit">
@@ -562,7 +562,7 @@ export default function DashboardOverview({ account }: { account: WorkspaceAccou
             <aside className={styles.nextSteps} aria-label="Lối tắt quản lý">
               <h2>Đi đến quản lý</h2>
               <p>Mở trực tiếp khu vực cần cập nhật trong môn học này.</p>
-              <Link href="/topics"><BookOpenCheck size={16} /> Chủ đề & Unit <ArrowRight size={15} /></Link>
+              <Link href="/topics"><BookOpenCheck size={16} /> CLO & Unit <ArrowRight size={15} /></Link>
               <Link href="/questions"><ClipboardList size={16} /> Kho câu hỏi <ArrowRight size={15} /></Link>
               <Link href="/templates"><LayoutDashboard size={16} /> Template đề thi <ArrowRight size={15} /></Link>
               <Link href="/exam-forms"><ClipboardList size={16} /> Bộ đề thi <ArrowRight size={15} /></Link>
