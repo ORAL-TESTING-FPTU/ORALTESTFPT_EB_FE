@@ -132,6 +132,7 @@ type Row = {
   partNo: number | null;
   partTitle: string | null;
   sectionId: number;
+  templateSectionId: number | null;
   sectionLabel: string;
 };
 
@@ -194,6 +195,7 @@ export default function QuestionsPage() {
               partNo: part.partNo,
               partTitle: part.title,
               sectionId: x.sectionId,
+              templateSectionId: section.id,
               sectionLabel: `${section.code} · ${section.title}`,
             });
           }
@@ -206,6 +208,7 @@ export default function QuestionsPage() {
           partNo: null,
           partTitle: null,
           sectionId: x.sectionId,
+          templateSectionId: null,
           sectionLabel: x.sectionCode,
         });
       }
@@ -403,7 +406,7 @@ export default function QuestionsPage() {
     }
   }
   const visibleBySection = (sectionId: number) =>
-    visibleRows.filter((r) => r.question.sectionId === sectionId);
+    visibleRows.filter((r) => r.templateSectionId === sectionId);
   function renderRow(row: Row) {
     const q = row.question;
     return (
