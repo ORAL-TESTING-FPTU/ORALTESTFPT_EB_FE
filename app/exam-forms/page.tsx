@@ -60,6 +60,23 @@ function compactSourceId(sourceId: string) {
   return sourceId.length > 18 ? `${sourceId.slice(0, 8)}…${sourceId.slice(-6)}` : sourceId;
 }
 
+function copyTextFallback(value: string) {
+  const field = document.createElement("textarea");
+  field.value = value;
+  field.setAttribute("readonly", "");
+  field.setAttribute("aria-hidden", "true");
+  field.style.position = "fixed";
+  field.style.top = "0";
+  field.style.left = "-9999px";
+  document.body.appendChild(field);
+  field.focus();
+  field.select();
+  field.setSelectionRange(0, field.value.length);
+  const copied = document.execCommand("copy");
+  field.remove();
+  if (!copied) throw new Error("Clipboard copy was not allowed");
+}
+
 function messageFor(error: unknown) {
   return error instanceof ApiError ? error.message : error instanceof Error ? error.message : "Không kết nối được với API.";
 }
@@ -145,11 +162,20 @@ export default function ExamFormsPage() {
   const totalParts = forms.reduce((sum, form) => sum + (form._count?.parts ?? 0), 0);
   const totalRules = forms.reduce((sum, form) => sum + (form._count?.rules ?? 0), 0);
   async function copySourceId(form: ExamForm) {
+    setError("");
     try {
-      await navigator.clipboard.writeText(form.sourceId);
+      if (navigator.clipboard?.writeText && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(form.sourceId);
+        } catch {
+          copyTextFallback(form.sourceId);
+        }
+      } else {
+        copyTextFallback(form.sourceId);
+      }
       setNotice(`Source ID của ${form.formNo} đã được sao chép.`);
     } catch {
-      setError('Không thể sao chép Source ID. Hãy kiểm tra quyền clipboard của trình duyệt.');
+      setError("Không thể sao chép Source ID. Hãy chọn và sao chép mã hiển thị bên cạnh.");
     }
   }
 
