@@ -229,6 +229,8 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
           hostStimulusId: source.item.hostStimulusId ? stimulusMap.get(source.item.hostStimulusId) ?? null : null,
           unitId: source.item.unit?.id ?? source.item.unitId,
           scoringRuleId: source.item.scoringRuleId,
+          imageUrl: source.item.imageUrl,
+          audioUrl: source.item.audioUrl,
           stimulusIds: source.item.stimuli.map(({ stimulusId }) => stimulusMap.get(stimulusId)).filter((id): id is number => id !== undefined),
         }),
       });

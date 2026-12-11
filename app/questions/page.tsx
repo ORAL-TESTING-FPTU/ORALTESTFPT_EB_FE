@@ -47,6 +47,7 @@ import type {
   ExamTemplate,
   TemplateQuestion,
   TemplateQuestions,
+  QuestionFormatGroup,
 } from "@/lib/templates";
 import { partSkillLabels } from "@/lib/templates";
 import { useSubjectWorkspace } from "@/lib/subject-workspace";
@@ -118,12 +119,15 @@ function questionFrom(item: TemplateQuestion): Question {
     answer: item.answerKeys[0]?.fullMarkAnswer ?? "",
     answerKeyId: item.answerKeys[0]?.id ?? null,
     questionType: item.questionType,
+    questionFormatCode: item.questionFormatCode ?? null,
     blankPrefix: item.blankPrefix,
     blankLength: item.blankLength,
     wordTarget: item.wordTarget,
     responseTimeSec: item.responseTimeSec,
     target: item.target,
     scoringRuleId: item.scoringRuleId,
+    imageUrl: item.imageUrl ?? null,
+    audioUrl: item.audioUrl ?? null,
   };
 }
 type Row = {
@@ -149,6 +153,8 @@ export default function QuestionsPage() {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
   const [units, setUnits] = useState<BankUnit[]>([]);
+  const [formatGroups, setFormatGroups] = useState<QuestionFormatGroup[]>([]);
+  const [questionFormatCode, setQuestionFormatCode] = useState("");
   const [apiState, setApiState] = useState<
     "loading" | "connected" | "empty" | "error"
   >("loading");
@@ -156,6 +162,7 @@ export default function QuestionsPage() {
   const [query, setQuery] = useState("");
   const [type, setType] = useState("Tất cả dạng");
   const [difficulty, setDifficulty] = useState("Tất cả mức độ");
+  const [formatFilter, setFormatFilter] = useState("Tất cả dạng con");
   const [showFilters, setShowFilters] = useState(false);
   const [modalQuestion, setModalQuestion] = useState<Question | null | "new">(
     null,
@@ -168,7 +175,8 @@ export default function QuestionsPage() {
   const [notice, setNotice] = useState("");
   const [collapsed, setCollapsed] = useState<number[]>([]);
   const loadTemplateList = useCallback(async () => {
-    const list = await apiFetch<ExamTemplate[]>("/api/v1/templates");
+    const [list, catalog] = await Promise.all([apiFetch<ExamTemplate[]>("/api/v1/templates"), apiFetch<QuestionFormatGroup[]>("/api/v1/question-formats")]);
+    setFormatGroups(catalog);
     const active = list.filter((t) => t.isActive && t.subjectId === workspaceSubjectId);
     setTemplates(active);
     return active;
@@ -283,7 +291,7 @@ export default function QuestionsPage() {
     [data],
   );
   const activeFilters = Boolean(
-    query.trim() || type !== "Tất cả dạng" || difficulty !== "Tất cả mức độ",
+    query.trim() || type !== "Tất cả dạng" || difficulty !== "Tất cả mức độ" || formatFilter !== "Tất cả dạng con",
   );
   const visibleRows = useMemo(
     () =>
@@ -296,10 +304,11 @@ export default function QuestionsPage() {
         return (
           text &&
           (type === "Tất cả dạng" || q.typeLabel === type) &&
-          (difficulty === "Tất cả mức độ" || q.difficulty === difficulty)
+          (difficulty === "Tất cả mức độ" || q.difficulty === difficulty) &&
+          (formatFilter === "Tất cả dạng con" || q.questionFormatCode === formatFilter)
         );
       }),
-    [rows, query, type, difficulty],
+    [rows, query, type, difficulty, formatFilter],
   );
   const totalPoints = questions.reduce((n, q) => n + q.points, 0);
   async function reload() {
@@ -314,6 +323,12 @@ export default function QuestionsPage() {
       modalQuestion && modalQuestion !== "new" ? modalQuestion : null;
     try {
       const formId = String(fd.get("examFormId") ?? newFormId);
+      const format = formatGroups.flatMap((group) => group.formats).find((entry) => entry.code === questionFormatCode);
+      const imageFile = fd.get("imageFile");
+      const audioFile = fd.get("audioFile");
+      if (!questionFormatCode) throw new Error("Chọn dạng chi tiết cho câu hỏi.");
+      if (format?.requiresImage && (!existing?.imageUrl || fd.get("removeImage") === "on") && !(imageFile instanceof File && imageFile.size > 0)) throw new Error("Dạng này yêu cầu tải ảnh lên.");
+      if (format?.requiresAudio && (!existing?.audioUrl || fd.get("removeAudio") === "on") && !(audioFile instanceof File && audioFile.size > 0)) throw new Error("Dạng này yêu cầu tải audio lên.");
       const templateSectionId = String(
         fd.get("templateSectionId") ?? newTemplateSection,
       );
@@ -347,6 +362,7 @@ export default function QuestionsPage() {
         difficulty: String(fd.get("difficulty")) as Difficulty,
         unitId: units.find((u) => u.unitNo === unitNo)?.id ?? null,
         questionType: existing?.questionType ?? null,
+        questionFormatCode: questionFormatCode || null,
         blankPrefix: existing?.blankPrefix ?? null,
         blankLength: existing?.blankLength ?? null,
         wordTarget: existing?.wordTarget ?? null,
@@ -364,6 +380,24 @@ export default function QuestionsPage() {
             { method: "POST", body: JSON.stringify(body) },
           );
       const answer = String(fd.get("answer") ?? "").trim();
+      let mediaError = "";
+      for (const kind of ["image", "audio"] as const) {
+        const file = fd.get(kind + "File");
+        const currentUrl = kind === "image" ? existing?.imageUrl : existing?.audioUrl;
+        const remove = fd.get(kind === "image" ? "removeImage" : "removeAudio") === "on";
+        if (file instanceof File && file.size > 0) {
+          const response = await fetch("/api/v1/items/" + saved.id + "/media/" + kind, {
+            method: "PUT",
+            headers: { "Content-Type": file.type },
+            body: file,
+          });
+          if (!response.ok) mediaError = (kind === "image" ? "Ảnh" : "Audio") + ": " + response.status + " " + await response.text();
+        } else if (currentUrl && remove) {
+          const response = await fetch("/api/v1/items/" + saved.id + "/media/" + kind, { method: "DELETE" });
+          if (!response.ok) mediaError = (kind === "image" ? "Ảnh" : "Audio") + ": " + response.status + " " + await response.text();
+        }
+        if (mediaError) break;
+      }
       if (existing?.answerKeyId) {
         if (answer)
           await apiFetch(`/api/v1/answer-keys/${existing.answerKeyId}`, {
@@ -382,7 +416,9 @@ export default function QuestionsPage() {
       await reload();
       setModalQuestion(null);
       setNotice(
-        existing ? "Đã cập nhật câu hỏi." : "Đã thêm câu hỏi vào bộ đề.",
+        mediaError
+          ? `Đã lưu câu hỏi, nhưng tải media thất bại. Mở lại câu hỏi để thử lại. ${mediaError}`
+          : existing ? "Đã cập nhật câu hỏi." : "Đã thêm câu hỏi vào bộ đề.",
       );
     } catch (e) {
       setApiError(errorText(e));
@@ -415,7 +451,7 @@ export default function QuestionsPage() {
           <input type="checkbox" aria-label={`Chọn ${q.number}`} />
         </td>
         <td>
-          <button className="question-cell" onClick={() => setModalQuestion(q)}>
+          <button className="question-cell" onClick={() => { setQuestionFormatCode(q.questionFormatCode ?? ""); setModalQuestion(q); }}>
             <span>
               <b>{q.prompt}</b>
               <small>
@@ -427,6 +463,11 @@ export default function QuestionsPage() {
         <td>
           <span className={`type-pill ${q.type.toLowerCase()}`}>
             {q.typeLabel}
+          </span>
+        </td>
+        <td>
+          <span className="unit-chip" title={q.questionFormatCode ?? "Chưa chọn dạng con"}>
+            {formatGroups.flatMap((group) => group.formats).find((format) => format.code === q.questionFormatCode)?.label ?? "—"}
           </span>
         </td>
         <td>
@@ -458,7 +499,7 @@ export default function QuestionsPage() {
           <div className="row-actions">
             <button
               aria-label={`Sửa ${q.number}`}
-              onClick={() => setModalQuestion(q)}
+              onClick={() => { setQuestionFormatCode(q.questionFormatCode ?? ""); setModalQuestion(q); }}
             >
               <Settings2 size={15} />
             </button>
@@ -538,7 +579,10 @@ export default function QuestionsPage() {
                 className="primary-button"
                 onClick={() => {
                   setNewFormId(examFormId || String(forms[0]?.id ?? ""));
-                  setNewTemplateSection(String(sectionOptions[0]?.value ?? ""));
+                  const firstSectionId = String(sectionOptions[0]?.value ?? "");
+                  setNewTemplateSection(firstSectionId);
+                  const firstSection = data?.parts.flatMap((p) => p.sections).find((section) => String(section.id) === firstSectionId);
+                  setQuestionFormatCode(firstSection?.allowedQuestionFormats?.[0] ?? "");
                   setModalQuestion("new");
                 }}
                 disabled={!forms.length || apiState === "loading"}
@@ -664,10 +708,10 @@ export default function QuestionsPage() {
                   <SlidersHorizontal size={16} />
                   Bộ lọc
                   {(type !== "Tất cả dạng" ||
-                    difficulty !== "Tất cả mức độ") && (
+                    difficulty !== "Tất cả mức độ" || formatFilter !== "Tất cả dạng con") && (
                     <span className="filter-count">
                       {Number(type !== "Tất cả dạng") +
-                        Number(difficulty !== "Tất cả mức độ")}
+                        Number(difficulty !== "Tất cả mức độ") + Number(formatFilter !== "Tất cả dạng con")}
                     </span>
                   )}
                 </button>
@@ -689,6 +733,10 @@ export default function QuestionsPage() {
                   />
                 </label>
                 <label>
+                  <span>Dạng con</span>
+                  <DropdownSelect className="dropdown-filter" ariaLabel="Lọc theo dạng con" value={formatFilter} options={[{ value: "Tất cả dạng con", label: "Tất cả dạng con" }, ...formatGroups.flatMap((group) => group.formats.map((format) => ({ value: format.code, label: `${group.label} · ${format.label}` })))]} onChange={setFormatFilter} />
+                </label>
+                <label>
                   <span>Độ khó</span>
                   <DropdownSelect
                     className="dropdown-filter"
@@ -707,6 +755,7 @@ export default function QuestionsPage() {
                     setQuery("");
                     setType("Tất cả dạng");
                     setDifficulty("Tất cả mức độ");
+                    setFormatFilter("Tất cả dạng con");
                   }}
                 >
                   Xóa bộ lọc
@@ -782,6 +831,7 @@ export default function QuestionsPage() {
                                     </th>
                                     <th>CÂU HỎI</th>
                                     <th>DẠNG</th>
+                                    <th>DẠNG CON</th>
                                     <th>KỸ NĂNG</th>
                                     <th>UNIT</th>
                                     <th>ĐỘ KHÓ</th>
@@ -795,7 +845,7 @@ export default function QuestionsPage() {
                                   {sectionRows.map(renderRow)}
                                   {!sectionRows.length && (
                                     <tr>
-                                      <td colSpan={8}>
+                                      <td colSpan={9}>
                                         <div className="detail-empty">
                                           {activeFilters
                                             ? "Không có câu hỏi phù hợp."
@@ -836,6 +886,7 @@ export default function QuestionsPage() {
                             </th>
                             <th>CÂU HỎI</th>
                             <th>DẠNG</th>
+                            <th>DẠNG CON</th>
                             <th>KỸ NĂNG</th>
                             <th>UNIT</th>
                             <th>ĐỘ KHÓ</th>
@@ -958,7 +1009,11 @@ export default function QuestionsPage() {
                           className="dropdown-field"
                           ariaLabel="Template section"
                           options={sectionOptions}
-                          onChange={setNewTemplateSection}
+                          onChange={(value) => {
+                            setNewTemplateSection(value);
+                            const section = data?.parts.flatMap((p) => p.sections).find((entry) => String(entry.id) === value);
+                            setQuestionFormatCode(section?.allowedQuestionFormats?.[0] ?? "");
+                          }}
                         />
                       </label>
                     </>
@@ -974,6 +1029,27 @@ export default function QuestionsPage() {
                       }
                     />
                   </label>
+                  {(() => {
+                    const selectedFormat = formatGroups.flatMap((group) => group.formats).find((format) => format.code === questionFormatCode);
+                    const showImage = Boolean(selectedFormat?.requiresImage || (modalQuestion !== "new" && modalQuestion.imageUrl));
+                    const showAudio = Boolean(selectedFormat?.requiresAudio || (modalQuestion !== "new" && modalQuestion.audioUrl));
+                    return (showImage || showAudio) ? <section className="form-full question-media-fields" aria-label="Ảnh và audio câu hỏi">
+                    {showImage && <div className="question-media-field">
+                      <label htmlFor="question-image">Ảnh câu hỏi{selectedFormat?.requiresImage ? " · bắt buộc" : ""}</label>
+                      {modalQuestion !== "new" && modalQuestion.imageUrl && <img className="question-image-preview" src={modalQuestion.imageUrl} alt="Ảnh hiện tại của câu hỏi" />}
+                      <input id="question-image" name="imageFile" type="file" accept="image/jpeg,image/png,image/webp" />
+                      {modalQuestion !== "new" && modalQuestion.imageUrl && <label className="question-media-remove"><input type="checkbox" name="removeImage" /> Gỡ ảnh hiện tại</label>}
+                    </div>}
+                    {showAudio && <div className="question-media-field">
+                      <label htmlFor="question-audio">Audio câu hỏi{selectedFormat?.requiresAudio ? " · bắt buộc" : ""}</label>
+                      {modalQuestion !== "new" && modalQuestion.audioUrl && <audio className="question-audio-preview" src={modalQuestion.audioUrl} controls preload="none" />}
+                      <input id="question-audio" name="audioFile" type="file" accept="audio/mpeg,audio/wav,audio/ogg,audio/webm,audio/mp4" />
+                      {modalQuestion !== "new" && modalQuestion.audioUrl && <label className="question-media-remove"><input type="checkbox" name="removeAudio" /> Gỡ audio hiện tại</label>}
+                    </div>}
+                    <p className="form-field-hint">Ảnh tối đa 12 MB; audio tối đa 30 MB. URL media được đính kèm vào dữ liệu câu hỏi.</p>
+                  </section> : null;
+                  })()}
+
                   <label>
                     Dạng câu hỏi
                     <DropdownSelect
@@ -989,6 +1065,10 @@ export default function QuestionsPage() {
                         .slice(1)
                         .map((x) => ({ value: x, label: x }))}
                     />
+                  </label>
+                  <label>
+                    Dạng chi tiết
+                    <DropdownSelect name="questionFormatCode" ariaLabel="Dạng chi tiết câu hỏi" className="dropdown-field" value={questionFormatCode} onChange={setQuestionFormatCode} options={[{ value: "", label: "Chọn dạng chi tiết" }, ...(() => { const sectionId = modalQuestion === "new" ? newTemplateSection : String(rows.find((row) => row.question.id === modalQuestion.id)?.templateSectionId ?? ""); const section = data?.parts.flatMap((p) => p.sections).find((entry) => String(entry.id) === sectionId); const allowed = section?.allowedQuestionFormats ?? []; const all = formatGroups.flatMap((group) => group.formats.map((format) => ({ value: format.code, label: `${group.label} · ${format.label}` }))); const visible = allowed.length ? all.filter((option) => allowed.includes(option.value)) : all; if (questionFormatCode && !visible.some((option) => option.value === questionFormatCode)) { const old = all.find((option) => option.value === questionFormatCode); visible.push(old ?? { value: questionFormatCode, label: `Dạng cũ · ${questionFormatCode}` }); } return visible; })()]} />
                   </label>
                   <label>
                     Kỹ năng

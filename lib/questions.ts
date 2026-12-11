@@ -21,12 +21,15 @@ export type Question = {
   answer: string;
   answerKeyId: number | null;
   questionType: string | null;
+  questionFormatCode: string | null;
   blankPrefix: string | null;
   blankLength: number | null;
   wordTarget: number | null;
   responseTimeSec: number | null;
   target: string | null;
   scoringRuleId: number | null;
+  imageUrl: string | null;
+  audioUrl: string | null;
 };
 
 export type ExamFormSummary = {
@@ -58,6 +61,7 @@ export type ApiQuestionItem = {
   type: ItemType;
   skillTag: SkillTag;
   questionType: string | null;
+  questionFormatCode?: string | null;
   responseMode: ResponseMode;
   promptText: string | null;
   blankPrefix: string | null;
@@ -68,6 +72,8 @@ export type ApiQuestionItem = {
   difficulty: Difficulty | null;
   target: string | null;
   scoringRuleId: number | null;
+  imageUrl?: string | null;
+  audioUrl?: string | null;
   unit: BankUnit | null;
   answerKeys: Array<{
     id: number;
@@ -119,12 +125,15 @@ export function toQuestion(
     answer: answerKey?.fullMarkAnswer ?? "",
     answerKeyId: answerKey?.id ?? null,
     questionType: item.questionType,
+    questionFormatCode: item.questionFormatCode ?? null,
     blankPrefix: item.blankPrefix,
     blankLength: item.blankLength,
     wordTarget: item.wordTarget,
     responseTimeSec: item.responseTimeSec,
     target: item.target,
     scoringRuleId: item.scoringRuleId,
+    imageUrl: item.imageUrl ?? null,
+    audioUrl: item.audioUrl ?? null,
   };
 }
 

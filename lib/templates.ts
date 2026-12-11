@@ -18,6 +18,8 @@ export const partSkillLabels: Record<PartSkill, string> = {
   WRITING: "Viết",
   SPEAKING: "Nói",
 };
+export type QuestionFormat = { code: string; label: string; groupCode: string; requiresImage: boolean; requiresAudio: boolean };
+export type QuestionFormatGroup = { code: string; label: string; formats: QuestionFormat[] };
 export type TemplateSection = {
   id: number;
   templatePartId: number;
@@ -28,6 +30,7 @@ export type TemplateSection = {
   prepTimeSec: number | null;
   timeLimitSec: number;
   maxPoints: number;
+  allowedQuestionFormats?: string[];
 };
 export type TemplatePart = {
   id: number;

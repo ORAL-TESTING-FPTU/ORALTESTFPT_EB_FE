@@ -16,6 +16,7 @@ import {
   type TemplatePartSaveResponse,
   type TemplateSection,
   type TemplateSectionSaveResponse,
+  type QuestionFormatGroup,
 } from "@/lib/templates";
 
 type FormRef = { id: number; formNo: string; title: string };
@@ -50,6 +51,7 @@ export default function TemplateDetailClient({
   const router = useRouter();
   const [template, setTemplate] = useState<TemplateDetail | null>(null);
   const [forms, setForms] = useState<FormRef[]>([]);
+  const [formatGroups, setFormatGroups] = useState<QuestionFormatGroup[]>([]);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [remove, setRemove] = useState<
     | { kind: "part"; part: TemplatePart }
@@ -63,13 +65,15 @@ export default function TemplateDetailClient({
   const load = useCallback(async () => {
     setError("");
     try {
-      const [detail, formResult] = await Promise.all([
+      const [detail, formResult, catalog] = await Promise.all([
         apiFetch<TemplateDetail>(`/api/v1/templates/${templateId}`),
         apiFetch<{ data?: FormRef[] } | FormRef[]>(
           `/api/v1/exam-forms?templateId=${templateId}&page=1&limit=100`,
         ),
+        apiFetch<QuestionFormatGroup[]>("/api/v1/question-formats"),
       ]);
       setTemplate(detail);
+      setFormatGroups(catalog);
       setForms(
         Array.isArray(formResult) ? formResult : (formResult.data ?? []),
       );
@@ -119,6 +123,7 @@ export default function TemplateDetailClient({
           prepTimeSec: Number(data.get("prepTimeSec")) || null,
           timeLimitSec: Number(data.get("timeLimitSec")),
           maxPoints: Number(data.get("maxPoints")),
+          allowedQuestionFormats: data.getAll("allowedQuestionFormats").map(String),
         };
         if (editor.value)
           result = await apiFetch<TemplateSectionSaveResponse>(`/api/v1/template-sections/${editor.value.id}`, {
@@ -343,7 +348,7 @@ export default function TemplateDetailClient({
                               <small>
                                 {minutes(section.timeLimitSec)} · Chuẩn bị{" "}
                                 {minutes(section.prepTimeSec)} ·{" "}
-                                {section.maxPoints} điểm
+                                {section.maxPoints} điểm · {section.allowedQuestionFormats?.length ? `${section.allowedQuestionFormats.length} dạng` : "mọi dạng"}
                               </small>
                               <p title={section.instructions}>
                                 {section.instructions || "Không có hướng dẫn"}
@@ -678,6 +683,25 @@ export default function TemplateDetailClient({
                             defaultValue={editor.value?.instructions ?? ""}
                           />
                         </label>
+                        <fieldset className="form-full question-format-config">
+                          <legend>Dạng câu hỏi được phép</legend>
+                          <p>Để trống nếu section này chấp nhận mọi dạng. Kho câu hỏi sẽ chỉ hiển thị các dạng đã chọn.</p>
+                          {formatGroups.map((group) => (
+                            <div key={group.code} className="question-format-group">
+                              <b>{group.label}</b>
+                              <div className="question-format-options">
+                                {group.formats.map((format) => (
+                                  <label key={format.code} className="management-checkbox">
+                                    <input name="allowedQuestionFormats" type="checkbox" value={format.code} defaultChecked={editor.value?.allowedQuestionFormats?.includes(format.code) ?? false} />
+                                    {format.label}
+                                    {format.requiresImage && <small>Ảnh</small>}
+                                    {format.requiresAudio && <small>Audio</small>}
+                                  </label>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </fieldset>
                       </>
                     )}
                   </div>

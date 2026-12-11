@@ -41,6 +41,8 @@ export type BuilderItem = {
   difficulty: "EASY" | "AVERAGE" | "CHALLENGING" | null;
   target: string | null;
   scoringRuleId: number | null;
+  imageUrl: string | null;
+  audioUrl: string | null;
   unit: { id: number; unitNo: number; unitName: string } | null;
   answerKeys: BuilderAnswerKey[];
   stimuli: Array<{ stimulusId: number; stimulus: BuilderStimulus }>;
