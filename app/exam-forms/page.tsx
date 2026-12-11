@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  ArrowUpRight, BookOpenCheck, ChevronLeft, ChevronRight, Clock3, Eye, FileText,
+  ArrowUpRight, BookOpenCheck, ChevronLeft, ChevronRight, Clock3, Copy, Eye, FileText,
   Layers3, Plus, Search, Settings2, Sparkles, Trash2, Upload, X,
 } from "lucide-react";
 import WorkspaceSidebar, { type WorkspaceAccount } from "@/components/WorkspaceSidebar";
@@ -24,6 +24,7 @@ import type { ExamStatus } from "@/lib/exam-lifecycle";
 
 type ExamForm = {
   id: number;
+  sourceId: string;
   courseCode: string;
   formNo: string;
   title: string;
@@ -139,6 +140,14 @@ export default function ExamFormsPage() {
   ), [forms, query]);
   const totalParts = forms.reduce((sum, form) => sum + (form._count?.parts ?? 0), 0);
   const totalRules = forms.reduce((sum, form) => sum + (form._count?.rules ?? 0), 0);
+  async function copySourceId(form: ExamForm) {
+    try {
+      await navigator.clipboard.writeText(form.sourceId);
+      setNotice(`Source ID của ${form.formNo} đã được sao chép.`);
+    } catch {
+      setError('Không thể sao chép Source ID. Hãy kiểm tra quyền clipboard của trình duyệt.');
+    }
+  }
 
   async function openDetail(form: ExamForm) {
     setDetailLoading(true);
@@ -240,7 +249,7 @@ export default function ExamFormsPage() {
           <section className="question-panel exam-panel">
             <div className="panel-heading"><div><div className="panel-title-line"><h2>Danh sách bộ đề</h2><span className="count-pill">{filteredForms.length}</span></div><p>Xem cấu trúc, chỉnh sửa thông tin hoặc quản lý vòng đời của từng bộ đề.</p></div><div className="panel-tools"><label className="table-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm mã đề hoặc tiêu đề..." /></label></div></div>
             <div className="table-scroll"><table className="mobile-card-table exam-table"><thead><tr><th>MÃ BỘ ĐỀ</th><th>TÊN BỘ ĐỀ</th><th>TEMPLATE</th><th>THỜI LƯỢNG</th><th>ĐIỂM</th><th>TRẠNG THÁI</th><th>CẤU TRÚC</th><th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>
-              {filteredForms.map((form) => <tr key={form.id}><td data-label="Mã bộ đề"><span className="exam-code">{form.formNo}</span></td><td data-label="Tên bộ đề"><button className="exam-title-link" onClick={() => router.push(`/exam-forms/${form.id}/configure`)} title="Cấu hình câu hỏi trong bộ đề">{form.title}</button></td><td data-label="Template">{form.template?<span className="exam-code">{form.template.code} · {form.template.name}</span>:<span className="management-muted">Không dùng</span>}</td><td data-label="Thời lượng"><span>{form.totalMinutes} phút</span><small>{form.testingMinutes} phút làm bài</small></td><td data-label="Điểm"><b>{Number(form.totalPoints).toLocaleString("vi-VN")}</b><small>điểm</small></td><td data-label="Trạng thái"><ExamStatusBadge status={form.status ?? "DRAFT"} approvedRevisionNo={form.approvedRevisionNo} /></td><td data-label="Cấu trúc"><span className="exam-structure">{form._count?.parts ?? 0} phần</span><small>{form._count?.rules ?? 0} quy định</small></td><td data-label="Thao tác"><div className="row-actions exam-actions">{account && <ExamExportMenu compact examFormId={form.id} formNo={form.formNo} role={account.role} approvedRevisionNo={form.approvedRevisionNo} />}<button aria-label={`Cấu hình ${form.formNo}`} title="Cấu hình template đề" onClick={() => router.push(`/exam-forms/${form.id}/configure`)}><Settings2 size={15} /></button><button aria-label={`Xem ${form.formNo}`} title="Xem cấu trúc" onClick={() => void openDetail(form)}><Eye size={15} /></button><button aria-label={`Sửa ${form.formNo}`} title="Sửa thông tin" onClick={() => { setSelectedCourseCode(form.courseCode); setEditing(form); }}><FileText size={15} /></button><button aria-label={`Xóa ${form.formNo}`} title="Xóa bộ đề" onClick={() => setConfirmDeleteForm(form)}><Trash2 size={15} /></button></div></td></tr>)}
+              {filteredForms.map((form) => <tr key={form.id}><td data-label="Mã bộ đề"><span className="exam-code">{form.formNo}</span><div className="exam-source-id"><code title={form.sourceId}>{form.sourceId}</code><button type="button" aria-label={`Sao chép sourceId ${form.formNo}`} title="Sao chép sourceId" onClick={() => void copySourceId(form)}><Copy size={12} /></button></div></td><td data-label="Tên bộ đề"><button className="exam-title-link" onClick={() => router.push(`/exam-forms/${form.id}/configure`)} title="Cấu hình câu hỏi trong bộ đề">{form.title}</button></td><td data-label="Template">{form.template?<span className="exam-code">{form.template.code} · {form.template.name}</span>:<span className="management-muted">Không dùng</span>}</td><td data-label="Thời lượng"><span>{form.totalMinutes} phút</span><small>{form.testingMinutes} phút làm bài</small></td><td data-label="Điểm"><b>{Number(form.totalPoints).toLocaleString("vi-VN")}</b><small>điểm</small></td><td data-label="Trạng thái"><ExamStatusBadge status={form.status ?? "DRAFT"} approvedRevisionNo={form.approvedRevisionNo} /></td><td data-label="Cấu trúc"><span className="exam-structure">{form._count?.parts ?? 0} phần</span><small>{form._count?.rules ?? 0} quy định</small></td><td data-label="Thao tác"><div className="row-actions exam-actions">{account && <ExamExportMenu compact examFormId={form.id} formNo={form.formNo} role={account.role} approvedRevisionNo={form.approvedRevisionNo} />}<button aria-label={`Cấu hình ${form.formNo}`} title="Cấu hình template đề" onClick={() => router.push(`/exam-forms/${form.id}/configure`)}><Settings2 size={15} /></button><button aria-label={`Xem ${form.formNo}`} title="Xem cấu trúc" onClick={() => void openDetail(form)}><Eye size={15} /></button><button aria-label={`Sửa ${form.formNo}`} title="Sửa thông tin" onClick={() => { setSelectedCourseCode(form.courseCode); setEditing(form); }}><FileText size={15} /></button><button aria-label={`Xóa ${form.formNo}`} title="Xóa bộ đề" onClick={() => setConfirmDeleteForm(form)}><Trash2 size={15} /></button></div></td></tr>)}
               {!loading && filteredForms.length === 0 && (
                 <tr>
                   <td colSpan={8}>

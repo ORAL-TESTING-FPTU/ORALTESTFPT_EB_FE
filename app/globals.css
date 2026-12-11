@@ -725,3 +725,6 @@
 .template-list-heading .template-search{width:100%;max-width:360px;min-width:180px;flex:1 1 220px}
 @media(max-width:900px){.template-list-heading{grid-template-columns:minmax(0,1fr) auto;gap:12px}.template-list-heading .template-management-toolbar{grid-column:1/-1;grid-row:2}}
 @media(max-width:700px){.template-list-heading .template-management-toolbar{grid-template-columns:minmax(0,1fr)}}
+
+
+.exam-source-id{display:flex;align-items:flex-start;gap:4px;max-width:220px;margin-top:5px}.exam-source-id code{min-width:0;color:#778397;font:9px ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}.exam-source-id button{display:grid;flex:none;place-items:center;padding:3px;border:0;border-radius:4px;background:transparent;color:#766bdd;cursor:pointer}.exam-source-id button:hover{background:#f1efff}
