@@ -686,21 +686,27 @@ export default function TemplateDetailClient({
                         <fieldset className="form-full question-format-config">
                           <legend>Dạng câu hỏi được phép</legend>
                           <p>Để trống nếu section này chấp nhận mọi dạng. Kho câu hỏi sẽ chỉ hiển thị các dạng đã chọn.</p>
-                          {formatGroups.map((group) => (
-                            <div key={group.code} className="question-format-group">
-                              <b>{group.label}</b>
-                              <div className="question-format-options">
-                                {group.formats.map((format) => (
-                                  <label key={format.code} className="management-checkbox">
-                                    <input name="allowedQuestionFormats" type="checkbox" value={format.code} defaultChecked={editor.value?.allowedQuestionFormats?.includes(format.code) ?? false} />
-                                    {format.label}
-                                    {format.requiresImage && <small>Ảnh</small>}
-                                    {format.requiresAudio && <small>Audio</small>}
-                                  </label>
-                                ))}
-                              </div>
-                            </div>
-                          ))}
+                          <div className="question-format-groups">
+                            {formatGroups.map((group) => (
+                              <section key={group.code} className="question-format-group">
+                                <div className="question-format-group-heading">
+                                  <b>{group.label}</b>
+                                  <span>{group.formats.length} dạng</span>
+                                </div>
+                                <div className="question-format-options">
+                                  {group.formats.map((format) => (
+                                    <label key={format.code} className="question-format-option">
+                                      <input className="question-format-checkbox" name="allowedQuestionFormats" type="checkbox" value={format.code} defaultChecked={editor.value?.allowedQuestionFormats?.includes(format.code) ?? false} />
+                                      <span className="question-format-option-label">{format.label}</span>
+                                      {format.requiresImage && <small className="question-format-media-badge">Ảnh</small>}
+                                      {format.requiresAudio && <small className="question-format-media-badge">Audio</small>}
+                                    </label>
+                                  ))}
+                                </div>
+                              </section>
+                            ))}
+                          </div>
+
                         </fieldset>
                       </>
                     )}

@@ -19,13 +19,17 @@ import {
   Clock3,
   FileQuestion,
   Filter,
+  LoaderCircle,
+  Pause,
   Plus,
+  Play,
   Search,
   Settings2,
   SlidersHorizontal,
   Sparkles,
   Target,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import DropdownSelect, {
@@ -98,6 +102,121 @@ const errorText = (e: unknown) =>
     : e instanceof Error
       ? e.message
       : "Không thể kết nối đến API.";
+const questionSaveErrorText = (e: unknown) => {
+  if (e instanceof ApiError && e.status === 409) {
+    if (/Exam form is INACTIVE/i.test(e.message)) {
+      return "Câu hỏi đang gắn trực tiếp với bộ đề đã ngừng hoạt động nên hiện chưa thể chỉnh sửa tại đây. Hệ thống chưa tách câu hỏi dùng chung trong kho khỏi bản câu hỏi trong đề.";
+    }
+    if (/Exam form is SUBMITTED/i.test(e.message)) {
+      return "Bộ đề đang chờ duyệt nên chưa thể chỉnh sửa. Hãy đợi kết quả duyệt rồi thử lại.";
+    }
+  }
+  return errorText(e);
+};
+const AUDIO_MIME_TYPES = new Set([
+  "audio/mpeg",
+  "audio/wav",
+  "audio/ogg",
+  "audio/webm",
+  "audio/mp4",
+]);
+const AUDIO_MAX_BYTES = 30 * 1024 * 1024;
+type PendingAudio = { file: File; previewUrl: string };
+
+function formatAudioTime(value: number) {
+  if (!Number.isFinite(value) || value < 0) return "0:00";
+  const seconds = Math.floor(value);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function QuestionAudioPlayer({
+  src,
+  fileName,
+  onReplace,
+  onRemove,
+}: {
+  src: string;
+  fileName: string;
+  onReplace: () => void;
+  onRemove?: () => void;
+}) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    return () => audio?.pause();
+  }, [src]);
+
+  async function togglePlayback() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (audio.paused) {
+      try {
+        await audio.play();
+        setPlaying(true);
+      } catch {
+        setPlaying(false);
+      }
+    } else {
+      audio.pause();
+      setPlaying(false);
+    }
+  }
+
+  return (
+    <div className="question-audio-player">
+      <audio
+        ref={audioRef}
+        src={src}
+        preload="metadata"
+        onLoadedMetadata={(event) => setDuration(event.currentTarget.duration || 0)}
+        onDurationChange={(event) => setDuration(event.currentTarget.duration || 0)}
+        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+      />
+      <button
+        className="question-audio-play"
+        type="button"
+        aria-label={playing ? "Tạm dừng audio" : "Phát audio"}
+        onClick={togglePlayback}
+      >
+        {playing ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" />}
+      </button>
+      <div className="question-audio-player-main">
+        <div className="question-audio-player-title" title={fileName}>{fileName}</div>
+        <input
+          className="question-audio-progress"
+          type="range"
+          min={0}
+          max={duration || 0}
+          step={0.1}
+          value={Math.min(currentTime, duration || 0)}
+          aria-label="Tiến độ audio"
+          disabled={!duration}
+          onChange={(event) => {
+            const time = Number(event.currentTarget.value);
+            if (audioRef.current) audioRef.current.currentTime = time;
+            setCurrentTime(time);
+          }}
+        />
+        <div className="question-audio-player-times">
+          <span>{formatAudioTime(currentTime)}</span>
+          <span>{formatAudioTime(duration)}</span>
+        </div>
+      </div>
+      <div className="question-audio-player-actions">
+        <button type="button" className="question-audio-text-button" onClick={onReplace}>Thay tệp</button>
+        {onRemove && <button type="button" className="question-audio-remove-button" onClick={onRemove}>Gỡ</button>}
+      </div>
+    </div>
+  );
+}
+
 function questionFrom(item: TemplateQuestion): Question {
   return {
     id: String(item.id),
@@ -167,6 +286,13 @@ export default function QuestionsPage() {
   const [modalQuestion, setModalQuestion] = useState<Question | null | "new">(
     null,
   );
+  const [pendingAudio, setPendingAudio] = useState<PendingAudio | null>(null);
+  const [audioDragActive, setAudioDragActive] = useState(false);
+  const [audioUploading, setAudioUploading] = useState(false);
+  const [audioUploadError, setAudioUploadError] = useState("");
+  const [audioRemoved, setAudioRemoved] = useState(false);
+  const [modalSaveError, setModalSaveError] = useState("");
+  const audioInputRef = useRef<HTMLInputElement>(null);
   const [newFormId, setNewFormId] = useState("");
   const [newTemplateSection, setNewTemplateSection] = useState("");
   const [saving, setSaving] = useState(false);
@@ -174,6 +300,40 @@ export default function QuestionsPage() {
   const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState("");
   const [collapsed, setCollapsed] = useState<number[]>([]);
+  useEffect(() => {
+    if (!pendingAudio) return;
+    return () => URL.revokeObjectURL(pendingAudio.previewUrl);
+  }, [pendingAudio]);
+  function chooseAudioFile(file?: File) {
+    if (!file) return;
+    if (!AUDIO_MIME_TYPES.has(file.type)) {
+      setPendingAudio(null);
+      setAudioUploadError("Định dạng audio chưa được hỗ trợ. Chọn MP3, WAV, OGG, WebM hoặc MP4.");
+      if (audioInputRef.current) audioInputRef.current.value = "";
+      return;
+    }
+    if (!file.size || file.size > AUDIO_MAX_BYTES) {
+      setPendingAudio(null);
+      setAudioUploadError("Tệp audio phải có dung lượng từ 1 byte đến 30 MB.");
+      if (audioInputRef.current) audioInputRef.current.value = "";
+      return;
+    }
+    setAudioUploadError("");
+    setAudioRemoved(false);
+    setModalSaveError("");
+    setPendingAudio({ file, previewUrl: URL.createObjectURL(file) });
+    if (audioInputRef.current) audioInputRef.current.value = "";
+  }
+  function closeQuestionModal() {
+    setPendingAudio(null);
+    setAudioDragActive(false);
+    setAudioUploading(false);
+    setAudioUploadError("");
+    setAudioRemoved(false);
+    setModalSaveError("");
+    if (audioInputRef.current) audioInputRef.current.value = "";
+    setModalQuestion(null);
+  }
   const loadTemplateList = useCallback(async () => {
     const [list, catalog] = await Promise.all([apiFetch<ExamTemplate[]>("/api/v1/templates"), apiFetch<QuestionFormatGroup[]>("/api/v1/question-formats")]);
     setFormatGroups(catalog);
@@ -224,9 +384,11 @@ export default function QuestionsPage() {
       setQuestions(nextRows.map((r) => r.question));
       setUnits(templateUnits);
       setApiState(nextRows.length ? "connected" : "empty");
+      return nextRows;
     } catch (e) {
       setApiState("error");
       setApiError(errorText(e));
+      return [];
     }
   }, []);
   useEffect(() => {
@@ -311,12 +473,14 @@ export default function QuestionsPage() {
     [rows, query, type, difficulty, formatFilter],
   );
   const totalPoints = questions.reduce((n, q) => n + q.points, 0);
-  async function reload() {
-    if (templateId) await loadTemplate(Number(templateId), examFormId);
+  async function reload(): Promise<Row[]> {
+    if (templateId) return loadTemplate(Number(templateId), examFormId);
+    return [];
   }
   async function saveQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!data) return;
+    setModalSaveError("");
     setSaving(true);
     const fd = new FormData(event.currentTarget);
     const existing =
@@ -325,10 +489,13 @@ export default function QuestionsPage() {
       const formId = String(fd.get("examFormId") ?? newFormId);
       const format = formatGroups.flatMap((group) => group.formats).find((entry) => entry.code === questionFormatCode);
       const imageFile = fd.get("imageFile");
-      const audioFile = fd.get("audioFile");
+      const audioFile = pendingAudio?.file ?? fd.get("audioFile");
       if (!questionFormatCode) throw new Error("Chọn dạng chi tiết cho câu hỏi.");
       if (format?.requiresImage && (!existing?.imageUrl || fd.get("removeImage") === "on") && !(imageFile instanceof File && imageFile.size > 0)) throw new Error("Dạng này yêu cầu tải ảnh lên.");
-      if (format?.requiresAudio && (!existing?.audioUrl || fd.get("removeAudio") === "on") && !(audioFile instanceof File && audioFile.size > 0)) throw new Error("Dạng này yêu cầu tải audio lên.");
+      if (format?.requiresAudio && (!existing?.audioUrl || audioRemoved) && !(audioFile instanceof File && audioFile.size > 0)) {
+        setAudioUploadError("Câu hỏi này bắt buộc phải có tệp audio.");
+        throw new Error("Dạng này yêu cầu tải audio lên.");
+      }
       const templateSectionId = String(
         fd.get("templateSectionId") ?? newTemplateSection,
       );
@@ -380,49 +547,122 @@ export default function QuestionsPage() {
             { method: "POST", body: JSON.stringify(body) },
           );
       const answer = String(fd.get("answer") ?? "").trim();
+      const selectedTemplateSection = data.parts.flatMap((part) => part.sections).find((section) => String(section.id) === templateSectionId);
+      let persistedQuestion: Question = {
+        id: String(saved.id),
+        number: existing?.number ?? `Q${String(body.itemNo).padStart(2, "0")}`,
+        itemNo: body.itemNo,
+        prompt: body.promptText,
+        type: body.type,
+        typeLabel: Object.keys(typeValues).find((label) => typeValues[label] === body.type) ?? "Câu hỏi",
+        skill: body.skillTag,
+        unit: units.find((unit) => unit.unitNo === unitNo)?.unitNo ?? existing?.unit ?? null,
+        unitId: body.unitId,
+        section: existing?.section ?? selectedTemplateSection?.code ?? "",
+        sectionId: targetSectionId,
+        points: body.maxPoints,
+        difficulty: body.difficulty,
+        responseMode: body.responseMode,
+        answer,
+        answerKeyId: existing?.answerKeyId ?? null,
+        questionType: existing?.questionType ?? null,
+        questionFormatCode: questionFormatCode || null,
+        blankPrefix: existing?.blankPrefix ?? null,
+        blankLength: existing?.blankLength ?? null,
+        wordTarget: existing?.wordTarget ?? null,
+        responseTimeSec: existing?.responseTimeSec ?? null,
+        target: existing?.target ?? null,
+        scoringRuleId: existing?.scoringRuleId ?? null,
+        imageUrl: existing?.imageUrl ?? null,
+        audioUrl: existing?.audioUrl ?? null,
+      };
+      if (!existing) setModalQuestion(persistedQuestion);
       let mediaError = "";
+      let audioUploadFailed = false;
       for (const kind of ["image", "audio"] as const) {
-        const file = fd.get(kind + "File");
+        const file = kind === "audio" ? audioFile : fd.get("imageFile");
         const currentUrl = kind === "image" ? existing?.imageUrl : existing?.audioUrl;
-        const remove = fd.get(kind === "image" ? "removeImage" : "removeAudio") === "on";
+        const remove = kind === "image" ? fd.get("removeImage") === "on" : audioRemoved;
         if (file instanceof File && file.size > 0) {
-          const response = await fetch("/api/v1/items/" + saved.id + "/media/" + kind, {
-            method: "PUT",
-            headers: { "Content-Type": file.type },
-            body: file,
-          });
-          if (!response.ok) mediaError = (kind === "image" ? "Ảnh" : "Audio") + ": " + response.status + " " + await response.text();
+          if (kind === "audio") setAudioUploading(true);
+          try {
+            const response = await fetch("/api/v1/items/" + saved.id + "/media/" + kind, {
+              method: "PUT",
+              headers: { "Content-Type": file.type },
+              body: file,
+            });
+            if (!response.ok) {
+              if (kind === "audio") {
+                mediaError = `Tải audio thất bại (HTTP ${response.status}). Audio đã lưu vẫn được giữ; hãy thử lại.`;
+                audioUploadFailed = true;
+              } else {
+                mediaError = "Ảnh: " + response.status + " " + await response.text();
+              }
+            }
+          } catch {
+            if (kind === "audio") {
+              mediaError = "Không thể kết nối để tải audio. Audio đã lưu vẫn được giữ; hãy thử lại.";
+              audioUploadFailed = true;
+            } else {
+              throw new Error("Không thể kết nối để tải ảnh lên.");
+            }
+          } finally {
+            if (kind === "audio") setAudioUploading(false);
+          }
         } else if (currentUrl && remove) {
           const response = await fetch("/api/v1/items/" + saved.id + "/media/" + kind, { method: "DELETE" });
-          if (!response.ok) mediaError = (kind === "image" ? "Ảnh" : "Audio") + ": " + response.status + " " + await response.text();
+          if (!response.ok) {
+            if (kind === "audio") {
+              mediaError = `Không thể gỡ audio (HTTP ${response.status}). Audio đã lưu vẫn được giữ.`;
+              audioUploadFailed = true;
+            } else {
+              mediaError = "Ảnh: " + response.status + " " + await response.text();
+            }
+          }
         }
         if (mediaError) break;
       }
       if (existing?.answerKeyId) {
-        if (answer)
+        if (answer) {
           await apiFetch(`/api/v1/answer-keys/${existing.answerKeyId}`, {
             method: "PATCH",
             body: JSON.stringify({ fullMarkAnswer: answer }),
           });
-        else
+        } else {
           await apiFetch(`/api/v1/answer-keys/${existing.answerKeyId}`, {
             method: "DELETE",
           });
-      } else if (answer)
-        await apiFetch(`/api/v1/items/${saved.id}/answer-keys`, {
+          persistedQuestion = { ...persistedQuestion, answerKeyId: null };
+        }
+      } else if (answer) {
+        const answerKey = await apiFetch<{ id: number }>(`/api/v1/items/${saved.id}/answer-keys`, {
           method: "POST",
           body: JSON.stringify({ fullMarkAnswer: answer }),
         });
-      await reload();
-      setModalQuestion(null);
+        persistedQuestion = { ...persistedQuestion, answerKeyId: answerKey.id };
+      }
+      persistedQuestion = { ...persistedQuestion, answer };
+      const refreshedRows = await reload();
+      if (audioUploadFailed) {
+        if (audioInputRef.current) audioInputRef.current.value = "";
+        setPendingAudio(null);
+        setAudioRemoved(false);
+        setAudioUploadError(mediaError);
+        const refreshedQuestion = refreshedRows.find((row) => row.question.id === String(saved.id))?.question;
+        setModalQuestion(refreshedQuestion ?? persistedQuestion);
+        return;
+      }
+      closeQuestionModal();
       setNotice(
         mediaError
           ? `Đã lưu câu hỏi, nhưng tải media thất bại. Mở lại câu hỏi để thử lại. ${mediaError}`
           : existing ? "Đã cập nhật câu hỏi." : "Đã thêm câu hỏi vào bộ đề.",
       );
     } catch (e) {
-      setApiError(errorText(e));
-      setNotice(`Không lưu được: ${errorText(e)}`);
+      const message = questionSaveErrorText(e);
+      setApiError(message);
+      setModalSaveError(message);
+      setNotice(`Không lưu được: ${message}`);
     } finally {
       setSaving(false);
       window.setTimeout(() => setNotice(""), 4000);
@@ -954,7 +1194,7 @@ export default function QuestionsPage() {
             <Portal><div
               className="modal-backdrop"
               onMouseDown={(e) => {
-                if (e.target === e.currentTarget) setModalQuestion(null);
+                if (e.target === e.currentTarget) closeQuestionModal();
               }}
             >
               <form className="question-modal" onSubmit={saveQuestion}>
@@ -975,12 +1215,13 @@ export default function QuestionsPage() {
                   <button
                     type="button"
                     className="icon-button"
-                    onClick={() => setModalQuestion(null)}
+                    onClick={closeQuestionModal}
                     aria-label="Đóng"
                   >
                     <X size={18} />
                   </button>
                 </div>
+                {modalSaveError && <div className="question-save-error" role="alert">{modalSaveError}</div>}
                 <div className="form-grid">
                   {modalQuestion === "new" && (
                     <>
@@ -1033,20 +1274,77 @@ export default function QuestionsPage() {
                     const selectedFormat = formatGroups.flatMap((group) => group.formats).find((format) => format.code === questionFormatCode);
                     const showImage = Boolean(selectedFormat?.requiresImage || (modalQuestion !== "new" && modalQuestion.imageUrl));
                     const showAudio = Boolean(selectedFormat?.requiresAudio || (modalQuestion !== "new" && modalQuestion.audioUrl));
-                    return (showImage || showAudio) ? <section className="form-full question-media-fields" aria-label="Ảnh và audio câu hỏi">
+                    const savedAudioUrl = modalQuestion !== "new" ? modalQuestion.audioUrl : null;
+                    const audioSource = pendingAudio?.previewUrl ?? (audioRemoved ? null : savedAudioUrl);
+                    const audioFileName = pendingAudio?.file.name ?? (savedAudioUrl ? "Audio hiện tại" : "");
+                    return (showImage || showAudio) ? <section className={`form-full question-media-fields ${showImage && showAudio ? "is-paired" : "is-single"} ${showAudio && !showImage ? "is-audio-only" : ""}`} aria-label="Ảnh và audio câu hỏi">
                     {showImage && <div className="question-media-field">
-                      <label htmlFor="question-image">Ảnh câu hỏi{selectedFormat?.requiresImage ? " · bắt buộc" : ""}</label>
+                      <label htmlFor="question-image"><span>Ảnh câu hỏi</span>{selectedFormat?.requiresImage && <span className="question-media-required">Bắt buộc</span>}</label>
                       {modalQuestion !== "new" && modalQuestion.imageUrl && <img className="question-image-preview" src={modalQuestion.imageUrl} alt="Ảnh hiện tại của câu hỏi" />}
                       <input id="question-image" name="imageFile" type="file" accept="image/jpeg,image/png,image/webp" />
                       {modalQuestion !== "new" && modalQuestion.imageUrl && <label className="question-media-remove"><input type="checkbox" name="removeImage" /> Gỡ ảnh hiện tại</label>}
+                      <p className="question-media-help">JPG, PNG hoặc WebP · tối đa 12 MB</p>
                     </div>}
-                    {showAudio && <div className="question-media-field">
-                      <label htmlFor="question-audio">Audio câu hỏi{selectedFormat?.requiresAudio ? " · bắt buộc" : ""}</label>
-                      {modalQuestion !== "new" && modalQuestion.audioUrl && <audio className="question-audio-preview" src={modalQuestion.audioUrl} controls preload="none" />}
-                      <input id="question-audio" name="audioFile" type="file" accept="audio/mpeg,audio/wav,audio/ogg,audio/webm,audio/mp4" />
-                      {modalQuestion !== "new" && modalQuestion.audioUrl && <label className="question-media-remove"><input type="checkbox" name="removeAudio" /> Gỡ audio hiện tại</label>}
+                    {showAudio && <div className="question-media-field question-audio-field">
+                      <label className="question-audio-label" htmlFor="question-audio"><span>Audio câu hỏi{selectedFormat?.requiresAudio ? <b aria-hidden="true">*</b> : null}</span></label>
+                      <input
+                        ref={audioInputRef}
+                        id="question-audio"
+                        name="audioFile"
+                        type="file"
+                        accept="audio/mpeg,audio/wav,audio/ogg,audio/webm,audio/mp4"
+                        className="sr-only"
+                        tabIndex={-1}
+                        onChange={(event) => chooseAudioFile(event.currentTarget.files?.[0])}
+                      />
+                      <input
+                        className="sr-only"
+                        type="checkbox"
+                        name="removeAudio"
+                        checked={audioRemoved}
+                        onChange={(event) => setAudioRemoved(event.currentTarget.checked)}
+                      />
+                      {audioUploading ? (
+                        <div className="question-audio-uploading" role="status" aria-live="polite">
+                          <LoaderCircle size={17} className="question-audio-spinner" />
+                          <span className="question-audio-upload-name" title={pendingAudio?.file.name ?? "Audio"}>{pendingAudio?.file.name ?? "Audio"}</span>
+                          <span className="question-audio-upload-status">Đang tải…</span>
+                        </div>
+                      ) : audioSource ? (
+                        <QuestionAudioPlayer
+                          key={audioSource}
+                          src={audioSource}
+                          fileName={audioFileName}
+                          onReplace={() => audioInputRef.current?.click()}
+                          onRemove={savedAudioUrl && !pendingAudio ? () => setAudioRemoved(true) : undefined}
+                        />
+                      ) : (
+                        <div
+                          className={`question-audio-dropzone${audioDragActive ? " is-dragging" : ""}`}
+                          onDragEnter={(event) => { event.preventDefault(); setAudioDragActive(true); }}
+                          onDragOver={(event) => { event.preventDefault(); setAudioDragActive(true); }}
+                          onDragLeave={(event) => {
+                            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setAudioDragActive(false);
+                          }}
+                          onDrop={(event) => {
+                            event.preventDefault();
+                            setAudioDragActive(false);
+                            chooseAudioFile(event.dataTransfer.files[0]);
+                          }}
+                        >
+                          <div className="question-audio-drop-copy">
+                            <span className="question-audio-upload-icon"><Upload size={16} /></span>
+                            <span>{audioRemoved ? "Audio sẽ được gỡ khi lưu" : "Kéo thả tệp vào đây"}</span>
+                          </div>
+                          <div className="question-audio-drop-actions">
+                            {audioRemoved && <button type="button" className="question-audio-text-button" onClick={() => setAudioRemoved(false)}>Hoàn tác</button>}
+                            <button type="button" className="question-audio-choose-button" onClick={() => audioInputRef.current?.click()}>Chọn tệp</button>
+                          </div>
+                        </div>
+                      )}
+                      <p className="question-media-help">MP3, WAV, OGG, WebM hoặc MP4 · Tối đa 30 MB</p>
+                      {audioUploadError && <p className="question-audio-error" role="alert">{audioUploadError}</p>}
                     </div>}
-                    <p className="form-field-hint">Ảnh tối đa 12 MB; audio tối đa 30 MB. URL media được đính kèm vào dữ liệu câu hỏi.</p>
                   </section> : null;
                   })()}
 
@@ -1150,7 +1448,7 @@ export default function QuestionsPage() {
                       name="points"
                       type="number"
                       min="0"
-                      step="0.5"
+                      step="0.01"
                       required
                       defaultValue={
                         modalQuestion !== "new" ? modalQuestion.points : 1
@@ -1172,7 +1470,7 @@ export default function QuestionsPage() {
                   <button
                     type="button"
                     className="secondary-button"
-                    onClick={() => setModalQuestion(null)}
+                    onClick={closeQuestionModal}
                   >
                     Hủy
                   </button>
