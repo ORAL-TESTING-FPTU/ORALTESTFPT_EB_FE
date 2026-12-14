@@ -335,7 +335,7 @@ export default function QuestionsPage() {
     setModalQuestion(null);
   }
   const loadTemplateList = useCallback(async () => {
-    const [list, catalog] = await Promise.all([apiFetch<ExamTemplate[]>("/api/v1/templates"), apiFetch<QuestionFormatGroup[]>("/api/v1/question-formats")]);
+    const [list, catalog] = await Promise.all([apiFetch<ExamTemplate[]>("/api/v1/templates"), apiFetch<QuestionFormatGroup[]>(`/api/v1/question-formats?subjectId=${workspaceSubjectId}`)]);
     setFormatGroups(catalog);
     const active = list.filter((t) => t.isActive && t.subjectId === workspaceSubjectId);
     setTemplates(active);
@@ -523,7 +523,7 @@ export default function QuestionsPage() {
           ) + 1,
         type: typeValues[String(fd.get("typeLabel"))] ?? "QUESTION",
         skillTag: String(fd.get("skill")) as SkillTag,
-        responseMode: String(fd.get("responseMode")) as ResponseMode,
+        responseMode: (format?.responseMode ?? String(fd.get("responseMode"))) as ResponseMode,
         promptText: String(fd.get("prompt")),
         maxPoints: Number(fd.get("points")),
         difficulty: String(fd.get("difficulty")) as Difficulty,

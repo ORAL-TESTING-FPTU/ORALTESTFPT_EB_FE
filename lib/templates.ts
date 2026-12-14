@@ -18,7 +18,7 @@ export const partSkillLabels: Record<PartSkill, string> = {
   WRITING: "Viết",
   SPEAKING: "Nói",
 };
-export type QuestionFormat = { code: string; label: string; groupCode: string; requiresImage: boolean; requiresAudio: boolean };
+export type QuestionFormat = { code: string; label: string; groupCode: string; responseMode?: "SPEAK_ALOUD" | "WRITE"; requiresImage: boolean; requiresAudio: boolean; isActive?: boolean };
 export type QuestionFormatGroup = { code: string; label: string; formats: QuestionFormat[] };
 export type TemplateSection = {
   id: number;

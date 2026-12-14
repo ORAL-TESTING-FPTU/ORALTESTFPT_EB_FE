@@ -11,7 +11,7 @@ import {
 import { useSubjectWorkspace } from "@/lib/subject-workspace";
 
 export type WorkspaceAccount = { id: number; email: string; fullName: string; role: "ADMIN" | "MANAGER" };
-export type WorkspaceSection = "overview" | "questions" | "exams" | "templates" | "topics" | "users" | "activity" | "settings" | "clients" | "usage";
+export type WorkspaceSection = "overview" | "questions" | "exams" | "templates" | "question-formats" | "topics" | "users" | "activity" | "settings" | "clients" | "usage";
 
 export default function WorkspaceSidebar({
   account,
@@ -84,6 +84,7 @@ export default function WorkspaceSidebar({
         <p className="nav-label">KHÔNG GIAN LÀM VIỆC</p>
         <Link className={`nav-item ${active === "overview" ? "active" : ""}`} href="/"><LayoutDashboard size={17} /><span>Tổng quan</span></Link>
         <Link className={`nav-item ${active === "templates" ? "active" : ""}`} href="/templates"><LayoutTemplate size={17} /><span>Template đề thi</span></Link>
+        <Link className={`nav-item ${active === "question-formats" ? "active" : ""}`} href="/question-formats"><FileQuestion size={17} /><span>Dạng câu hỏi</span></Link>
         <Link className={`nav-item ${active === "questions" ? "active" : ""}`} href="/questions"><FileQuestion size={17} /><span>Kho câu hỏi</span>{typeof questionCount === "number" && <span className="nav-count">{questionCount}</span>}</Link>
         <Link className={`nav-item ${active === "exams" ? "active" : ""}`} href="/exam-forms"><ClipboardList size={17} /><span>Bộ đề thi</span></Link>
         <Link className={`nav-item ${active === "topics" ? "active" : ""}`} href="/topics"><Boxes size={17} /><span>CLO & Unit</span></Link>

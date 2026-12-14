@@ -8,6 +8,7 @@ import { ArrowLeft, Clock3, Pencil, Plus, Trash2, X } from "lucide-react";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import { ApiError, apiFetch } from "@/lib/api";
+import { useSubjectWorkspace } from "@/lib/subject-workspace";
 import {
   partSkillLabels,
   type PartSkill,
@@ -49,6 +50,8 @@ export default function TemplateDetailClient({
   templateId: number;
 }) {
   const router = useRouter();
+  const { current: workspaceSubject } = useSubjectWorkspace();
+  const workspaceSubjectId = workspaceSubject?.id;
   const [template, setTemplate] = useState<TemplateDetail | null>(null);
   const [forms, setForms] = useState<FormRef[]>([]);
   const [formatGroups, setFormatGroups] = useState<QuestionFormatGroup[]>([]);
@@ -63,6 +66,7 @@ export default function TemplateDetailClient({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const load = useCallback(async () => {
+    if (!workspaceSubjectId) return;
     setError("");
     try {
       const [detail, formResult, catalog] = await Promise.all([
@@ -70,7 +74,7 @@ export default function TemplateDetailClient({
         apiFetch<{ data?: FormRef[] } | FormRef[]>(
           `/api/v1/exam-forms?templateId=${templateId}&page=1&limit=100`,
         ),
-        apiFetch<QuestionFormatGroup[]>("/api/v1/question-formats"),
+        apiFetch<QuestionFormatGroup[]>(`/api/v1/question-formats?subjectId=${workspaceSubjectId}`),
       ]);
       setTemplate(detail);
       setFormatGroups(catalog);
@@ -80,7 +84,7 @@ export default function TemplateDetailClient({
     } catch (e) {
       setError(messageFor(e));
     }
-  }, [templateId]);
+  }, [templateId, workspaceSubjectId]);
   useEffect(() => {
     const t = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(t);
@@ -694,7 +698,7 @@ export default function TemplateDetailClient({
                                   <span>{group.formats.length} dạng</span>
                                 </div>
                                 <div className="question-format-options">
-                                  {group.formats.map((format) => (
+                                  {group.formats.filter((format) => format.isActive !== false).map((format) => (
                                     <label key={format.code} className="question-format-option">
                                       <input className="question-format-checkbox" name="allowedQuestionFormats" type="checkbox" value={format.code} defaultChecked={editor.value?.allowedQuestionFormats?.includes(format.code) ?? false} />
                                       <span className="question-format-option-label">{format.label}</span>
