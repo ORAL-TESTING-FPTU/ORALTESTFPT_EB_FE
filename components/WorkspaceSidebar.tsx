@@ -5,13 +5,13 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Activity, ArrowUpRight, BookOpenCheck, Boxes, CircleHelp, Menu, LayoutTemplate, ChevronDown, Check,
-  ClipboardList, FileQuestion, History, KeyRound, LayoutDashboard, LogOut, Settings2, UsersRound, X,
+  Activity, BookOpenCheck, Boxes, Menu, LayoutTemplate, ChevronDown, Check,
+  ClipboardList, FileQuestion, History, KeyRound, LayoutDashboard, LogOut, Settings2, Tags, UsersRound, X, Music2, Images, FolderOpen,
 } from "lucide-react";
 import { useSubjectWorkspace } from "@/lib/subject-workspace";
 
-export type WorkspaceAccount = { id: number; email: string; fullName: string; role: "ADMIN" | "MANAGER" };
-export type WorkspaceSection = "overview" | "questions" | "exams" | "templates" | "question-formats" | "topics" | "users" | "activity" | "settings" | "clients" | "usage";
+export type WorkspaceAccount = { id: number; email: string; fullName: string; role: "ADMIN" | "MANAGER" | "LECTURER" };
+export type WorkspaceSection = "overview" | "questions" | "exams" | "templates" | "question-formats" | "topics" | "audio" | "images" | "users" | "activity" | "settings" | "clients" | "usage";
 
 export default function WorkspaceSidebar({
   account,
@@ -26,6 +26,7 @@ export default function WorkspaceSidebar({
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [subjectMenuOpen, setSubjectMenuOpen] = useState(false);
+  const [resourcesOpen, setResourcesOpen] = useState(active === "audio" || active === "images");
   const subjectMenuRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const { subjects, current, loading, switchSubject } = useSubjectWorkspace();
@@ -59,7 +60,7 @@ export default function WorkspaceSidebar({
 
   const initials = account?.fullName.split(/\s+/).filter(Boolean).slice(-2).map((part) => part[0]).join("").toUpperCase() || "U";
   const isAdmin = account?.role === "ADMIN";
-  const roleName = account?.role === "ADMIN" ? "Quản trị viên" : "Quản lý";
+  const roleName = account?.role === "ADMIN" ? "Quản trị viên" : account?.role === "MANAGER" ? "Quản lý" : "Giảng viên";
 
   return (
     <>
@@ -84,10 +85,15 @@ export default function WorkspaceSidebar({
         <p className="nav-label">KHÔNG GIAN LÀM VIỆC</p>
         <Link className={`nav-item ${active === "overview" ? "active" : ""}`} href="/"><LayoutDashboard size={17} /><span>Tổng quan</span></Link>
         <Link className={`nav-item ${active === "templates" ? "active" : ""}`} href="/templates"><LayoutTemplate size={17} /><span>Template đề thi</span></Link>
-        <Link className={`nav-item ${active === "question-formats" ? "active" : ""}`} href="/question-formats"><FileQuestion size={17} /><span>Dạng câu hỏi</span></Link>
+        <Link className={`nav-item ${active === "question-formats" ? "active" : ""}`} href="/question-formats"><Tags size={17} /><span>Dạng câu hỏi</span></Link>
         <Link className={`nav-item ${active === "questions" ? "active" : ""}`} href="/questions"><FileQuestion size={17} /><span>Kho câu hỏi</span>{typeof questionCount === "number" && <span className="nav-count">{questionCount}</span>}</Link>
         <Link className={`nav-item ${active === "exams" ? "active" : ""}`} href="/exam-forms"><ClipboardList size={17} /><span>Bộ đề thi</span></Link>
         <Link className={`nav-item ${active === "topics" ? "active" : ""}`} href="/topics"><Boxes size={17} /><span>CLO & Unit</span></Link>
+        <button className={`nav-item nav-group-trigger ${active === "audio" || active === "images" ? "active" : ""}`} type="button" aria-expanded={resourcesOpen} aria-controls="resources-subnav" onClick={() => setResourcesOpen((open) => !open)}><FolderOpen size={17} /><span>Tài nguyên</span><ChevronDown className="nav-group-chevron" size={15} /></button>
+        {resourcesOpen && <div className="nav-subitems" id="resources-subnav">
+          <Link className={`nav-item nav-subitem ${active === "audio" ? "active" : ""}`} href="/audio-library"><Music2 size={16} /><span>Thư viện audio</span></Link>
+          <Link className={`nav-item nav-subitem ${active === "images" ? "active" : ""}`} href="/image-library"><Images size={16} /><span>Thư viện hình ảnh</span></Link>
+        </div>}
         <p className="nav-label nav-spaced">QUẢN TRỊ</p>
         <Link className={`nav-item ${active === "users" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/users" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={!isAdmin ? "ADMIN only" : undefined}><UsersRound size={17} /><span>Người dùng</span></Link>
         <Link className={`nav-item ${active === "activity" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/activity" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={!isAdmin ? "ADMIN only" : undefined}><Activity size={17} /><span>Hoạt động</span></Link>
@@ -96,7 +102,6 @@ export default function WorkspaceSidebar({
         <Link className={`nav-item ${active === "settings" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/settings" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={!isAdmin ? "ADMIN only" : undefined}><Settings2 size={17} /><span>Cài đặt</span></Link>
       </nav>
       <div className="sidebar-bottom">
-        <div className="help-card"><div className="help-icon"><CircleHelp size={16} /></div><b>Cần hỗ trợ?</b><p>Xem hướng dẫn quản lý kho đề.</p><button type="button">Xem hướng dẫn <ArrowUpRight size={13} /></button></div>
         <div className="profile"><div className="profile-avatar">{initials}</div><span><b>{account?.fullName ?? "Tài khoản"}</b><small>{account?.email} · {roleName}</small></span><button className="profile-logout" onClick={onLogout} aria-label="Đăng xuất" title="Đăng xuất"><LogOut size={16} /></button></div>
       </div>
       </aside>

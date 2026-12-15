@@ -46,8 +46,8 @@
 }
 
 .clientSearch:focus-within {
-  border-color: #aaa1ff;
-  box-shadow: 0 0 0 3px #6d5ce71a;
+  border-color: #e2f0eb;
+  box-shadow: 0 0 0 3px #17675a1a;
 }
 
 .clientSearch svg {

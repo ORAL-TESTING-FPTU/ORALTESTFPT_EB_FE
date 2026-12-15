@@ -31,6 +31,8 @@ export type BuilderItem = {
   type: "BLANK" | "QUESTION" | "WRITING" | "REPRODUCTION" | "ROLE_PLAY" | "FOLLOW_UP";
   skillTag: "VOCABULARY" | "GRAMMAR" | "READING" | "LISTENING" | "INTEGRATED" | "WRITING" | "SPEAKING";
   questionType: string | null;
+  questionFormatCode?: string | null;
+  questionFormatVersion?: number | null;
   responseMode: "SPEAK_ALOUD" | "WRITE";
   promptText: string | null;
   blankPrefix: string | null;
@@ -50,6 +52,7 @@ export type BuilderItem = {
 
 export type BuilderSection = {
   id: number;
+  templateSectionId?: number | null;
   code: string;
   orderNo: number;
   title: string;
@@ -58,6 +61,7 @@ export type BuilderSection = {
   timeLimitSec: number;
   maxPoints: number | string;
   dependsOnSectionId: number | null;
+  allowedQuestionFormats?: string[];
   stimuli: BuilderStimulus[];
   items: BuilderItem[];
   prompts: Array<{ id: number }>;

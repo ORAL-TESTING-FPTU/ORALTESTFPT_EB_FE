@@ -1,0 +1,47 @@
+.page .page-heading { margin-bottom: 22px; }
+.upload { margin-bottom: 12px; }
+.uploadButton { min-width: 132px; }
+.panel { overflow: hidden; }
+.heading { grid-template-columns: minmax(0, 1fr) minmax(260px, 440px); grid-template-areas: "copy toolbar" "archive toolbar"; }
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; padding: 16px; }
+.card { min-width: 0; overflow: hidden; border: 1px solid #e5eaf0; border-radius: 12px; background: #fff; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.card:hover { border-color: #c8ddd6; box-shadow: 0 7px 20px rgba(31, 65, 57, .08); transform: translateY(-1px); }
+.archived { background: #fafbfa; opacity: .82; }
+.thumbnailButton { position: relative; isolation: isolate; display: grid; width: 100%; aspect-ratio: 1.9 / 1; padding: 8px; place-items: center; overflow: hidden; border: 0; border-bottom: 1px solid #edf0f3; background: linear-gradient(145deg, #f8fafb, #f1f5f7); cursor: zoom-in; }
+.thumbnailButton:focus-visible { outline: 3px solid rgba(22,102,91,.25); outline-offset: -3px; }
+.thumbnail { display: block; width: 100%; height: 100%; border-radius: 7px; object-fit: cover; object-position: center 46%; }
+.cardBody { display: grid; gap: 10px; padding: 13px; }
+.cardTitleLine { display: flex; min-width: 0; min-height: 30px; align-items: center; justify-content: space-between; gap: 8px; }
+.fileName { display: -webkit-box; min-width: 0; overflow: hidden; color: #354456; font-size: 12px; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ready { display: inline-flex; flex: none; align-items: center; gap: 5px; color: #16815f; font-size: 10px; white-space: nowrap; }
+.ready::before { width: 6px; height: 6px; border-radius: 50%; background: currentColor; content: ""; }
+.metadata { display: flex; min-width: 0; flex-wrap: wrap; gap: 6px; color: #738092; font-size: 10px; }
+.metadata span { display: inline-flex; min-height: 23px; align-items: center; gap: 5px; padding: 0 7px; border: 1px solid #edf0f3; border-radius: 999px; background: #f8fafb; white-space: nowrap; }
+.metadata span svg { color: #94a0ad; }
+.actions { display: flex; align-items: center; gap: 7px; padding-top: 9px; border-top: 1px solid #edf0f3; }
+.actionButton { min-height: 33px; padding: 0 11px; color: #506174; font-size: 10px; }
+.archiveButton,.copyButton { width: 33px; height: 33px; border: 1px solid #edf0f3; border-radius: 8px; background: #fff; }
+.copyButton { margin-left: auto; }
+.footer { margin-top: 0; }
+.empty { min-height: 220px; height: auto; padding: 32px 20px; color: #82908e; line-height: 1.6; }
+.lightbox { position: fixed; inset: 0; z-index: 1000; display: grid; padding: 28px; place-items: center; background: rgba(16, 24, 32, .78); }
+.lightboxDialog { position: relative; display: flex; width: min(1080px, 100%); max-height: calc(100vh - 56px); flex-direction: column; overflow: hidden; border: 1px solid #e5eaf0; border-radius: 14px; background: #fff; box-shadow: 0 22px 70px rgba(0,0,0,.22); }
+.lightboxHeader { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid #edf0f3; background: #fff; color: #354456; font-size: 12px; }
+.lightboxHeader > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lightboxDialog > img { display: block; width: 100%; min-height: 0; max-height: calc(100vh - 112px); object-fit: contain; background: #fff; }
+.closeButton { display: grid; width: 34px; height: 34px; flex: none; place-items: center; border: 0; border-radius: 8px; background: transparent; color: #687587; cursor: pointer; }
+.closeButton:hover,.closeButton:focus-visible { background: #f1f5f4; color: #17675a; outline: none; }
+@media (max-width: 1200px) { .grid { grid-template-columns: repeat(3, minmax(0,1fr)); } }
+@media (max-width: 900px) { .grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@media (max-width: 700px) {
+  .heading { grid-template-columns: minmax(0,1fr); grid-template-areas: "copy" "toolbar" "archive"; gap: 12px; padding: 16px; }
+  .grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; padding: 12px; }
+  .thumbnailButton { aspect-ratio: 1.75 / 1; }
+  .cardBody { padding: 10px; }
+  .cardTitleLine { flex-direction: column; }
+  .metadata { gap: 4px 8px; }
+  .lightbox { padding: 12px; }
+  .lightboxDialog { max-height: calc(100vh - 24px); }
+  .lightboxDialog > img { max-height: calc(100vh - 80px); }
+}
+@media (max-width: 420px) { .grid { grid-template-columns: minmax(0,1fr); } .thumbnailButton { aspect-ratio: 1.9 / 1; } }

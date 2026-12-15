@@ -1,3 +1,5 @@
+import type { QuestionFormatSnapshot } from "@/lib/question-formats";
+
 export type Difficulty = "EASY" | "AVERAGE" | "CHALLENGING";
 export type ItemType = "BLANK" | "QUESTION" | "WRITING" | "REPRODUCTION" | "ROLE_PLAY" | "FOLLOW_UP";
 export type SkillTag = "VOCABULARY" | "GRAMMAR" | "READING" | "LISTENING" | "INTEGRATED" | "WRITING" | "SPEAKING";
@@ -22,6 +24,9 @@ export type Question = {
   answerKeyId: number | null;
   questionType: string | null;
   questionFormatCode: string | null;
+  questionFormatVersion?: number | null;
+  questionFormatSnapshot?: QuestionFormatSnapshot | null;
+  componentData?: Record<string, string> | null;
   blankPrefix: string | null;
   blankLength: number | null;
   wordTarget: number | null;
@@ -62,6 +67,9 @@ export type ApiQuestionItem = {
   skillTag: SkillTag;
   questionType: string | null;
   questionFormatCode?: string | null;
+  questionFormatVersion?: number | null;
+  questionFormatSnapshot?: QuestionFormatSnapshot | null;
+  componentData?: Record<string, string> | null;
   responseMode: ResponseMode;
   promptText: string | null;
   blankPrefix: string | null;
@@ -126,6 +134,9 @@ export function toQuestion(
     answerKeyId: answerKey?.id ?? null,
     questionType: item.questionType,
     questionFormatCode: item.questionFormatCode ?? null,
+    questionFormatVersion: item.questionFormatVersion ?? null,
+    questionFormatSnapshot: item.questionFormatSnapshot ?? null,
+    componentData: item.componentData ?? null,
     blankPrefix: item.blankPrefix,
     blankLength: item.blankLength,
     wordTarget: item.wordTarget,

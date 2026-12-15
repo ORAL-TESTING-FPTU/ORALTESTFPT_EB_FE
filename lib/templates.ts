@@ -1,5 +1,6 @@
 import type { SubjectSummary } from "@/lib/subjects";
 import type { ApiQuestionItem, ExamFormSummary } from "@/lib/questions";
+import type { AnswerComponent, GradingConfiguration, MediaConfiguration, QuestionSkill, ValidationSchema } from "@/lib/question-formats";
 
 export type PartSkill =
   | "READING"
@@ -18,7 +19,7 @@ export const partSkillLabels: Record<PartSkill, string> = {
   WRITING: "Viết",
   SPEAKING: "Nói",
 };
-export type QuestionFormat = { code: string; label: string; groupCode: string; responseMode?: "SPEAK_ALOUD" | "WRITE"; requiresImage: boolean; requiresAudio: boolean; isActive?: boolean };
+export type QuestionFormat = { code: string; label: string; groupCode: string; primarySkill?: QuestionSkill; responseMode?: "SPEAK_ALOUD" | "WRITE"; requiresImage: boolean; requiresAudio: boolean; isActive?: boolean; description?: string | null; applicableSkills?: QuestionSkill[]; componentSchema?: AnswerComponent[]; mediaConfig?: MediaConfiguration; gradingConfig?: GradingConfiguration; validationSchema?: ValidationSchema; version?: number; status?: "DRAFT" | "ACTIVE" | "INACTIVE" };
 export type QuestionFormatGroup = { code: string; label: string; formats: QuestionFormat[] };
 export type TemplateSection = {
   id: number;
@@ -57,6 +58,8 @@ export type ExamTemplate = {
   code: string;
   name: string;
   description: string | null;
+  totalMinutes: number;
+  testingMinutes: number;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;

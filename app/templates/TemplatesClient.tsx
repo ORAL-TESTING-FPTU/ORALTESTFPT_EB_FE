@@ -55,6 +55,8 @@ export default function TemplatesPage({
     sourceTemplateId: "",
     code: "",
     name: "",
+    totalMinutes: "60",
+    testingMinutes: "50",
   });
   const [deleting, setDeleting] = useState<ExamTemplate | null>(null);
   const [busy, setBusy] = useState(false);
@@ -123,6 +125,8 @@ export default function TemplatesPage({
       sourceTemplateId: String(source?.id ?? ""),
       code: "",
       name: source ? `${source.name} (bản sao)` : "",
+      totalMinutes: String(source?.totalMinutes ?? 60),
+      testingMinutes: String(source?.testingMinutes ?? 50),
     });
     setEditing("new");
   }
@@ -146,6 +150,8 @@ export default function TemplatesPage({
       code: String(data.get("code")).trim().toUpperCase(),
       name: String(data.get("name")).trim(),
       description: String(data.get("description")).trim() || undefined,
+      totalMinutes: Number(data.get("totalMinutes")),
+      testingMinutes: Number(data.get("testingMinutes")),
       isActive: data.get("isActive") === "on",
       ...(editing === "new" && createDefaults.sourceTemplateId
         ? { sourceTemplateId: Number(createDefaults.sourceTemplateId) }
@@ -169,6 +175,8 @@ export default function TemplatesPage({
             code: body.code,
             name: body.name,
             description: body.description,
+            totalMinutes: body.totalMinutes,
+            testingMinutes: body.testingMinutes,
             isActive: body.isActive,
           }),
         });
@@ -487,6 +495,8 @@ export default function TemplatesPage({
                             setCreateDefaults((current) => ({
                               ...current,
                               sourceTemplateId: value,
+                              totalMinutes: String(templates.find((template) => String(template.id) === value)?.totalMinutes ?? 60),
+                              testingMinutes: String(templates.find((template) => String(template.id) === value)?.testingMinutes ?? 50),
                             }))
                           }
                         />
@@ -519,6 +529,14 @@ export default function TemplatesPage({
                           editing === "new" ? createDefaults.name : editing.name
                         }
                       />
+                    </label>
+                    <label>
+                      Tổng thời lượng (phút)
+                      <input name="totalMinutes" type="number" min="1" step="1" required defaultValue={editing === "new" ? createDefaults.totalMinutes : editing.totalMinutes} key={`total-${editing === "new" ? createDefaults.totalMinutes : editing.id}`} />
+                    </label>
+                    <label>
+                      Thời gian làm bài (phút)
+                      <input name="testingMinutes" type="number" min="1" step="1" required defaultValue={editing === "new" ? createDefaults.testingMinutes : editing.testingMinutes} key={`testing-${editing === "new" ? createDefaults.testingMinutes : editing.id}`} />
                     </label>
                     <label className="form-full">
                       Mô tả

@@ -1,4 +1,5 @@
 "use client";
+import IndependentQuestionBank from "@/components/question-bank/IndependentQuestionBank";
 import Portal from "@/components/exam/Portal";
 
 import {
@@ -19,6 +20,7 @@ import {
   Clock3,
   FileQuestion,
   Filter,
+  Image as ImageIcon,
   LoaderCircle,
   Pause,
   Plus,
@@ -51,8 +53,10 @@ import type {
   ExamTemplate,
   TemplateQuestion,
   TemplateQuestions,
+  QuestionFormat,
   QuestionFormatGroup,
 } from "@/lib/templates";
+import type { QuestionFormatSnapshot, QuestionSkill } from "@/lib/question-formats";
 import { partSkillLabels } from "@/lib/templates";
 import { useSubjectWorkspace } from "@/lib/subject-workspace";
 
@@ -81,9 +85,6 @@ const typeValues: Record<string, ItemType> = {
 const skillOptions: DropdownOption[] = [
   { value: "READING", label: "Reading" },
   { value: "LISTENING", label: "Listening" },
-  { value: "INTEGRATED", label: "Integrated" },
-  { value: "VOCABULARY", label: "Vocabulary" },
-  { value: "GRAMMAR", label: "Grammar" },
   { value: "WRITING", label: "Writing" },
   { value: "SPEAKING", label: "Speaking" },
 ];
@@ -91,6 +92,29 @@ const responseOptions: DropdownOption[] = [
   { value: "WRITE", label: "Viết" },
   { value: "SPEAK_ALOUD", label: "Nói" },
 ];
+type QuestionFormatConfig = QuestionFormat | QuestionFormatSnapshot;
+function configuredSkill(format: QuestionFormatConfig | undefined, fallback: SkillTag): SkillTag {
+  const skill = format?.primarySkill ?? format?.applicableSkills?.find((entry): entry is QuestionSkill => ["READING", "LISTENING", "WRITING", "SPEAKING"].includes(entry));
+  if (skill === "READING" || skill === "LISTENING" || skill === "WRITING" || skill === "SPEAKING") return skill;
+  if (skill === "GRAMMAR_VOCABULARY") return "GRAMMAR";
+  return fallback;
+}
+function questionSkillForForm(skill: SkillTag, format: QuestionFormatConfig | undefined): SkillTag {
+  if (skill === "READING" || skill === "LISTENING" || skill === "WRITING" || skill === "SPEAKING") {
+    if (!format?.applicableSkills?.length || format.applicableSkills.includes(skill)) return skill;
+  }
+  return configuredSkill(format, "READING");
+}
+function legacyTypeForFormat(format: QuestionFormatConfig | undefined): ItemType {
+  if (!format) return "QUESTION";
+  const code = format.code.toUpperCase();
+  if (code === "ROLE_PLAY") return "ROLE_PLAY";
+  if (code === "FOLLOW_UP" || code === "INTERACTIVE_INTERVIEW" || code === "PAIRED_DISCUSSION") return "FOLLOW_UP";
+  if (format.groupCode === "COMPLETION" || code.includes("GAP_FILL")) return "BLANK";
+  if (format.groupCode === "WRITTEN_RESPONSE" || ["EMAIL", "ESSAY", "SUMMARY", "PARAGRAPH_WRITING", "ESSAY_WRITING", "SENTENCE_TRANSFORMATION"].includes(code)) return "WRITING";
+  if (format.groupCode === "SPEAKING_SOLO" || ["SPEAKING_RECORDING", "LONG_TURN", "PICTURE_DESCRIPTION"].includes(code)) return "REPRODUCTION";
+  return "QUESTION";
+}
 const difficultyOptions: DropdownOption[] = [
   { value: "EASY", label: "Dễ" },
   { value: "AVERAGE", label: "Trung bình" },
@@ -121,7 +145,11 @@ const AUDIO_MIME_TYPES = new Set([
   "audio/mp4",
 ]);
 const AUDIO_MAX_BYTES = 30 * 1024 * 1024;
+const IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const IMAGE_MAX_BYTES = 12 * 1024 * 1024;
 type PendingAudio = { file: File; previewUrl: string };
+type LibraryAudio = { id: number; url: string; fileName: string; contentType: string; byteSize: number; usageCount: number };
+type PendingImage = { file: File; previewUrl: string };
 
 function formatAudioTime(value: number) {
   if (!Number.isFinite(value) || value < 0) return "0:00";
@@ -239,6 +267,8 @@ function questionFrom(item: TemplateQuestion): Question {
     answerKeyId: item.answerKeys[0]?.id ?? null,
     questionType: item.questionType,
     questionFormatCode: item.questionFormatCode ?? null,
+    questionFormatVersion: item.questionFormatVersion ?? null,
+    questionFormatSnapshot: item.questionFormatSnapshot ?? null,
     blankPrefix: item.blankPrefix,
     blankLength: item.blankLength,
     wordTarget: item.wordTarget,
@@ -259,7 +289,7 @@ type Row = {
   sectionLabel: string;
 };
 
-export default function QuestionsPage() {
+export function LegacyExamQuestionsPage() {
   const router = useRouter();
   const workspace = useSubjectWorkspace();
   const workspaceSubjectId = workspace.current?.id;
@@ -274,6 +304,9 @@ export default function QuestionsPage() {
   const [units, setUnits] = useState<BankUnit[]>([]);
   const [formatGroups, setFormatGroups] = useState<QuestionFormatGroup[]>([]);
   const [questionFormatCode, setQuestionFormatCode] = useState("");
+  const [questionFormatGroupCode, setQuestionFormatGroupCode] = useState("");
+  const [questionSkill, setQuestionSkill] = useState<SkillTag>("READING");
+  const [questionResponseMode, setQuestionResponseMode] = useState<ResponseMode>("WRITE");
   const [apiState, setApiState] = useState<
     "loading" | "connected" | "empty" | "error"
   >("loading");
@@ -287,12 +320,20 @@ export default function QuestionsPage() {
     null,
   );
   const [pendingAudio, setPendingAudio] = useState<PendingAudio | null>(null);
+  const [libraryAudios, setLibraryAudios] = useState<LibraryAudio[]>([]);
+  const [selectedLibraryAudio, setSelectedLibraryAudio] = useState<LibraryAudio | null>(null);
+  const [pendingImage, setPendingImage] = useState<PendingImage | null>(null);
+  const [imageRemoved, setImageRemoved] = useState(false);
+  const [imageDragActive, setImageDragActive] = useState(false);
+  const [imageUploadError, setImageUploadError] = useState("");
+  const [imageViewerUrl, setImageViewerUrl] = useState<string | null>(null);
   const [audioDragActive, setAudioDragActive] = useState(false);
   const [audioUploading, setAudioUploading] = useState(false);
   const [audioUploadError, setAudioUploadError] = useState("");
   const [audioRemoved, setAudioRemoved] = useState(false);
   const [modalSaveError, setModalSaveError] = useState("");
   const audioInputRef = useRef<HTMLInputElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const [newFormId, setNewFormId] = useState("");
   const [newTemplateSection, setNewTemplateSection] = useState("");
   const [saving, setSaving] = useState(false);
@@ -300,10 +341,75 @@ export default function QuestionsPage() {
   const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState("");
   const [collapsed, setCollapsed] = useState<number[]>([]);
+  const selectedCatalogFormat = formatGroups.flatMap((group) => group.formats).find((format) => format.code === questionFormatCode);
+  const selectedSavedFormat = modalQuestion !== null && modalQuestion !== "new" && modalQuestion.questionFormatSnapshot?.code === questionFormatCode ? modalQuestion.questionFormatSnapshot : undefined;
+  const selectedQuestionFormat: QuestionFormatConfig | undefined = selectedSavedFormat ? { ...(selectedCatalogFormat ?? {}), ...selectedSavedFormat } as QuestionFormatConfig : selectedCatalogFormat;
+  const selectedQuestionFormatGroup = formatGroups.find((group) => group.code === questionFormatGroupCode);
+  const modalSectionId = modalQuestion === "new" ? newTemplateSection : String(modalQuestion !== null ? rows.find((row) => row.question.id === modalQuestion.id)?.templateSectionId ?? "" : "");
+  const modalSection = data?.parts.flatMap((part) => part.sections).find((section) => String(section.id) === modalSectionId);
+  const allowedFormatCodes = modalSection?.allowedQuestionFormats ?? [];
+  const activeFormatOptions = formatGroups.flatMap((group) => group.formats
+    .filter((format) => format.isActive !== false && format.status !== "DRAFT")
+    .map((format) => ({ value: format.code, label: `${group.label} · ${format.label}`, groupCode: group.code, groupLabel: group.label }))
+  ).filter((format) => !allowedFormatCodes.length || allowedFormatCodes.includes(format.value));
+  if (selectedQuestionFormat && !activeFormatOptions.some((format) => format.value === selectedQuestionFormat.code)) {
+    activeFormatOptions.push({ value: selectedQuestionFormat.code, label: `${selectedQuestionFormatGroup?.label ?? selectedQuestionFormat.groupCode} · ${selectedQuestionFormat.label}`, groupCode: selectedQuestionFormat.groupCode, groupLabel: selectedQuestionFormatGroup?.label ?? selectedQuestionFormat.groupCode });
+  }
+  const availableGroupOptions = formatGroups
+    .filter((group) => activeFormatOptions.some((format) => format.groupCode === group.code))
+    .map((group) => ({ value: group.code, label: group.label }));
+  if (questionFormatGroupCode && !availableGroupOptions.some((group) => group.value === questionFormatGroupCode)) {
+    availableGroupOptions.push({ value: questionFormatGroupCode, label: selectedQuestionFormatGroup?.label ?? selectedQuestionFormat?.groupCode ?? questionFormatGroupCode });
+  }
+  const formatsInSelectedGroup = activeFormatOptions.filter((format) => format.groupCode === questionFormatGroupCode);
+  const permittedSkillOptions = selectedQuestionFormat?.applicableSkills?.length
+    ? skillOptions.filter((option) => selectedQuestionFormat.applicableSkills?.includes(option.value as QuestionSkill))
+    : skillOptions;
+  const questionSkillOptions = permittedSkillOptions.some((option) => option.value === questionSkill)
+    ? permittedSkillOptions
+    : [...permittedSkillOptions, ...skillOptions.filter((option) => option.value === questionSkill)];
+  useEffect(() => {
+    if (!modalQuestion || !workspaceSubjectId) return;
+    let active = true;
+    apiFetch<{ data: LibraryAudio[] }>(`/api/v1/audio-library?subjectId=${workspaceSubjectId}`).then((result) => { if (active) setLibraryAudios(result.data); }).catch(() => { if (active) setLibraryAudios([]); });
+    return () => { active = false; };
+  }, [modalQuestion, workspaceSubjectId]);
   useEffect(() => {
     if (!pendingAudio) return;
     return () => URL.revokeObjectURL(pendingAudio.previewUrl);
   }, [pendingAudio]);
+  useEffect(() => {
+    if (!pendingImage) return;
+    return () => URL.revokeObjectURL(pendingImage.previewUrl);
+  }, [pendingImage]);
+  useEffect(() => {
+    if (!imageViewerUrl) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setImageViewerUrl(null);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [imageViewerUrl]);
+  function chooseImageFile(file?: File) {
+    if (!file) return;
+    if (!IMAGE_MIME_TYPES.has(file.type)) {
+      setImageUploadError("Tệp ảnh không đúng định dạng. Chọn JPG, PNG hoặc WebP.");
+      if (modalQuestion && modalQuestion !== "new" && modalQuestion.imageUrl) setImageRemoved(false);
+      if (imageInputRef.current) imageInputRef.current.value = "";
+      return;
+    }
+    if (!file.size || file.size > IMAGE_MAX_BYTES) {
+      setImageUploadError("Ảnh phải có dung lượng từ 1 byte đến 12 MB.");
+      if (modalQuestion && modalQuestion !== "new" && modalQuestion.imageUrl) setImageRemoved(false);
+      if (imageInputRef.current) imageInputRef.current.value = "";
+      return;
+    }
+    setImageUploadError("");
+    setImageRemoved(false);
+    setModalSaveError("");
+    setPendingImage({ file, previewUrl: URL.createObjectURL(file) });
+    if (imageInputRef.current) imageInputRef.current.value = "";
+  }
   function chooseAudioFile(file?: File) {
     if (!file) return;
     if (!AUDIO_MIME_TYPES.has(file.type)) {
@@ -320,19 +426,51 @@ export default function QuestionsPage() {
     }
     setAudioUploadError("");
     setAudioRemoved(false);
+    setSelectedLibraryAudio(null);
     setModalSaveError("");
     setPendingAudio({ file, previewUrl: URL.createObjectURL(file) });
     if (audioInputRef.current) audioInputRef.current.value = "";
   }
   function closeQuestionModal() {
+    setPendingImage(null);
+    setImageRemoved(false);
+    setImageDragActive(false);
+    setImageUploadError("");
+    setImageViewerUrl(null);
     setPendingAudio(null);
+    setSelectedLibraryAudio(null);
     setAudioDragActive(false);
     setAudioUploading(false);
     setAudioUploadError("");
     setAudioRemoved(false);
+    setSelectedLibraryAudio(null);
     setModalSaveError("");
     if (audioInputRef.current) audioInputRef.current.value = "";
     setModalQuestion(null);
+  }
+  function selectQuestionFormat(code: string) {
+    setQuestionFormatCode(code);
+    const catalogFormat = formatGroups.flatMap((group) => group.formats).find((format) => format.code === code);
+    const savedFormat = modalQuestion !== null && modalQuestion !== "new" && modalQuestion.questionFormatSnapshot?.code === code ? modalQuestion.questionFormatSnapshot : undefined;
+    const format = savedFormat ?? catalogFormat;
+    setQuestionFormatGroupCode(format?.groupCode ?? "");
+    setQuestionSkill(configuredSkill(format, "READING"));
+    setQuestionResponseMode(format?.responseMode ?? "WRITE");
+  }
+  function selectQuestionGroup(groupCode: string) {
+    setQuestionFormatGroupCode(groupCode);
+    setQuestionFormatCode("");
+    setQuestionSkill("READING");
+    setQuestionResponseMode("WRITE");
+  }
+  function openExistingQuestion(question: Question) {
+    const catalogFormat = formatGroups.flatMap((group) => group.formats).find((format) => format.code === question.questionFormatCode);
+    const format = question.questionFormatSnapshot?.code === question.questionFormatCode ? question.questionFormatSnapshot : catalogFormat;
+    setQuestionFormatCode(question.questionFormatCode ?? "");
+    setQuestionFormatGroupCode(format?.groupCode ?? "");
+    setQuestionSkill(questionSkillForForm(question.skill, format));
+    setQuestionResponseMode(format?.responseMode ?? question.responseMode);
+    setModalQuestion(question);
   }
   const loadTemplateList = useCallback(async () => {
     const [list, catalog] = await Promise.all([apiFetch<ExamTemplate[]>("/api/v1/templates"), apiFetch<QuestionFormatGroup[]>(`/api/v1/question-formats?subjectId=${workspaceSubjectId}`)]);
@@ -487,12 +625,21 @@ export default function QuestionsPage() {
       modalQuestion && modalQuestion !== "new" ? modalQuestion : null;
     try {
       const formId = String(fd.get("examFormId") ?? newFormId);
-      const format = formatGroups.flatMap((group) => group.formats).find((entry) => entry.code === questionFormatCode);
-      const imageFile = fd.get("imageFile");
+      const catalogFormat = formatGroups.flatMap((group) => group.formats).find((entry) => entry.code === questionFormatCode);
+      const savedFormat = existing?.questionFormatSnapshot?.code === questionFormatCode ? existing.questionFormatSnapshot : null;
+      const format = savedFormat ? { ...(catalogFormat ?? {}), ...savedFormat } : catalogFormat;
+      const imageRequired = Boolean(format?.mediaConfig?.image.required || format?.requiresImage);
+      const audioRequired = Boolean(format?.mediaConfig?.audio.required || format?.requiresAudio);
+      const imageFile = pendingImage?.file ?? fd.get("imageFile");
       const audioFile = pendingAudio?.file ?? fd.get("audioFile");
+      const imageRemovedForSave = imageRemoved && !imageRequired;
       if (!questionFormatCode) throw new Error("Chọn dạng chi tiết cho câu hỏi.");
-      if (format?.requiresImage && (!existing?.imageUrl || fd.get("removeImage") === "on") && !(imageFile instanceof File && imageFile.size > 0)) throw new Error("Dạng này yêu cầu tải ảnh lên.");
-      if (format?.requiresAudio && (!existing?.audioUrl || audioRemoved) && !(audioFile instanceof File && audioFile.size > 0)) {
+      const componentData = Object.fromEntries((format?.componentSchema ?? []).map((component) => [component.id, String(fd.get(`componentData_${component.id}`) ?? "")]));
+      if (imageRequired && (!existing?.imageUrl || imageRemovedForSave) && !(imageFile instanceof File && imageFile.size > 0)) {
+        setImageUploadError("Dạng câu hỏi này bắt buộc phải có ảnh.");
+        throw new Error("Dạng này yêu cầu tải ảnh lên.");
+      }
+      if (audioRequired && (!existing?.audioUrl || audioRemoved) && !(audioFile instanceof File && audioFile.size > 0) && !selectedLibraryAudio) {
         setAudioUploadError("Câu hỏi này bắt buộc phải có tệp audio.");
         throw new Error("Dạng này yêu cầu tải audio lên.");
       }
@@ -521,7 +668,7 @@ export default function QuestionsPage() {
               .filter((r) => r.sectionId === targetSectionId)
               .map((r) => r.question.itemNo),
           ) + 1,
-        type: typeValues[String(fd.get("typeLabel"))] ?? "QUESTION",
+        type: legacyTypeForFormat(format),
         skillTag: String(fd.get("skill")) as SkillTag,
         responseMode: (format?.responseMode ?? String(fd.get("responseMode"))) as ResponseMode,
         promptText: String(fd.get("prompt")),
@@ -530,12 +677,14 @@ export default function QuestionsPage() {
         unitId: units.find((u) => u.unitNo === unitNo)?.id ?? null,
         questionType: existing?.questionType ?? null,
         questionFormatCode: questionFormatCode || null,
+        componentData,
         blankPrefix: existing?.blankPrefix ?? null,
         blankLength: existing?.blankLength ?? null,
         wordTarget: existing?.wordTarget ?? null,
         responseTimeSec: existing?.responseTimeSec ?? null,
         target: existing?.target ?? null,
         scoringRuleId: existing?.scoringRuleId ?? null,
+        ...(selectedLibraryAudio ? { audioUrl: selectedLibraryAudio.url } : {}),
       };
       const saved = existing
         ? await apiFetch<{ id: number }>(`/api/v1/items/${existing.id}`, {
@@ -567,6 +716,7 @@ export default function QuestionsPage() {
         answerKeyId: existing?.answerKeyId ?? null,
         questionType: existing?.questionType ?? null,
         questionFormatCode: questionFormatCode || null,
+        componentData,
         blankPrefix: existing?.blankPrefix ?? null,
         blankLength: existing?.blankLength ?? null,
         wordTarget: existing?.wordTarget ?? null,
@@ -574,19 +724,22 @@ export default function QuestionsPage() {
         target: existing?.target ?? null,
         scoringRuleId: existing?.scoringRuleId ?? null,
         imageUrl: existing?.imageUrl ?? null,
-        audioUrl: existing?.audioUrl ?? null,
+        audioUrl: selectedLibraryAudio?.url ?? existing?.audioUrl ?? null,
       };
       if (!existing) setModalQuestion(persistedQuestion);
       let mediaError = "";
       let audioUploadFailed = false;
+      let imageUploadFailed = false;
       for (const kind of ["image", "audio"] as const) {
-        const file = kind === "audio" ? audioFile : fd.get("imageFile");
+        const file = kind === "audio" ? audioFile : imageFile;
+        if (kind === "audio" && selectedLibraryAudio) continue;
         const currentUrl = kind === "image" ? existing?.imageUrl : existing?.audioUrl;
         const remove = kind === "image" ? fd.get("removeImage") === "on" : audioRemoved;
         if (file instanceof File && file.size > 0) {
           if (kind === "audio") setAudioUploading(true);
           try {
-            const response = await fetch("/api/v1/items/" + saved.id + "/media/" + kind, {
+            const uploadPath = "/api/v1/items/" + saved.id + "/media/" + kind + (kind === "audio" ? "?fileName=" + encodeURIComponent(file.name) : "");
+            const response = await fetch(uploadPath, {
               method: "PUT",
               headers: { "Content-Type": file.type },
               body: file,
@@ -596,7 +749,8 @@ export default function QuestionsPage() {
                 mediaError = `Tải audio thất bại (HTTP ${response.status}). Audio đã lưu vẫn được giữ; hãy thử lại.`;
                 audioUploadFailed = true;
               } else {
-                mediaError = "Ảnh: " + response.status + " " + await response.text();
+                mediaError = `Không thể tải ảnh lên (HTTP ${response.status}). Ảnh hiện tại vẫn được giữ; hãy kiểm tra định dạng và thử lại.`;
+                imageUploadFailed = true;
               }
             }
           } catch {
@@ -604,7 +758,8 @@ export default function QuestionsPage() {
               mediaError = "Không thể kết nối để tải audio. Audio đã lưu vẫn được giữ; hãy thử lại.";
               audioUploadFailed = true;
             } else {
-              throw new Error("Không thể kết nối để tải ảnh lên.");
+              mediaError = "Không thể kết nối để tải ảnh lên. Ảnh hiện tại vẫn được giữ; hãy thử lại.";
+              imageUploadFailed = true;
             }
           } finally {
             if (kind === "audio") setAudioUploading(false);
@@ -616,7 +771,8 @@ export default function QuestionsPage() {
               mediaError = `Không thể gỡ audio (HTTP ${response.status}). Audio đã lưu vẫn được giữ.`;
               audioUploadFailed = true;
             } else {
-              mediaError = "Ảnh: " + response.status + " " + await response.text();
+              mediaError = `Không thể gỡ ảnh (HTTP ${response.status}). Ảnh hiện tại vẫn được giữ.`;
+              imageUploadFailed = true;
             }
           }
         }
@@ -643,13 +799,20 @@ export default function QuestionsPage() {
       }
       persistedQuestion = { ...persistedQuestion, answer };
       const refreshedRows = await reload();
-      if (audioUploadFailed) {
+      if (audioUploadFailed || imageUploadFailed) {
+        const refreshedQuestion = refreshedRows.find((row) => row.question.id === String(saved.id))?.question;
+        setModalQuestion(refreshedQuestion ?? persistedQuestion);
+        if (imageUploadFailed) {
+          setPendingImage(null);
+          setImageRemoved(false);
+          setImageUploadError(mediaError);
+        }
+        if (audioUploadFailed) {
         if (audioInputRef.current) audioInputRef.current.value = "";
         setPendingAudio(null);
         setAudioRemoved(false);
         setAudioUploadError(mediaError);
-        const refreshedQuestion = refreshedRows.find((row) => row.question.id === String(saved.id))?.question;
-        setModalQuestion(refreshedQuestion ?? persistedQuestion);
+        }
         return;
       }
       closeQuestionModal();
@@ -691,7 +854,7 @@ export default function QuestionsPage() {
           <input type="checkbox" aria-label={`Chọn ${q.number}`} />
         </td>
         <td>
-          <button className="question-cell" onClick={() => { setQuestionFormatCode(q.questionFormatCode ?? ""); setModalQuestion(q); }}>
+          <button className="question-cell" onClick={() => openExistingQuestion(q)}>
             <span>
               <b>{q.prompt}</b>
               <small>
@@ -739,7 +902,7 @@ export default function QuestionsPage() {
           <div className="row-actions">
             <button
               aria-label={`Sửa ${q.number}`}
-              onClick={() => { setQuestionFormatCode(q.questionFormatCode ?? ""); setModalQuestion(q); }}
+              onClick={() => openExistingQuestion(q)}
             >
               <Settings2 size={15} />
             </button>
@@ -822,7 +985,7 @@ export default function QuestionsPage() {
                   const firstSectionId = String(sectionOptions[0]?.value ?? "");
                   setNewTemplateSection(firstSectionId);
                   const firstSection = data?.parts.flatMap((p) => p.sections).find((section) => String(section.id) === firstSectionId);
-                  setQuestionFormatCode(firstSection?.allowedQuestionFormats?.[0] ?? "");
+                  selectQuestionFormat(firstSection?.allowedQuestionFormats?.[0] ?? "");
                   setModalQuestion("new");
                 }}
                 disabled={!forms.length || apiState === "loading"}
@@ -1253,7 +1416,7 @@ export default function QuestionsPage() {
                           onChange={(value) => {
                             setNewTemplateSection(value);
                             const section = data?.parts.flatMap((p) => p.sections).find((entry) => String(entry.id) === value);
-                            setQuestionFormatCode(section?.allowedQuestionFormats?.[0] ?? "");
+                            selectQuestionFormat(section?.allowedQuestionFormats?.[0] ?? "");
                           }}
                         />
                       </label>
@@ -1271,22 +1434,69 @@ export default function QuestionsPage() {
                     />
                   </label>
                   {(() => {
-                    const selectedFormat = formatGroups.flatMap((group) => group.formats).find((format) => format.code === questionFormatCode);
-                    const showImage = Boolean(selectedFormat?.requiresImage || (modalQuestion !== "new" && modalQuestion.imageUrl));
-                    const showAudio = Boolean(selectedFormat?.requiresAudio || (modalQuestion !== "new" && modalQuestion.audioUrl));
+                    const catalogFormat = formatGroups.flatMap((group) => group.formats).find((format) => format.code === questionFormatCode);
+                    const savedFormat = modalQuestion !== "new" && modalQuestion.questionFormatSnapshot?.code === questionFormatCode ? modalQuestion.questionFormatSnapshot : null;
+                    const selectedFormat = savedFormat ? { ...(catalogFormat ?? {}), ...savedFormat } : catalogFormat;
+                    const imageRequiredForFormat = Boolean(selectedFormat?.mediaConfig?.image.required || selectedFormat?.requiresImage);
+                    const audioRequiredForFormat = Boolean(selectedFormat?.mediaConfig?.audio.required || selectedFormat?.requiresAudio);
+                    const savedImageUrl = modalQuestion !== "new" ? modalQuestion.imageUrl : null;
+                    const imageSource = pendingImage?.previewUrl ?? (imageRemoved && !imageRequiredForFormat ? null : savedImageUrl);
+                    const showImage = Boolean(selectedFormat?.mediaConfig?.image.enabled || selectedFormat?.requiresImage || savedImageUrl || pendingImage || imageUploadError);
+                    const showAudio = Boolean(selectedFormat?.mediaConfig?.audio.enabled || selectedFormat?.requiresAudio || (modalQuestion !== "new" && modalQuestion.audioUrl));
                     const savedAudioUrl = modalQuestion !== "new" ? modalQuestion.audioUrl : null;
-                    const audioSource = pendingAudio?.previewUrl ?? (audioRemoved ? null : savedAudioUrl);
-                    const audioFileName = pendingAudio?.file.name ?? (savedAudioUrl ? "Audio hiện tại" : "");
-                    return (showImage || showAudio) ? <section className={`form-full question-media-fields ${showImage && showAudio ? "is-paired" : "is-single"} ${showAudio && !showImage ? "is-audio-only" : ""}`} aria-label="Ảnh và audio câu hỏi">
-                    {showImage && <div className="question-media-field">
-                      <label htmlFor="question-image"><span>Ảnh câu hỏi</span>{selectedFormat?.requiresImage && <span className="question-media-required">Bắt buộc</span>}</label>
-                      {modalQuestion !== "new" && modalQuestion.imageUrl && <img className="question-image-preview" src={modalQuestion.imageUrl} alt="Ảnh hiện tại của câu hỏi" />}
-                      <input id="question-image" name="imageFile" type="file" accept="image/jpeg,image/png,image/webp" />
-                      {modalQuestion !== "new" && modalQuestion.imageUrl && <label className="question-media-remove"><input type="checkbox" name="removeImage" /> Gỡ ảnh hiện tại</label>}
-                      <p className="question-media-help">JPG, PNG hoặc WebP · tối đa 12 MB</p>
+                    const audioSource = pendingAudio?.previewUrl ?? (audioRemoved ? null : selectedLibraryAudio?.url ?? savedAudioUrl);
+                    const audioFileName = pendingAudio?.file.name ?? selectedLibraryAudio?.fileName ?? (savedAudioUrl ? "Audio hiện tại" : "");
+                    return (showImage || showAudio) ? <section className={`form-full question-media-fields ${showImage && showAudio ? "is-paired" : "is-single"} ${showAudio && !showImage ? "is-audio-only" : ""} ${showImage && !showAudio ? "is-image-only" : ""}`} aria-label="Ảnh và audio câu hỏi">
+                      {showImage && <div className="question-media-field question-image-field">
+                      <input ref={imageInputRef} id="question-image" className="sr-only" name="imageFile" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => chooseImageFile(event.currentTarget.files?.[0])} />
+                      {savedImageUrl && <input className="sr-only" type="checkbox" name="removeImage" checked={imageRemoved && !imageRequiredForFormat} onChange={(event) => setImageRemoved(event.currentTarget.checked)} />}
+                      <div className="question-image-header">
+                        <label className="question-audio-label" htmlFor="question-image"><span>Ảnh câu hỏi{imageRequiredForFormat ? <b aria-hidden="true">*</b> : null}</span></label>
+                        <div className="question-image-actions">
+                          {!imageRequiredForFormat && savedImageUrl && !pendingImage && !imageRemoved && <button type="button" className="question-image-remove-button" onClick={() => setImageRemoved(true)}>Gỡ ảnh</button>}
+                        </div>
+                      </div>
+                      {imageSource ? (
+                        <div className="question-image-preview-frame">
+                          <button type="button" className="question-image-preview" onClick={() => setImageViewerUrl(imageSource)} aria-label="Xem ảnh câu hỏi">
+                            <img className="question-image-preview-content" src={imageSource} alt="" />
+                          </button>
+                          <button
+                            type="button"
+                            className="question-image-replace-overlay"
+                            aria-label="Thay ảnh câu hỏi"
+                            title="Thay ảnh · JPG, PNG hoặc WebP · Tối đa 12 MB"
+                            onClick={() => {
+                              imageInputRef.current?.click();
+                            }}
+                          >
+                            <span><Upload size={14} />Thay ảnh</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <div
+                          className={`question-image-dropzone${imageDragActive ? " is-dragging" : ""}`}
+                          onDragEnter={(event) => { event.preventDefault(); setImageDragActive(true); }}
+                          onDragOver={(event) => { event.preventDefault(); setImageDragActive(true); }}
+                          onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setImageDragActive(false); }}
+                          onDrop={(event) => { event.preventDefault(); setImageDragActive(false); chooseImageFile(event.dataTransfer.files[0]); }}
+                        >
+                          <span className="question-image-empty-copy"><ImageIcon size={18} /><span>{imageRemoved ? "Ảnh hiện tại sẽ được gỡ khi lưu" : "Kéo thả ảnh vào đây hoặc"}</span></span>
+                          <label className="question-image-choose-button" htmlFor="question-image" title="JPG, PNG hoặc WebP · Tối đa 12 MB"><Upload size={14} />Chọn ảnh</label>
+                          {imageRemoved && <button type="button" className="question-image-remove-button" onClick={() => setImageRemoved(false)}>Hoàn tác</button>}
+                        </div>
+                      )}
+                      {!imageSource && <p className="question-media-help">JPG, PNG hoặc WebP · Tối đa 12 MB</p>}
+                      {imageUploadError && <p className="question-image-error" role="alert">{imageUploadError}</p>}
+                      {imageViewerUrl && <div className="question-image-lightbox" role="presentation" onClick={() => setImageViewerUrl(null)}>
+                        <div className="question-image-lightbox-content" role="dialog" aria-modal="true" aria-label="Xem ảnh câu hỏi" onClick={(event) => event.stopPropagation()}>
+                          <button type="button" className="question-image-lightbox-close" onClick={() => setImageViewerUrl(null)} aria-label="Đóng ảnh"><X size={18} /></button>
+                          <img src={imageViewerUrl} alt="Ảnh câu hỏi kích thước lớn" />
+                        </div>
+                      </div>}
                     </div>}
                     {showAudio && <div className="question-media-field question-audio-field">
-                      <label className="question-audio-label" htmlFor="question-audio"><span>Audio câu hỏi{selectedFormat?.requiresAudio ? <b aria-hidden="true">*</b> : null}</span></label>
+                      <label className="question-audio-label" htmlFor="question-audio"><span>Audio câu hỏi{audioRequiredForFormat ? <b aria-hidden="true">*</b> : null}</span></label>
                       <input
                         ref={audioInputRef}
                         id="question-audio"
@@ -1297,6 +1507,12 @@ export default function QuestionsPage() {
                         tabIndex={-1}
                         onChange={(event) => chooseAudioFile(event.currentTarget.files?.[0])}
                       />
+                      {libraryAudios.length > 0 && <label className="question-audio-library-picker">Hoặc chọn audio đã có
+                        <select aria-label="Chọn audio từ thư viện môn học" value={selectedLibraryAudio?.url ?? ""} onChange={(event) => { const selected = libraryAudios.find((asset) => asset.url === event.currentTarget.value) ?? null; setSelectedLibraryAudio(selected); setPendingAudio(null); setAudioRemoved(false); setAudioUploadError(""); }}>
+                          <option value="">Audio đang gắn / tải tệp mới</option>
+                          {libraryAudios.map((asset) => <option key={asset.id} value={asset.url}>{asset.fileName} · {asset.usageCount} câu hỏi</option>)}
+                        </select>
+                      </label>}
                       <input
                         className="sr-only"
                         type="checkbox"
@@ -1316,7 +1532,7 @@ export default function QuestionsPage() {
                           src={audioSource}
                           fileName={audioFileName}
                           onReplace={() => audioInputRef.current?.click()}
-                          onRemove={savedAudioUrl && !pendingAudio ? () => setAudioRemoved(true) : undefined}
+                          onRemove={savedAudioUrl && !pendingAudio && !audioRequiredForFormat ? () => { setAudioRemoved(true); setSelectedLibraryAudio(null); } : undefined}
                         />
                       ) : (
                         <div
@@ -1349,50 +1565,44 @@ export default function QuestionsPage() {
                   })()}
 
                   <label>
-                    Dạng câu hỏi
-                    <DropdownSelect
-                      name="typeLabel"
-                      ariaLabel="Dạng câu hỏi"
-                      className="dropdown-field"
-                      defaultValue={
-                        modalQuestion !== "new"
-                          ? modalQuestion.typeLabel
-                          : "Câu hỏi"
-                      }
-                      options={typeOptions
-                        .slice(1)
-                        .map((x) => ({ value: x, label: x }))}
-                    />
-                  </label>
-                  <label>
-                    Dạng chi tiết
-                    <DropdownSelect name="questionFormatCode" ariaLabel="Dạng chi tiết câu hỏi" className="dropdown-field" value={questionFormatCode} onChange={setQuestionFormatCode} options={[{ value: "", label: "Chọn dạng chi tiết" }, ...(() => { const sectionId = modalQuestion === "new" ? newTemplateSection : String(rows.find((row) => row.question.id === modalQuestion.id)?.templateSectionId ?? ""); const section = data?.parts.flatMap((p) => p.sections).find((entry) => String(entry.id) === sectionId); const allowed = section?.allowedQuestionFormats ?? []; const all = formatGroups.flatMap((group) => group.formats.map((format) => ({ value: format.code, label: `${group.label} · ${format.label}` }))); const visible = allowed.length ? all.filter((option) => allowed.includes(option.value)) : all; if (questionFormatCode && !visible.some((option) => option.value === questionFormatCode)) { const old = all.find((option) => option.value === questionFormatCode); visible.push(old ?? { value: questionFormatCode, label: `Dạng cũ · ${questionFormatCode}` }); } return visible; })()]} />
-                  </label>
-                  <label>
                     Kỹ năng
                     <DropdownSelect
                       name="skill"
                       ariaLabel="Kỹ năng"
                       className="dropdown-field"
-                      defaultValue={
-                        modalQuestion !== "new"
-                          ? modalQuestion.skill
-                          : "READING"
-                      }
-                      options={skillOptions}
+                      value={questionSkill}
+                      onChange={(value) => setQuestionSkill(value as SkillTag)}
+                      options={questionSkillOptions}
                     />
                   </label>
+                  <label>
+                    Nhóm dạng
+                    <DropdownSelect ariaLabel="Nhóm dạng câu hỏi" className="dropdown-field" value={questionFormatGroupCode} onChange={selectQuestionGroup} options={[{ value: "", label: "Chọn nhóm dạng" }, ...availableGroupOptions]} />
+                  </label>
+                  <label>
+                    Dạng chi tiết
+                    <DropdownSelect name="questionFormatCode" ariaLabel="Dạng chi tiết câu hỏi" className="dropdown-field" value={questionFormatCode} onChange={selectQuestionFormat} disabled={!questionFormatGroupCode} options={[{ value: "", label: questionFormatGroupCode ? "Chọn dạng chi tiết" : "Chọn nhóm trước" }, ...formatsInSelectedGroup]} />
+                  </label>
+                  {(() => { const catalogFormat = formatGroups.flatMap((group) => group.formats).find((format) => format.code === questionFormatCode); const savedFormat: QuestionFormatSnapshot | null = modalQuestion !== "new" && modalQuestion.questionFormatSnapshot?.code === questionFormatCode ? modalQuestion.questionFormatSnapshot : null; return (savedFormat?.componentSchema ?? catalogFormat?.componentSchema)?.map((component) => (
+                    <label key={component.id} className="form-full">
+                      {component.label}{component.required ? " *" : ""}
+                      {(["RADIO_GROUP", "CHECKBOX_GROUP", "DROPDOWN", "DRAG_DROP", "SORTABLE_LIST"].includes(component.type)) ? (
+                        <textarea name={`componentData_${component.id}`} rows={3} defaultValue={modalQuestion !== "new" ? modalQuestion.componentData?.[component.id] ?? "" : ""} placeholder="Mỗi lựa chọn một dòng" />
+                      ) : (
+                        <input name={`componentData_${component.id}`} defaultValue={modalQuestion !== "new" ? modalQuestion.componentData?.[component.id] ?? "" : ""} placeholder={component.instructions || component.label} />
+                      )}
+                      <small>{component.instructions || "Cấu hình thành phần cho câu hỏi trong ngân hàng."}</small>
+                    </label>
+                  )); })()}
                   <label>
                     Phương thức trả lời
                     <DropdownSelect
                       name="responseMode"
                       ariaLabel="Phương thức trả lời"
                       className="dropdown-field"
-                      defaultValue={
-                        modalQuestion !== "new"
-                          ? modalQuestion.responseMode
-                          : "WRITE"
-                      }
+                      value={selectedQuestionFormat?.responseMode ?? questionResponseMode}
+                      onChange={(value) => setQuestionResponseMode(value as ResponseMode)}
+                      disabled={Boolean(selectedQuestionFormat?.responseMode)}
                       options={responseOptions}
                     />
                   </label>
@@ -1512,4 +1722,8 @@ export default function QuestionsPage() {
       )}
     </WorkspacePageFrame>
   );
+}
+
+export default function QuestionsPage() {
+  return <IndependentQuestionBank />;
 }

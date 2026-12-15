@@ -16,6 +16,7 @@ type DropdownSelectProps = {
   className?: string;
   disabled?: boolean;
   placeholder?: string;
+  matchTriggerWidth?: boolean;
 };
 
 type MenuPosition = { left: number; top: number; width: number; maxHeight: number; placement: "top" | "bottom" };
@@ -30,6 +31,7 @@ export default function DropdownSelect({
   className = "",
   disabled = false,
   placeholder = "Chọn một mục",
+  matchTriggerWidth = false,
 }: DropdownSelectProps) {
   const [open, setOpen] = useState(false);
   const [internalValue, setInternalValue] = useState(defaultValue ?? options[0]?.value ?? "");
@@ -48,7 +50,9 @@ export default function DropdownSelect({
     if (!trigger) return;
     const rect = trigger.getBoundingClientRect();
     const viewportGutter = 12;
-    const width = Math.min(Math.max(rect.width, 220), 360, window.innerWidth - viewportGutter * 2);
+    const width = matchTriggerWidth
+      ? Math.min(rect.width, window.innerWidth - viewportGutter * 2)
+      : Math.min(Math.max(rect.width, 220), 360, window.innerWidth - viewportGutter * 2);
     const left = Math.max(viewportGutter, Math.min(rect.left, window.innerWidth - width - viewportGutter));
     const estimatedHeight = Math.min(options.length * 35 + 12, 244);
     const spaceBelow = window.innerHeight - rect.bottom - viewportGutter;
@@ -60,7 +64,7 @@ export default function DropdownSelect({
       ? Math.max(viewportGutter, rect.top - Math.min(estimatedHeight, maxHeight) - 6)
       : Math.min(window.innerHeight - maxHeight - viewportGutter, rect.bottom + 6);
     setMenuPosition({ left, top, width, maxHeight, placement });
-  }, [options.length]);
+  }, [matchTriggerWidth, options.length]);
 
   useEffect(() => {
     if (!open) return;

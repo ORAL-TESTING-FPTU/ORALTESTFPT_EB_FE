@@ -4,7 +4,7 @@ export type SessionAccount = {
   id: number;
   email: string;
   fullName: string;
-  role: "ADMIN" | "MANAGER";
+  role: "ADMIN" | "MANAGER" | "LECTURER";
 };
 
 function normalizeSessionAccount(value: unknown): SessionAccount {
@@ -15,7 +15,7 @@ function normalizeSessionAccount(value: unknown): SessionAccount {
     .find((candidate): candidate is string => typeof candidate === "string" && candidate.trim().length > 0)?.trim();
   const role = account.role;
   const id = Number(account.id);
-  if (!Number.isFinite(id) || !email || !fullName || (role !== "ADMIN" && role !== "MANAGER")) {
+  if (!Number.isFinite(id) || !email || !fullName || (role !== "ADMIN" && role !== "MANAGER" && role !== "LECTURER")) {
     throw new Error("Backend trả về thông tin tài khoản không đầy đủ.");
   }
   return { id, email, fullName, role };

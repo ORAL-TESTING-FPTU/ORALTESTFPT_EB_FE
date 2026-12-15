@@ -185,6 +185,8 @@ export default function TemplateDetailClient({
           code: String(fd.get("code")).trim().toUpperCase(),
           name: String(fd.get("name")).trim(),
           description: String(fd.get("description")).trim() || undefined,
+          totalMinutes: Number(fd.get("totalMinutes")),
+          testingMinutes: Number(fd.get("testingMinutes")),
           isActive: fd.get("isActive") === "on",
         }),
       });
@@ -480,6 +482,28 @@ export default function TemplateDetailClient({
                         required
                         maxLength={150}
                         defaultValue={template.name}
+                      />
+                    </label>
+                    <label>
+                      Tổng thời lượng (phút)
+                      <input
+                        name="totalMinutes"
+                        type="number"
+                        min="1"
+                        step="1"
+                        required
+                        defaultValue={template.totalMinutes}
+                      />
+                    </label>
+                    <label>
+                      Thời gian làm bài (phút)
+                      <input
+                        name="testingMinutes"
+                        type="number"
+                        min="1"
+                        step="1"
+                        required
+                        defaultValue={template.testingMinutes}
                       />
                     </label>
                     <label className="form-full">

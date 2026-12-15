@@ -2,14 +2,14 @@ import { apiRequest } from "@/lib/api-code";
 
 export type ExamStatus = "DRAFT" | "SUBMITTED" | "APPROVED" | "REJECTED" | "INACTIVE";
 export type LifecycleAction = "submit" | "approve" | "reject" | "deactivate" | "reopen";
-export type Role = "ADMIN" | "MANAGER";
+export type Role = "ADMIN" | "MANAGER" | "LECTURER";
 
 export const statusLabel: Record<ExamStatus, string> = { DRAFT: "Nháp", SUBMITTED: "Đã gửi duyệt", APPROVED: "Đã duyệt", REJECTED: "Bị từ chối", INACTIVE: "Ngừng sử dụng" };
 
 export const actionMeta: Record<LifecycleAction, { label: string; from: ExamStatus[]; roles: Role[] }> = {
-  submit: { label: "Gửi duyệt", from: ["DRAFT"], roles: ["ADMIN", "MANAGER"] },
-  approve: { label: "Duyệt", from: ["SUBMITTED"], roles: ["ADMIN"] },
-  reject: { label: "Từ chối", from: ["SUBMITTED"], roles: ["ADMIN"] },
+  submit: { label: "Gửi duyệt", from: ["DRAFT"], roles: ["ADMIN", "MANAGER", "LECTURER"] },
+  approve: { label: "Duyệt", from: ["SUBMITTED"], roles: ["ADMIN", "MANAGER"] },
+  reject: { label: "Từ chối", from: ["SUBMITTED"], roles: ["ADMIN", "MANAGER"] },
   deactivate: { label: "Ngừng sử dụng", from: ["APPROVED"], roles: ["ADMIN"] },
   reopen: { label: "Mở lại thành nháp", from: ["REJECTED", "INACTIVE"], roles: ["ADMIN", "MANAGER"] },
 };
