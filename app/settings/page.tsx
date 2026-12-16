@@ -63,7 +63,7 @@ export default function SettingsPage() {
 
   const groups = useMemo(() => [...new Set(settings.map((setting) => setting.group))], [settings]);
 
-  return <WorkspacePageFrame active="settings" title="Cài đặt" requireAdmin>{() => <div className="content-wrap">
+  return <WorkspacePageFrame active="settings" title="Cài đặt" requireAdmin scope="system">{() => <div className="content-wrap">
     <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot" />QUẢN TRỊ <span className="eyebrow-separator">/</span> HỆ THỐNG</div><h1>Cài đặt</h1><p>Điều chỉnh chính sách đăng nhập và thời hạn lưu nhật ký theo cấu hình backend.</p></div><div className="heading-actions"><button className="primary-button" onClick={(event) => { const form = event.currentTarget.closest(".content-wrap")?.querySelector("form"); form?.requestSubmit(); }} disabled={saving || loading || changed.length === 0}><Save size={15} />{saving ? "Đang lưu..." : `Lưu thay đổi${changed.length ? ` (${changed.length})` : ""}`}</button></div></div>
     {error && <div className="api-error" role="alert">{error}</div>}{notice && <div className="management-notice"><Settings2 size={15} />{notice}<button onClick={() => setNotice("")} aria-label="Đóng thông báo"><X size={14} /></button></div>}
     <div className="settings-note"><ShieldCheck size={16} /><span>Chỉ ADMIN có quyền sửa. Backend xác thực từng giá trị trước khi lưu toàn bộ thay đổi.</span></div>

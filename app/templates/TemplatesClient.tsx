@@ -312,7 +312,7 @@ export default function TemplatesPage({
           {loading && (
             <section className="question-panel management-panel template-list-panel">
               {templateToolbar}
-              <div className="empty-state">Đang tải template...</div>
+              <div className="template-loading-state" role="status" aria-label="Đang tải template"><div className="template-loading-table" aria-hidden="true"><div className="template-loading-row template-loading-header"><i /><i /><i /><i /><i /><i /><i /></div>{[0, 1, 2].map((row) => <div className="template-loading-row" key={row}><i className="template-skeleton template-skeleton-code" /><i className="template-skeleton template-skeleton-name" /><i className="template-skeleton template-skeleton-count" /><i className="template-skeleton template-skeleton-count" /><i className="template-skeleton template-skeleton-count" /><i className="template-skeleton template-skeleton-status" /><i className="template-skeleton template-skeleton-actions" /></div>)}</div><span className="sr-only">Đang tải template...</span></div>
             </section>
           )}
           {!loading && visibleBySubject.length === 0 && (

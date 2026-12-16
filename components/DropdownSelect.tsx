@@ -9,8 +9,12 @@ export type DropdownOption = { value: string; label: string };
 type DropdownSelectProps = {
   value?: string;
   defaultValue?: string;
+  values?: string[];
+  defaultValues?: string[];
+  multiple?: boolean;
   options: DropdownOption[];
   onChange?: (value: string) => void;
+  onValuesChange?: (values: string[]) => void;
   ariaLabel: string;
   name?: string;
   className?: string;
@@ -24,8 +28,12 @@ type MenuPosition = { left: number; top: number; width: number; maxHeight: numbe
 export default function DropdownSelect({
   value,
   defaultValue,
+  values,
+  defaultValues,
+  multiple = false,
   options,
   onChange,
+  onValuesChange,
   ariaLabel,
   name,
   className = "",
@@ -35,7 +43,9 @@ export default function DropdownSelect({
 }: DropdownSelectProps) {
   const [open, setOpen] = useState(false);
   const [internalValue, setInternalValue] = useState(defaultValue ?? options[0]?.value ?? "");
+  const [internalValues, setInternalValues] = useState(defaultValues ?? []);
   const currentValue = value ?? internalValue;
+  const currentValues = values ?? internalValues;
   const [activeIndex, setActiveIndex] = useState(Math.max(0, options.findIndex((option) => option.value === currentValue)));
   const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -44,6 +54,10 @@ export default function DropdownSelect({
   const [menuPosition, setMenuPosition] = useState<MenuPosition | null>(null);
   const listId = useId();
   const selectedOption = options.find((option) => option.value === currentValue);
+  const selectedLabels = currentValues.map((selected) => options.find((option) => option.value === selected)?.label).filter((label): label is string => Boolean(label));
+  const triggerLabel = multiple
+    ? selectedLabels.length > 2 ? `${selectedLabels.length} mục đã chọn` : selectedLabels.join(", ")
+    : selectedOption?.label;
 
   const updateMenuPosition = useCallback(() => {
     const trigger = triggerRef.current;
@@ -95,7 +109,7 @@ export default function DropdownSelect({
 
   function openMenu(focusSelected: boolean) {
     if (disabled || options.length === 0) return;
-    const selectedIndex = options.findIndex((option) => option.value === currentValue);
+    const selectedIndex = options.findIndex((option) => multiple ? currentValues.includes(option.value) : option.value === currentValue);
     const nextIndex = selectedIndex < 0 ? 0 : selectedIndex;
     setActiveIndex(nextIndex);
     updateMenuPosition();
@@ -104,6 +118,14 @@ export default function DropdownSelect({
   }
 
   function choose(option: DropdownOption) {
+    if (multiple) {
+      const nextValues = currentValues.includes(option.value)
+        ? currentValues.filter((selected) => selected !== option.value)
+        : [...currentValues, option.value];
+      if (values === undefined) setInternalValues(nextValues);
+      onValuesChange?.(nextValues);
+      return;
+    }
     if (value === undefined) setInternalValue(option.value);
     onChange?.(option.value);
     setOpen(false);
@@ -145,7 +167,9 @@ export default function DropdownSelect({
 
   return (
     <div className={`dropdown ${className} ${open ? "is-open" : ""}`} ref={rootRef}>
-      {name && <input type="hidden" name={name} value={currentValue} disabled={disabled} />}
+      {name && (multiple
+        ? currentValues.map((selected) => <input key={selected} type="hidden" name={name} value={selected} disabled={disabled} />)
+        : <input type="hidden" name={name} value={currentValue} disabled={disabled} />)}
       <button
         ref={triggerRef}
         type="button"
@@ -158,7 +182,7 @@ export default function DropdownSelect({
         onClick={() => open ? setOpen(false) : openMenu(false)}
         onKeyDown={onTriggerKeyDown}
       >
-        <span className={!selectedOption ? "dropdown-placeholder" : ""}>{selectedOption?.label ?? placeholder}</span>
+        <span className={multiple ? selectedLabels.length === 0 ? "dropdown-placeholder" : "" : !selectedOption ? "dropdown-placeholder" : ""}>{triggerLabel || placeholder}</span>
         <ChevronDown size={15} aria-hidden="true" />
       </button>
       {open && menuPosition && createPortal(<div
@@ -167,11 +191,12 @@ export default function DropdownSelect({
         id={listId}
         role="listbox"
         aria-label={ariaLabel}
+        aria-multiselectable={multiple || undefined}
         onKeyDown={onListKeyDown}
         style={{ left: menuPosition.left, top: menuPosition.top, width: menuPosition.width, maxHeight: menuPosition.maxHeight }}
       >
         {options.map((option, index) => {
-          const selected = option.value === currentValue;
+          const selected = multiple ? currentValues.includes(option.value) : option.value === currentValue;
           const active = index === activeIndex;
           return <button
             key={`${option.value}-${option.label}`}

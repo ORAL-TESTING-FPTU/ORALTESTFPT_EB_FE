@@ -2,8 +2,9 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Search } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import NotificationBell from "@/components/NotificationBell";
+import GlobalFeatureSearch from "@/components/GlobalFeatureSearch";
 import WorkspaceSidebar, { type WorkspaceAccount, type WorkspaceSection } from "@/components/WorkspaceSidebar";
 import { ApiError, apiFetch } from "@/lib/api";
 import { clearSessionAccount, getCachedSessionAccount, getSessionAccount } from "@/lib/session";
@@ -13,10 +14,11 @@ type Props = {
   active: WorkspaceSection;
   title: string;
   requireAdmin?: boolean;
+  scope?: "subject" | "system";
   children: (account: WorkspaceAccount) => ReactNode;
 };
 
-export default function WorkspacePageFrame({ active, title, requireAdmin = false, children }: Props) {
+export default function WorkspacePageFrame({ active, title, requireAdmin = false, scope = "subject", children }: Props) {
   const router = useRouter();
   const [account, setAccount] = useState<WorkspaceAccount | null>(() => getCachedSessionAccount());
   const [loading, setLoading] = useState(() => !getCachedSessionAccount());
@@ -50,11 +52,11 @@ export default function WorkspacePageFrame({ active, title, requireAdmin = false
   const forbidden = requireAdmin && account.role !== "ADMIN";
   return (
     <div className="app-shell">
-      <WorkspaceSidebar account={account} active={active} onLogout={() => void logout()} />
+      <WorkspaceSidebar account={account} active={active} scope={scope} onLogout={() => void logout()} />
       <main className="main-area">
         <header className="topbar">
-          <div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14} /><b>{title}</b></div>
-          <div className="topbar-actions"><label className="global-search"><Search size={15} /><input aria-label="Tìm nhanh" placeholder="Tìm nhanh..." /><kbd>⌘ K</kbd></label><NotificationBell role={account.role} email={account.email} /><div className="top-avatar" title={account.fullName}>{account.fullName.split(/\s+/).map((part) => part[0]).slice(-2).join("").toUpperCase() || "U"}</div></div>
+          <div className="breadcrumbs"><span>{scope === "system" ? "Quản trị hệ thống" : "Workspace"}</span><ChevronRight size={14} /><b>{title}</b></div>
+          <div className="topbar-actions"><GlobalFeatureSearch role={account.role} /><NotificationBell role={account.role} email={account.email} /><div className="top-avatar" title={account.fullName}>{account.fullName.split(/\s+/).map((part) => part[0]).slice(-2).join("").toUpperCase() || "U"}</div></div>
         </header>
         {forbidden ? <div className="content-wrap"><section className="admin-restricted"><b>Khu vực dành cho quản trị viên</b><span>Tài khoản hiện tại không có quyền truy cập trang {title.toLowerCase()}.</span></section></div> : children(account)}
       </main>

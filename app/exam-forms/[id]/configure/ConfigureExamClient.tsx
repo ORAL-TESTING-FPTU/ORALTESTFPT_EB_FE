@@ -11,6 +11,7 @@ import {
 import DropdownSelect, { type DropdownOption } from "@/components/DropdownSelect";
 import WorkspaceSidebar, { type WorkspaceAccount } from "@/components/WorkspaceSidebar";
 import NotificationBell from "@/components/NotificationBell";
+import GlobalFeatureSearch from "@/components/GlobalFeatureSearch";
 import { ApiError, apiFetch } from "@/lib/api";
 import { clearSessionAccount, getCachedSessionAccount, getSessionAccount } from "@/lib/session";
 import ExamExportMenu from "@/components/exam/ExamExportMenu";
@@ -433,7 +434,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
       <main className="main-area">
         <header className="topbar">
           <div className="breadcrumbs"><Link href="/exam-forms">Bộ đề thi</Link><ChevronRight size={14} /><b>{template?.courseCode} · {template?.formNo}</b></div>
-          <div className="topbar-actions"><label className="global-search"><Search size={15} /><input aria-label="Tìm nhanh" placeholder="Tìm nhanh..." /><kbd>⌘ K</kbd></label><NotificationBell role={account?.role ?? ""} email={account?.email ?? ""} /><div className="top-avatar" title={account?.fullName}>{account?.fullName.split(/\s+/).map((part) => part[0]).slice(-2).join("").toUpperCase() || "U"}</div></div>
+          <div className="topbar-actions"><GlobalFeatureSearch role={account?.role ?? "LECTURER"} /><NotificationBell role={account?.role ?? ""} email={account?.email ?? ""} /><div className="top-avatar" title={account?.fullName}>{account?.fullName.split(/\s+/).map((part) => part[0]).slice(-2).join("").toUpperCase() || "U"}</div></div>
         </header>
 
         <div className="exam-builder-wrap">

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import DropdownSelect from "@/components/DropdownSelect";
 import type { AnswerComponent, AnswerComponentType } from "@/lib/question-formats";
 
 type PreviewRenderer = (component: AnswerComponent) => ReactNode;
@@ -10,7 +11,7 @@ export const QUESTION_COMPONENT_PREVIEW_REGISTRY: Record<AnswerComponentType, Pr
   RICH_TEXT: (component) => <textarea disabled rows={3} placeholder="Trình soạn thảo văn bản" maxLength={component.maxCharacters} />,
   RADIO_GROUP: (component) => <div className="qf-preview-options">{sampleOptions.slice(0, Math.max(2, Math.min(component.maxOptions ?? 3, 3))).map((option) => <label key={option}><input type="radio" name={`preview-${component.id}`} disabled />{option}</label>)}</div>,
   CHECKBOX_GROUP: (component) => <div className="qf-preview-options">{sampleOptions.slice(0, Math.max(2, Math.min(component.maxOptions ?? 3, 3))).map((option) => <label key={option}><input type="checkbox" disabled />{option}</label>)}</div>,
-  DROPDOWN: () => <select disabled defaultValue=""><option value="">Chọn một đáp án</option>{sampleOptions.map((option) => <option key={option}>{option}</option>)}</select>,
+  DROPDOWN: () => <DropdownSelect disabled value="" placeholder="Chọn một đáp án" options={sampleOptions.map((option) => ({ value: option, label: option }))} ariaLabel="Bản xem trước danh sách đáp án" className="dropdown-field" />,
   IMAGE: () => <div className="qf-preview-media-placeholder">Khu vực hình ảnh</div>,
   AUDIO_PLAYER: () => <div className="qf-preview-media-placeholder">Trình phát audio · phát thử</div>,
   DRAG_DROP: () => <div className="qf-preview-sortable">{sampleOptions.slice(0, 2).map((option) => <span key={option}>{option}<span aria-hidden="true">↕</span></span>)}</div>,

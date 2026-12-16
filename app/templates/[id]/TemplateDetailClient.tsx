@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Clock3, Pencil, Plus, Trash2, X } from "lucide-react";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
+import DropdownSelect from "@/components/DropdownSelect";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useSubjectWorkspace } from "@/lib/subject-workspace";
@@ -590,16 +591,16 @@ export default function TemplateDetailClient({
                         </label>
                         <label>
                           Kỹ năng
-                          <select
+                          <DropdownSelect
                             name="skill"
+                            ariaLabel="Kỹ năng"
+                            className="dropdown-field"
                             defaultValue={editor.value?.skill ?? "READING"}
-                          >
-                            {skills.map((s) => (
-                              <option key={s} value={s}>
-                                {partSkillLabels[s]}
-                              </option>
-                            ))}
-                          </select>
+                            options={skills.map((skill) => ({
+                              value: skill,
+                              label: partSkillLabels[skill],
+                            }))}
+                          />
                         </label>
                         <label>
                           Thời gian (giây)

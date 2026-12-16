@@ -1,5 +1,18 @@
+export type SubjectCategory = {
+  id: number;
+  code: string;
+  name: string;
+  description: string | null;
+  displayOrder: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  _count?: { subjects: number };
+};
 export type SubjectSummary = { id: number; code: string; name: string };
 export type Subject = SubjectSummary & {
+  categoryId: number | null;
+  category: SubjectCategory | null;
   description: string | null;
   isActive: boolean;
   createdAt: string;

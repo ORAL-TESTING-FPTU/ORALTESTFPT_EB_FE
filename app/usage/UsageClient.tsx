@@ -42,7 +42,7 @@ export default function UsageClient() {
   const success = rows.filter((row) => row.outcome === "SUCCESS").length;
   const pdf = rows.filter((row) => row.format === "PDF_EXPORT").length;
 
-  return <WorkspacePageFrame active="usage" title="Lịch sử cấp đề" requireAdmin>{() => <div className="content-wrap">
+  return <WorkspacePageFrame active="usage" title="Lịch sử cấp đề" requireAdmin scope="system">{() => <div className="content-wrap">
     <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot" />TÍCH HỢP <span className="eyebrow-separator">/</span> LỊCH SỬ CẤP ĐỀ</div><h1>Lịch sử cấp đề</h1><p>Mỗi lần hệ thống bên ngoài gọi API lấy bộ đề đều được ghi lại: client nào, bộ đề và phiên bản nào, kết quả ra sao.</p></div></div>
     <p className={styles.note}><Info size={14} style={{ verticalAlign: "-2px" }} /> Đây là lịch sử <b>lượt gọi API</b>. Nó không chứng minh bộ đề đã thực sự được dùng để tổ chức kỳ thi; việc đó cần client xác nhận riêng.</p>
     {error && <div className="api-error" role="alert">{error}</div>}
@@ -53,7 +53,7 @@ export default function UsageClient() {
       <article className="stat-card"><div className="stat-top"><span>PDF · trang này</span><span className="stat-icon blue"><FileText size={17} /></span></div><div className="stat-value">{pdf}<span className="stat-unit">/{rows.length}</span></div></article>
     </section>
 
-    <section className="question-panel management-panel">
+    <section className="question-panel management-panel usage-panel">
       <form className="management-filter-row" onSubmit={(event) => { event.preventDefault(); apply(); }}>
         <label>Client<input value={filters.clientCode} onChange={(event) => set("clientCode")(event.target.value)} placeholder="Mã client" /></label>
         <label>Mã môn<input value={filters.courseCode} onChange={(event) => set("courseCode")(event.target.value)} placeholder="PEN401" /></label>

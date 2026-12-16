@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
-import type { Subject } from "@/lib/subjects";
+import type { Subject, SubjectCategory } from "@/lib/subjects";
 
 export const SUBJECT_WORKSPACE_COOKIE = "oralbank_subject";
 const SUBJECT_CHANGE_EVENT = "oralbank:subject-change";
 let cachedSubjects: Subject[] | null = null;
+let cachedCategories: SubjectCategory[] | null = null;
 let subjectRequest: Promise<Subject[]> | null = null;
 let requestGeneration = 0;
 
@@ -42,11 +43,24 @@ export function getActiveSubjects(force = false): Promise<Subject[]> {
   return request;
 }
 
+export async function getSubjectCategories(includeInactive = false): Promise<SubjectCategory[]> {
+  if (!includeInactive && cachedCategories) return cachedCategories;
+  const query = includeInactive ? "?includeInactive=true" : "";
+  const categories = await apiFetch<SubjectCategory[]>(`/api/v1/subject-categories${query}`);
+  if (!includeInactive) cachedCategories = categories;
+  return categories;
+}
+
 export function invalidateSubjectCache() {
   requestGeneration += 1;
   cachedSubjects = null;
   subjectRequest = null;
   window.dispatchEvent(new CustomEvent(SUBJECT_CHANGE_EVENT, { detail: { refreshSubjects: true } }));
+}
+
+export function invalidateSubjectCategoryCache() {
+  cachedCategories = null;
+  invalidateSubjectCache();
 }
 
 export function useSubjectWorkspace() {

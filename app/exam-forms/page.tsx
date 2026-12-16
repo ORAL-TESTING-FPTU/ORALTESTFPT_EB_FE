@@ -12,6 +12,7 @@ import WorkspaceSidebar, { type WorkspaceAccount } from "@/components/WorkspaceS
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import DropdownSelect from "@/components/DropdownSelect";
 import NotificationBell from "@/components/NotificationBell";
+import GlobalFeatureSearch from "@/components/GlobalFeatureSearch";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { Subject } from "@/lib/subjects";
 import type { ExamTemplate } from "@/lib/templates";
@@ -55,9 +56,14 @@ type ExamFormDetail = ExamForm & {
 };
 
 type ExamFormList = { data: ExamForm[]; pagination: { page: number; limit: number; total: number; totalPages: number } };
+type FormNoAvailability = "idle" | "checking" | "available" | "duplicate" | "error";
 
 function compactSourceId(sourceId: string) {
   return sourceId.length > 18 ? `${sourceId.slice(0, 8)}…${sourceId.slice(-6)}` : sourceId;
+}
+
+function formNumberFromCode(formNo: string) {
+  return /^Form ([0-9]{2})$/.exec(formNo)?.[1] ?? "";
 }
 
 function copyTextFallback(value: string) {
@@ -102,10 +108,37 @@ export default function ExamFormsPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState<ExamForm | "new" | null>(null);
+  const [formNumberInput, setFormNumberInput] = useState("");
+  const [formNoAvailability, setFormNoAvailability] = useState<FormNoAvailability>("idle");
+  const [formNoAvailabilityMessage, setFormNoAvailabilityMessage] = useState("");
   const [detail, setDetail] = useState<ExamFormDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [confirmDeleteForm, setConfirmDeleteForm] = useState<ExamForm | null>(null);
   const [deletingFormId, setDeletingFormId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!editing) return;
+    const courseCode = editing === "new" ? selectedCourseCode : editing.courseCode;
+    const number = Number(formNumberInput);
+    if (!courseCode || !Number.isInteger(number) || number < 1 || number > 99) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const formNo = "Form " + String(number).padStart(2, "0");
+      const params = new URLSearchParams({ courseCode, formNo });
+      if (editing !== "new") params.set("excludeId", String(editing.id));
+      try {
+        const result = await apiFetch<{ available: boolean }>("/api/v1/exam-forms/check-form-no?" + params);
+        if (cancelled) return;
+        setFormNoAvailability(result.available ? "available" : "duplicate");
+        setFormNoAvailabilityMessage(result.available ? "Mã bộ đề đang còn trống." : "Mã này đã được dùng trong môn học.");
+      } catch {
+        if (cancelled) return;
+        setFormNoAvailability("error");
+        setFormNoAvailabilityMessage("Không kiểm tra được mã bộ đề. Vui lòng thử lại.");
+      }
+    }, 300);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [editing, formNumberInput, selectedCourseCode]);
 
   const loadForms = useCallback(async (targetPage = 1) => {
     setLoading(true);
@@ -195,7 +228,7 @@ export default function ExamFormsPage() {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     const body = {
-      formNo: String(formData.get("formNo")).trim(),
+      formNo: `Form ${String(Number(formData.get("formNoNumber"))).padStart(2, "0")}`,
       title: String(formData.get("title")).trim(),
       totalPoints: Number(formData.get("totalPoints")),
       ...(editing === "new"
@@ -208,6 +241,18 @@ export default function ExamFormsPage() {
     setSaving(true);
     setError("");
     try {
+      const courseCode = editing === "new" ? selectedCourseCode : editing?.courseCode;
+      if (courseCode) {
+        const params = new URLSearchParams({ courseCode, formNo: body.formNo });
+        if (editing !== "new" && editing) params.set("excludeId", String(editing.id));
+        const availability = await apiFetch<{ available: boolean }>("/api/v1/exam-forms/check-form-no?" + params);
+        if (!availability.available) {
+          setFormNoAvailability("duplicate");
+          setFormNoAvailabilityMessage("Mã này đã được dùng trong môn học.");
+          setError("Không thể lưu vì mã bộ đề đã tồn tại trong môn học.");
+          return;
+        }
+      }
       if (editing === "new") {
         await apiFetch<ExamForm>("/api/v1/exam-forms", { method: "POST", body: JSON.stringify(body) });
         setNotice("Đã tạo bộ đề theo cấu trúc của template.");
@@ -256,12 +301,12 @@ export default function ExamFormsPage() {
       <main className="main-area">
         <header className="topbar">
           <div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14} /><b>Bộ đề thi</b></div>
-          <div className="topbar-actions"><label className="global-search"><Search size={15} /><input aria-label="Tìm nhanh" placeholder="Tìm nhanh..." /><kbd>⌘ K</kbd></label><NotificationBell role={account?.role ?? ""} email={account?.email ?? ""} /><div className="top-avatar" title={account?.fullName}>{account?.fullName.split(/\s+/).map((part) => part[0]).slice(-2).join("").toUpperCase() || "U"}</div></div>
+          <div className="topbar-actions"><GlobalFeatureSearch role={account?.role ?? "LECTURER"} /><NotificationBell role={account?.role ?? ""} email={account?.email ?? ""} /><div className="top-avatar" title={account?.fullName}>{account?.fullName.split(/\s+/).map((part) => part[0]).slice(-2).join("").toUpperCase() || "U"}</div></div>
         </header>
         <div className="content-wrap">
           <div className="page-heading">
             <div><div className="eyebrow"><span className="eyebrow-dot" />QUẢN LÝ BỘ ĐỀ</div><h1>Bộ đề thi</h1><p>Tạo bộ đề từ template và quản lý thông tin, câu hỏi cùng quy định thi.</p></div>
-            <div className="heading-actions"><Link className="secondary-button" href="/exam-forms/import"><Upload size={16} />Nhập JSON</Link><button className="primary-button" onClick={() => { setSelectedCourseCode(workspace.current?.code ?? ""); setSelectedTemplateId(""); setEditing("new"); }} disabled={!workspace.current}><Plus size={17} />Tạo bộ đề</button></div>
+            <div className="heading-actions"><Link className="secondary-button" href="/exam-forms/import"><Upload size={16} />Nhập JSON</Link><button className="primary-button" onClick={() => { setSelectedCourseCode(workspace.current?.code ?? ""); setSelectedTemplateId(""); setFormNumberInput(""); setFormNoAvailability("idle"); setFormNoAvailabilityMessage(""); setEditing("new"); }} disabled={!workspace.current}><Plus size={17} />Tạo bộ đề</button></div>
           </div>
           <div className="demo-banner"><div className="demo-badge"><Sparkles size={14} /> KẾT NỐI BACKEND</div><span>Dữ liệu bộ đề được tải trực tiếp từ API và PostgreSQL.</span><button onClick={() => void loadForms()}><span className={`connection-dot ${!loading && !error ? "online" : error ? "offline" : ""}`} />{loading ? "Đang tải" : error ? "Có lỗi" : "API đã kết nối"}<ArrowUpRight size={13} /></button></div>
           {error && <div className="api-error" role="alert">{error}</div>}
@@ -277,7 +322,7 @@ export default function ExamFormsPage() {
           <section className="question-panel exam-panel">
             <div className="panel-heading"><div><div className="panel-title-line"><h2>Danh sách bộ đề</h2><span className="count-pill">{filteredForms.length}</span></div><p>Xem cấu trúc, chỉnh sửa thông tin hoặc quản lý vòng đời của từng bộ đề.</p></div><div className="panel-tools"><label className="table-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm mã đề hoặc tiêu đề..." /></label></div></div>
             <div className="table-scroll"><table className="mobile-card-table exam-table"><thead><tr><th>MÃ BỘ ĐỀ</th><th>TÊN BỘ ĐỀ</th><th>TEMPLATE</th><th>THỜI LƯỢNG</th><th>ĐIỂM</th><th>TRẠNG THÁI</th><th>CẤU TRÚC</th><th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>
-              {filteredForms.map((form) => <tr key={form.id}><td data-label="Mã bộ đề"><span className="exam-code">{form.formNo}</span><div className="exam-source-id"><span className="exam-source-id-label">Source ID</span><code title={form.sourceId}>{compactSourceId(form.sourceId)}</code><button type="button" aria-label={`Sao chép sourceId ${form.formNo}`} title="Sao chép sourceId" onClick={() => void copySourceId(form)}><Copy size={12} /></button></div></td><td data-label="Tên bộ đề"><button className="exam-title-link" onClick={() => router.push(`/exam-forms/${form.id}/configure`)} title="Cấu hình câu hỏi trong bộ đề">{form.title}</button></td><td data-label="Template">{form.template?<span className="exam-code">{form.template.code} · {form.template.name}</span>:<span className="management-muted">Không dùng</span>}</td><td data-label="Thời lượng"><span>{form.totalMinutes} phút</span><small>{form.testingMinutes} phút làm bài</small></td><td data-label="Điểm"><b>{Number(form.totalPoints).toLocaleString("vi-VN")}</b><small>điểm</small></td><td data-label="Trạng thái"><ExamStatusBadge status={form.status ?? "DRAFT"} approvedRevisionNo={form.approvedRevisionNo} /></td><td data-label="Cấu trúc"><div className="exam-structure-summary"><span className="exam-structure">{form._count?.parts ?? 0} phần</span><small>{form._count?.rules ?? 0} quy định</small></div></td><td data-label="Thao tác"><div className="row-actions exam-actions">{account && <ExamExportMenu compact examFormId={form.id} formNo={form.formNo} role={account.role} approvedRevisionNo={form.approvedRevisionNo} />}<button aria-label={`Cấu hình ${form.formNo}`} title="Cấu hình template đề" onClick={() => router.push(`/exam-forms/${form.id}/configure`)}><Settings2 size={15} /></button><button aria-label={`Xem ${form.formNo}`} title="Xem cấu trúc" onClick={() => void openDetail(form)}><Eye size={15} /></button><button aria-label={`Sửa ${form.formNo}`} title="Sửa thông tin" onClick={() => { setSelectedCourseCode(form.courseCode); setEditing(form); }}><FileText size={15} /></button><button aria-label={`Xóa ${form.formNo}`} title="Xóa bộ đề" onClick={() => setConfirmDeleteForm(form)}><Trash2 size={15} /></button></div></td></tr>)}
+              {filteredForms.map((form) => <tr key={form.id}><td data-label="Mã bộ đề"><span className="exam-code">{form.formNo}</span><div className="exam-source-id"><span className="exam-source-id-label">Source ID</span><code title={form.sourceId}>{compactSourceId(form.sourceId)}</code><button type="button" aria-label={`Sao chép sourceId ${form.formNo}`} title="Sao chép sourceId" onClick={() => void copySourceId(form)}><Copy size={12} /></button></div></td><td data-label="Tên bộ đề"><button className="exam-title-link" onClick={() => router.push(`/exam-forms/${form.id}/configure`)} title="Cấu hình câu hỏi trong bộ đề">{form.title}</button></td><td data-label="Template">{form.template?<span className="exam-code">{form.template.code} · {form.template.name}</span>:<span className="management-muted">Không dùng</span>}</td><td data-label="Thời lượng"><div className="exam-cell-stack"><span>{form.totalMinutes} phút</span><small>{form.testingMinutes} phút làm bài</small></div></td><td data-label="Điểm"><div className="exam-cell-stack"><b>{Number(form.totalPoints).toLocaleString("vi-VN")}</b><small>điểm</small></div></td><td data-label="Trạng thái"><ExamStatusBadge status={form.status ?? "DRAFT"} approvedRevisionNo={form.approvedRevisionNo} /></td><td data-label="Cấu trúc"><div className="exam-structure-summary"><span className="exam-structure">{form._count?.parts ?? 0} phần</span><small>{form._count?.rules ?? 0} quy định</small></div></td><td data-label="Thao tác"><div className="row-actions exam-actions">{account && <ExamExportMenu compact examFormId={form.id} formNo={form.formNo} role={account.role} approvedRevisionNo={form.approvedRevisionNo} />}<button aria-label={`Cấu hình ${form.formNo}`} title="Cấu hình template đề" onClick={() => router.push(`/exam-forms/${form.id}/configure`)}><Settings2 size={15} /></button><button aria-label={`Xem ${form.formNo}`} title="Xem cấu trúc" onClick={() => void openDetail(form)}><Eye size={15} /></button><button aria-label={`Sửa ${form.formNo}`} title="Sửa thông tin" onClick={() => { setSelectedCourseCode(form.courseCode); setFormNumberInput(formNumberFromCode(form.formNo)); setFormNoAvailability("checking"); setFormNoAvailabilityMessage("Đang kiểm tra mã bộ đề..."); setEditing(form); }}><FileText size={15} /></button><button aria-label={`Xóa ${form.formNo}`} title="Xóa bộ đề" onClick={() => setConfirmDeleteForm(form)}><Trash2 size={15} /></button></div></td></tr>)}
               {!loading && filteredForms.length === 0 && (
                 <tr>
                   <td colSpan={8}>
@@ -354,13 +399,8 @@ export default function ExamFormsPage() {
               </label>
               <label>
                 Mã bộ đề
-                <input
-                  name="formNo"
-                  required
-                  maxLength={50}
-                  defaultValue={editing === "new" ? "" : editing.formNo}
-                  placeholder="Form 02"
-                />
+                <div className="exam-form-number-control"><span>Form</span><input name="formNoNumber" type="number" min="1" max="99" step="1" required value={formNumberInput} onChange={(event) => { const value = event.currentTarget.value; setFormNumberInput(value); const validNumber = Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 99; setFormNoAvailability(validNumber ? "checking" : "idle"); setFormNoAvailabilityMessage(validNumber ? "Đang kiểm tra mã bộ đề..." : ""); }} placeholder="02" aria-label="Số thứ tự bộ đề" /></div>
+                <small className="form-field-hint" aria-live="polite">{formNoAvailabilityMessage || "Chọn số từ 01 đến 99. Mã được lưu theo dạng Form 02."}</small>
               </label>
               {editing === "new" && (() => {
                 const subject = subjects.find((row) => row.code === selectedCourseCode);
@@ -439,6 +479,7 @@ export default function ExamFormsPage() {
                 className="primary-button"
                 disabled={
                   saving ||
+                  formNoAvailability !== "available" ||
                   (editing === "new" &&
                     (!selectedCourseCode || !selectedTemplateId))
                 }
