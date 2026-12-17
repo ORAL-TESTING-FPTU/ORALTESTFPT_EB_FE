@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
+import { normalizeInternalRedirectPath } from "@/lib/internal-navigation";
 
 async function WorkspaceAliasRedirect({
   searchParams,
@@ -10,12 +11,17 @@ async function WorkspaceAliasRedirect({
   const query = new URLSearchParams();
 
   for (const [key, value] of Object.entries(values)) {
+    if (key === "next") continue;
     if (Array.isArray(value)) {
       value.forEach((item) => query.append(key, item));
     } else if (value !== undefined) {
       query.set(key, value);
     }
   }
+
+  const requestedPath = Array.isArray(values.next) ? values.next[0] : values.next;
+  const next = normalizeInternalRedirectPath(requestedPath);
+  if (next) query.set("next", next);
 
   redirect(query.size ? `/?${query.toString()}` : "/");
 }
