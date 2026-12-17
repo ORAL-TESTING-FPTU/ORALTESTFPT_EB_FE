@@ -35,6 +35,7 @@ import {
 } from "@/lib/subject-workspace";
 import { subjectCoverClass as coverClass } from "@/lib/subject-cover";
 import type { Subject, SubjectCategory } from "@/lib/subjects";
+import { normalizeInternalRedirectPath } from "@/lib/internal-navigation";
 
 type SortKey = "code" | "name" | "recent";
 type ViewMode = "card" | "list";
@@ -80,7 +81,7 @@ function pageItems(current: number, total: number): Array<number | "gap"> {
 function WorkspacePicker() {
   const router = useRouter();
   const params = useSearchParams();
-  const next = params.get("next");
+  const next = normalizeInternalRedirectPath(params.get("next"));
 
   const [account, setAccount] = useState<SessionAccount | null>(null);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -217,7 +218,7 @@ function WorkspacePicker() {
 
   function chooseSubject(subject: Subject) {
     setSubjectWorkspaceCookie(subject.id);
-    router.replace("/overview");
+    router.replace(next ?? "/overview");
     router.refresh();
   }
 
