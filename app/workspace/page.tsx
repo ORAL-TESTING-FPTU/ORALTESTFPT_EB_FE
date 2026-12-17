@@ -17,7 +17,7 @@ import {
   Plus,
   Search,
   X,
-} from "lucide-react";
+} from "@/lib/icons";
 import DropdownSelect from "@/components/DropdownSelect";
 import SubjectFormModal from "@/components/SubjectFormModal";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -364,7 +364,7 @@ function WorkspacePicker() {
         <div className="subject-browser-heading">
           <div className="eyebrow">
             <span className="eyebrow-dot" />
-            KHÔNG GIAN MÔN HỌC
+            Không gian môn học
           </div>
           <h1>Chọn không gian làm việc</h1>
         </div>
@@ -389,7 +389,7 @@ function WorkspacePicker() {
               <input
                 value={search}
                 onChange={(event) => updateSearch(event.target.value)}
-                placeholder="Tìm theo mã, tên hoặc mô tả..."
+                placeholder="Tìm kiếm"
                 aria-label="Tìm môn học"
               />
               {search && (

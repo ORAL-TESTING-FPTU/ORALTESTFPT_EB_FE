@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Archive, AudioLines, BookOpenCheck, Check, ChevronLeft, ChevronRight, CircleHelp, Copy, Ellipsis, Eye, FileQuestion, Image as ImageIcon, LoaderCircle, Plus, Search, Settings2, Tags, Trash2, Users, X } from "lucide-react";
+import { Archive, AudioLines, BookOpenCheck, Check, ChevronLeft, ChevronRight, CircleHelp, Copy, Ellipsis, Eye, FileQuestion, Image as ImageIcon, LoaderCircle, Plus, Search, Settings2, Tags, Trash2, Users, X } from "@/lib/icons";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import QuestionFormatBuilder, { type QuestionFormatSavePayload } from "@/components/question-formats/QuestionFormatBuilder";
 import { ApiError, apiFetch } from "@/lib/api";

@@ -28,12 +28,12 @@ import {
   Search,
   Settings2,
   SlidersHorizontal,
-  Sparkles,
+  Info,
   Target,
   Trash2,
   Upload,
   X,
-} from "lucide-react";
+} from "@/lib/icons";
 import DropdownSelect, {
   type DropdownOption,
 } from "@/components/DropdownSelect";
@@ -628,8 +628,8 @@ export function LegacyExamQuestionsPage() {
       const catalogFormat = formatGroups.flatMap((group) => group.formats).find((entry) => entry.code === questionFormatCode);
       const savedFormat = existing?.questionFormatSnapshot?.code === questionFormatCode ? existing.questionFormatSnapshot : null;
       const format = savedFormat ? { ...(catalogFormat ?? {}), ...savedFormat } : catalogFormat;
-      const imageRequired = Boolean(format?.mediaConfig?.image.required || format?.requiresImage);
-      const audioRequired = Boolean(format?.mediaConfig?.audio.required || format?.requiresAudio);
+      const imageRequired = Boolean(format?.mediaConfig?.image?.required || format?.requiresImage);
+      const audioRequired = Boolean(format?.mediaConfig?.audio?.required || format?.requiresAudio);
       const imageFile = pendingImage?.file ?? fd.get("imageFile");
       const audioFile = pendingAudio?.file ?? fd.get("audioFile");
       const imageRemovedForSave = imageRemoved && !imageRequired;
@@ -1015,8 +1015,8 @@ export function LegacyExamQuestionsPage() {
           )}
           <div className="demo-banner">
             <div className="demo-badge">
-              <Sparkles size={14} />
-              KẾT NỐI BACKEND
+              <Info size={14} />
+              Kết nối backend
             </div>
             <span>
               {currentTemplate
@@ -1101,7 +1101,7 @@ export function LegacyExamQuestionsPage() {
                   <input
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Tìm nội dung, kỹ năng..."
+                    placeholder="Tìm nội dung, kỹ năng"
                   />
                 </label>
                 <button
@@ -1437,12 +1437,12 @@ export function LegacyExamQuestionsPage() {
                     const catalogFormat = formatGroups.flatMap((group) => group.formats).find((format) => format.code === questionFormatCode);
                     const savedFormat = modalQuestion !== "new" && modalQuestion.questionFormatSnapshot?.code === questionFormatCode ? modalQuestion.questionFormatSnapshot : null;
                     const selectedFormat = savedFormat ? { ...(catalogFormat ?? {}), ...savedFormat } : catalogFormat;
-                    const imageRequiredForFormat = Boolean(selectedFormat?.mediaConfig?.image.required || selectedFormat?.requiresImage);
-                    const audioRequiredForFormat = Boolean(selectedFormat?.mediaConfig?.audio.required || selectedFormat?.requiresAudio);
+                    const imageRequiredForFormat = Boolean(selectedFormat?.mediaConfig?.image?.required || selectedFormat?.requiresImage);
+                    const audioRequiredForFormat = Boolean(selectedFormat?.mediaConfig?.audio?.required || selectedFormat?.requiresAudio);
                     const savedImageUrl = modalQuestion !== "new" ? modalQuestion.imageUrl : null;
                     const imageSource = pendingImage?.previewUrl ?? (imageRemoved && !imageRequiredForFormat ? null : savedImageUrl);
-                    const showImage = Boolean(selectedFormat?.mediaConfig?.image.enabled || selectedFormat?.requiresImage || savedImageUrl || pendingImage || imageUploadError);
-                    const showAudio = Boolean(selectedFormat?.mediaConfig?.audio.enabled || selectedFormat?.requiresAudio || (modalQuestion !== "new" && modalQuestion.audioUrl));
+                    const showImage = Boolean(selectedFormat?.mediaConfig?.image?.enabled || selectedFormat?.requiresImage || savedImageUrl || pendingImage || imageUploadError);
+                    const showAudio = Boolean(selectedFormat?.mediaConfig?.audio?.enabled || selectedFormat?.requiresAudio || (modalQuestion !== "new" && modalQuestion.audioUrl));
                     const savedAudioUrl = modalQuestion !== "new" ? modalQuestion.audioUrl : null;
                     const audioSource = pendingAudio?.previewUrl ?? (audioRemoved ? null : selectedLibraryAudio?.url ?? savedAudioUrl);
                     const audioFileName = pendingAudio?.file.name ?? selectedLibraryAudio?.fileName ?? (savedAudioUrl ? "Audio hiện tại" : "");
@@ -1711,7 +1711,7 @@ export function LegacyExamQuestionsPage() {
           )}
           {notice && (
             <div className="toast">
-              <Sparkles size={16} />
+              <Info size={16} />
               {notice}
               <button onClick={() => setNotice("")} aria-label="Đóng thông báo">
                 <X size={15} />

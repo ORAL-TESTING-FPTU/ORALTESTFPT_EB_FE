@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Check, ChevronLeft, ChevronRight, FileQuestion, LoaderCircle, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, FileQuestion, LoaderCircle, Pencil, Plus, Search, Trash2, X } from "@/lib/icons";
 import DropdownSelect from "@/components/DropdownSelect";
 import Portal from "@/components/exam/Portal";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
@@ -100,7 +100,7 @@ function BankPageContent() {
     const promptText = String(form.get("promptText") ?? "").trim();
     const answer = String(form.get("answer") ?? "").trim();
     const componentData: Record<string, string> = editor !== "new" && editor.questionFormatCode === formatCode ? { ...(editor.data.question.componentData ?? {}) } : {};
-    for (const component of selectedFormat.componentSchema) {
+    for (const component of selectedFormat.componentSchema ?? []) {
       const value = String(form.get(`componentData_${component.id}`) ?? "").trim();
       if (value) componentData[component.id] = value;
       else delete componentData[component.id];
@@ -118,9 +118,9 @@ function BankPageContent() {
       unitId: String(form.get("unitId") ?? "") ? Number(form.get("unitId")) : null,
       componentData: Object.keys(componentData).length ? componentData : null,
     };
-    if ((selectedFormat.mediaConfig.image.required || selectedFormat.requiresImage) && !question.imageUrl) { setError("D\u1ea1ng c\u00e2u h\u1ecfi n\u00e0y y\u00eau c\u1ea7u \u1ea3nh. H\u00e3y ch\u1ecdn \u1ea3nh t\u1eeb th\u01b0 vi\u1ec7n m\u00f4n h\u1ecdc tr\u01b0\u1edbc khi l\u01b0u."); return; }
+    if ((selectedFormat.mediaConfig?.image?.required || selectedFormat.requiresImage) && !question.imageUrl) { setError("D\u1ea1ng c\u00e2u h\u1ecfi n\u00e0y y\u00eau c\u1ea7u \u1ea3nh. H\u00e3y ch\u1ecdn \u1ea3nh t\u1eeb th\u01b0 vi\u1ec7n m\u00f4n h\u1ecdc tr\u01b0\u1edbc khi l\u01b0u."); return; }
     const hasAudio = Boolean(question.audioUrl || (editor !== "new" && (editor.data.hostStimulus?.audioUrl || editor.data.stimuli?.some((stimulus) => stimulus.audioUrl))));
-    if ((selectedFormat.mediaConfig.audio.required || selectedFormat.requiresAudio) && !hasAudio) { setError("Dạng câu hỏi này yêu cầu audio. Thêm audio vào câu hỏi hoặc dữ liệu nghe trước khi lưu."); return; }
+    if ((selectedFormat.mediaConfig?.audio?.required || selectedFormat.requiresAudio) && !hasAudio) { setError("Dạng câu hỏi này yêu cầu audio. Thêm audio vào câu hỏi hoặc dữ liệu nghe trước khi lưu."); return; }
     const existingAnswerKeys = editor === "new" ? [] : editor.data.answerKeys;
     const answerKeys = answer
       ? [{ ...(existingAnswerKeys[0] ?? {}), fullMarkAnswer: answer, acceptedVariants: String(form.get("variants") ?? "").split("\n").map((item) => item.trim()).filter(Boolean) }, ...existingAnswerKeys.slice(1)]
@@ -188,7 +188,7 @@ function BankPageContent() {
       {error && <div className="api-error" role="alert">{error}</div>}<form className="form-grid" onSubmit={(event) => void save(event)}>
         <label className="form-full">Nội dung câu hỏi<textarea name="promptText" rows={4} required defaultValue={editor === "new" ? "" : editor.data.question.promptText ?? ""} /></label>
         <label className="form-full">Dạng câu hỏi<DropdownSelect ariaLabel="Dạng câu hỏi" value={formatCode} onChange={setFormatCode} options={(editor === "new" ? options : allOptions).map(({ value, label }) => ({ value, label }))} placeholder="Chọn dạng câu hỏi" /></label>
-        {selectedFormat?.componentSchema.map((component) => <label className="form-full" key={component.id}>{component.label}{component.required ? " *" : ""}{(["RADIO_GROUP", "CHECKBOX_GROUP", "DROPDOWN", "DRAG_DROP", "SORTABLE_LIST", "RICH_TEXT", "ESSAY_EDITOR"].includes(component.type)) ? <textarea name={`componentData_${component.id}`} rows={3} required={component.required} defaultValue={editor === "new" || editor.questionFormatCode !== formatCode ? "" : editor.data.question.componentData?.[component.id] ?? ""} placeholder={component.instructions || component.label} /> : <input name={`componentData_${component.id}`} required={component.required} defaultValue={editor === "new" || editor.questionFormatCode !== formatCode ? "" : editor.data.question.componentData?.[component.id] ?? ""} placeholder={component.instructions || component.label} />}<small>{component.instructions || "Thông tin theo cấu hình dạng câu hỏi."}</small></label>)}
+        {selectedFormat?.componentSchema?.map((component) => <label className="form-full" key={component.id}>{component.label}{component.required ? " *" : ""}{(["RADIO_GROUP", "CHECKBOX_GROUP", "DROPDOWN", "DRAG_DROP", "SORTABLE_LIST", "RICH_TEXT", "ESSAY_EDITOR"].includes(component.type)) ? <textarea name={`componentData_${component.id}`} rows={3} required={component.required} defaultValue={editor === "new" || editor.questionFormatCode !== formatCode ? "" : editor.data.question.componentData?.[component.id] ?? ""} placeholder={component.instructions || component.label} /> : <input name={`componentData_${component.id}`} required={component.required} defaultValue={editor === "new" || editor.questionFormatCode !== formatCode ? "" : editor.data.question.componentData?.[component.id] ?? ""} placeholder={component.instructions || component.label} />}<small>{component.instructions || "Thông tin theo cấu hình dạng câu hỏi."}</small></label>)}
         <label>Kỹ năng<DropdownSelect key={formatCode} ariaLabel="Kỹ năng" name="skillTag" defaultValue={editor === "new" || !skillOptions.some((item) => item.value === editor.skillTag) ? selectedFormat?.primarySkill ?? "READING" : editor.skillTag} options={skillOptions} /></label>
         <label>Loại câu hỏi<DropdownSelect ariaLabel="Loại câu hỏi" name="type" defaultValue={editor === "new" ? "QUESTION" : editor.data.question.type} options={types} /></label>
         <label>Unit<DropdownSelect ariaLabel="Unit" name="unitId" defaultValue={editor === "new" || !editor.data.question.unitId ? "" : String(editor.data.question.unitId)} options={[{ value: "", label: "Không gắn Unit" }, ...units.map((unit) => ({ value: String(unit.id), label: "U" + unit.unitNo + " · " + unit.unitName }))]} /></label>

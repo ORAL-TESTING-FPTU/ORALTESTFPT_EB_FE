@@ -1,0 +1,982 @@
+"use client";
+
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import Link from "next/link";
+import {
+  AlertCircle, ArrowDown, ArrowLeft, BookOpen, Check, CheckCircle2,
+  ChevronDown, ChevronRight, Circle, FileQuestion,
+  Info, ListChecks, Plus, FileDown, Save, Settings2, Trash2,
+  X, Eye, PanelLeftClose, PanelRightClose, PanelLeftOpen, PanelRightOpen, LayoutDashboard,
+} from "@/lib/icons";
+import { ApiError, apiFetch } from "@/lib/api";
+import NumberInput from "@/components/NumberInput";
+import {
+  partSkillLabels,
+  type PartSkill,
+  type TemplateDetail,
+  type TemplatePart,
+  type TemplatePartSaveResponse,
+  type TemplateSection,
+  type TemplateSectionSaveResponse,
+  type QuestionFormatGroup,
+} from "@/lib/templates";
+import {
+  createBuilderDraft,
+  createQuestion,
+  buildTemplateSnapshot,
+  sectionDraftKey,
+  type BuilderDraft,
+  type BuilderQuestion,
+  type BuilderQuestionMap,
+  type QuestionAnswerConfiguration,
+  type QuestionType,
+  type SectionContentMap,
+  type SelectedBuilderEntity,
+  type TemplateSnapshot,
+} from "./model";
+import { builderQuestionSchema } from "./question.schema";
+import { questionTypeOptions, questionTypeRegistry, validateQuestion } from "./question-type-registry";
+import RichTextEditor from "./RichTextEditor";
+import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import styles from "./ExamTemplateBuilder.module.css";
+
+type SaveState = "loading" | "saved" | "saving" | "error";
+type DragItem = { kind: "part"; id: number } | { kind: "section"; id: number; partId: number } | { kind: "question"; id: string; sectionId: number };
+type PendingStructureDelete = { kind: "part"; part: TemplatePart } | { kind: "section"; part: TemplatePart; section: TemplateSection };
+type SampleSectionPreset = { code: string; title: string; instructions?: string; prepTimeSec?: number | null; timeLimitSec: number; maxPoints: number; questionCount?: number };
+type SamplePartPreset = { partNo: number; title: string; skill: PartSkill; description?: string; timeLimitSec: number; weightPct: number; rawPoints: number; sections: SampleSectionPreset[] };
+
+const skills = Object.keys(partSkillLabels) as PartSkill[];
+const legacyAutoInstruction = "Complete the task as directed in this section.";
+const pen401SampleStructure: SamplePartPreset[] = [
+  { partNo: 1, title: "Vocabulary and Grammar", skill: "VOCAB_GRAMMAR", description: "Complete ten vocabulary and grammar blanks, then read both passages aloud.", timeLimitSec: 0, weightPct: 0, rawPoints: 0, sections: [{ code: "1", title: "Vocabulary and grammar blanks", instructions: "Complete each blank using its first-letter cue. Read both completed passages aloud.", prepTimeSec: 0, timeLimitSec: 0, maxPoints: 0, questionCount: 10 }] },
+  { partNo: 2, title: "Read, Listen and Answer", skill: "READ_LISTEN", description: "Read a passage and a visitor notice, listen to a dialogue, and answer questions.", timeLimitSec: 0, weightPct: 0, rawPoints: 0, sections: [{ code: "2.1", title: "Reading: Plitvice Lakes", instructions: "Read the passage, then answer questions 1–3 aloud. Keep your answers brief; short phrases are acceptable.", prepTimeSec: 0, timeLimitSec: 0, maxPoints: 0, questionCount: 3 }, { code: "2.2", title: "Reading and listening: weather update", instructions: "Read the notice, listen to the dialogue twice, and answer questions 4–8. You may take notes.", prepTimeSec: 0, timeLimitSec: 0, maxPoints: 0, questionCount: 5 }] },
+  { partNo: 3, title: "Writing", skill: "WRITE", timeLimitSec: 0, weightPct: 0, rawPoints: 0, sections: [{ code: "3", title: "Writing: responsible tourism", timeLimitSec: 0, maxPoints: 0, questionCount: 1 }] },
+  { partNo: 4, title: "Speaking", skill: "SPEAK", timeLimitSec: 0, weightPct: 0, rawPoints: 0, sections: [{ code: "4A", title: "Speaking: reproduction", timeLimitSec: 0, maxPoints: 0, questionCount: 1 }, { code: "4B", title: "Speaking: laptop repair role-play", timeLimitSec: 0, maxPoints: 0, questionCount: 1 }, { code: "4C", title: "Speaking: follow-up questions", timeLimitSec: 0, maxPoints: 0, questionCount: 1 }] },
+];
+const localDraftKey = (templateId: number) => `oralbank:template-builder:${templateId}`;
+const errorMessage = (error: unknown) => error instanceof ApiError ? error.message : error instanceof Error ? error.message : "Không kết nối được với API.";
+const secondsLabel = (seconds: number | null) => seconds === null ? "—" : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+const safeQuestionCount = (value: unknown) => {
+  const count = Number(value);
+  return Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+};
+const partQuestionCount = (part: { sections: Array<{ questionCount: number }>; questionCount?: number }) => part.sections.length
+  ? part.sections.reduce((sum, section) => sum + safeQuestionCount(section.questionCount), 0)
+  : safeQuestionCount(part.questionCount);
+const configuredPartTimeSec = (part: { timeLimitSec: number }) => Math.max(0, Number(part.timeLimitSec) || 0);
+const hasPartTimeOverride = (part: { timeLimitSec: number }) => configuredPartTimeSec(part) > 0;
+const partTimeLimitSec = (part: { timeLimitSec: number; sections: Array<{ timeLimitSec: number }> }) => {
+  const configured = configuredPartTimeSec(part);
+  if (configured > 0 || !part.sections.length) return configured;
+  return part.sections.reduce((sum, section) => sum + Math.max(0, Number(section.timeLimitSec) || 0), 0);
+};
+const sectionTimeTotalSec = (part: { sections: Array<{ timeLimitSec: number }> }) => part.sections.reduce((sum, section) => sum + Math.max(0, Number(section.timeLimitSec) || 0), 0);
+const sectionPointsTotal = (part: { sections: Array<{ maxPoints: number }> }) => part.sections.reduce((sum, section) => sum + Math.max(0, Number(section.maxPoints) || 0), 0);
+function partAllocationWarnings(part: TemplatePart) {
+  const warnings: string[] = [];
+  if (!part.sections.length) return warnings;
+  const sectionTime = sectionTimeTotalSec(part);
+  const partTime = configuredPartTimeSec(part);
+  const everySectionHasOwnTime = part.sections.every((section) => Math.max(0, Number(section.timeLimitSec) || 0) > 0);
+  if (partTime > 0 && sectionTime > partTime) {
+    const differenceMinutes = Math.ceil(Math.abs(partTime - sectionTime) / 60);
+    warnings.push(`Tổng thời gian Section vượt Part ${differenceMinutes} phút.`);
+  } else if (partTime > 0 && everySectionHasOwnTime && sectionTime < partTime) {
+    const differenceMinutes = Math.ceil((partTime - sectionTime) / 60);
+    warnings.push(`Các Section còn thiếu tổng ${differenceMinutes} phút so với Part.`);
+  }
+  const sectionPoints = sectionPointsTotal(part);
+  const partPoints = Math.max(0, Number(part.rawPoints) || 0);
+  if (sectionPoints !== partPoints) {
+    const difference = Number(Math.abs(partPoints - sectionPoints).toFixed(2));
+    warnings.push(sectionPoints < partPoints
+      ? `Các Section còn thiếu ${difference} điểm so với Part.`
+      : `Tổng điểm Section vượt Part ${difference} điểm.`);
+  }
+  return warnings;
+}
+function examTimeWarning(template: TemplateDetail) {
+  const partsTime = template.parts.reduce((sum, part) => sum + partTimeLimitSec(part), 0);
+  const examTime = Math.max(0, Number(template.testingMinutes) || 0) * 60;
+  if (!examTime || partsTime === examTime) return "";
+  const differenceMinutes = Math.ceil(Math.abs(examTime - partsTime) / 60);
+  return partsTime < examTime
+    ? `Các Part còn thiếu tổng ${differenceMinutes} phút so với thời gian thi.`
+    : `Tổng thời gian Part vượt thời gian thi ${differenceMinutes} phút.`;
+}
+const plainText = (value: string) => value.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").trim();
+const hasVisibleRichContent = (value: string) => Boolean(plainText(value)) || /<(?:img|table|audio|video|iframe|svg|hr)\b/i.test(value);
+function htmlToEditorText(value: string) {
+  if (typeof DOMParser === "undefined") return value.replace(/<[^>]*>/g, " ").trim();
+  const parsed = new DOMParser().parseFromString(`<div>${value}</div>`, "text/html");
+  return (parsed.body.firstElementChild as HTMLElement | null)?.innerText ?? parsed.body.textContent ?? "";
+}
+function editorTextToHtml(value: string) {
+  return value.split(/\r?\n/u).map((line) => `<p>${line ? escapeHtml(line) : "<br>"}</p>`).join("");
+}
+function sortSections<T extends { orderNo: number; code: string }>(sections: T[]): T[] {
+  return [...sections].sort((a, b) => a.orderNo - b.orderNo || a.code.localeCompare(b.code, "vi", { numeric: true }));
+}
+function renumberSectionsAfterDelete(sections: TemplateSection[], partNo: number) {
+  const ordered = sortSections(sections);
+  const numericCodes = ordered.every((section) => section.code === String(partNo) || new RegExp(`^${partNo}\\.\\d+$`).test(section.code));
+  const partOnlyFirstCode = numericCodes && ordered[0]?.code === String(partNo);
+  return ordered.map((section, index) => ({
+    ...section,
+    orderNo: index + 1,
+    code: !numericCodes ? section.code : partOnlyFirstCode
+      ? index === 0 ? String(partNo) : `${partNo}.${index + 1}`
+      : `${partNo}.${index + 1}`,
+  }));
+}
+function sectionTitleSuffix(code: string, title: string) {
+  const withoutLabel = title.trim().replace(/^section\s+/i, "");
+  const normalizedCode = code.trim().toLocaleLowerCase();
+  const normalizedTitle = withoutLabel.toLocaleLowerCase();
+  if (normalizedTitle === normalizedCode) return "";
+  if (normalizedTitle && normalizedCode.startsWith(normalizedTitle) && /^[\s–—:·-]/u.test(code.trim().slice(withoutLabel.length))) return "";
+  const escapedCode = code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return withoutLabel.replace(new RegExp(`^${escapedCode}(?:\\s*[-–—:·]\\s*|\\s+)?`, "i"), "").trim() || withoutLabel;
+}
+const escapeHtml = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+const documentPrefix = (value: string) => `<span data-document-prefix="true" data-prefix-text="${escapeHtml(value)}">${escapeHtml(value)}</span>`;
+function documentEntity(type: string, id: string | number, content: string, options: { fieldKind?: string; subId?: string; locked?: boolean } = {}) {
+  const attrs = [`data-exam-entity="true"`, `data-entity-type="${escapeHtml(type)}"`, `data-entity-id="${escapeHtml(String(id))}"`];
+  if (options.fieldKind) attrs.push(`data-field-kind="${escapeHtml(options.fieldKind)}"`);
+  if (options.subId) attrs.push(`data-sub-id="${escapeHtml(options.subId)}"`);
+  if (options.locked) attrs.push('contenteditable="false"');
+  return `<div ${attrs.join(" ")}>${content || "<p></p>"}</div>`;
+}
+function allowedFormatsLabel(codes: string[] | undefined, groups: QuestionFormatGroup[]) {
+  if (!codes?.length) return "Tất cả dạng";
+  const labels = new Map(groups.flatMap((group) => group.formats.map((format) => [format.code, format.label] as const)));
+  return codes.map((code) => labels.get(code) ?? code).join(", ");
+}
+
+function buildExamDocumentHtml(template: TemplateDetail, contentBySection: SectionContentMap, formatGroups: QuestionFormatGroup[]) {
+  const parts = [...template.parts].sort((a, b) => a.partNo - b.partNo).map((part) => {
+    const sections = sortSections(part.sections).map((section) => {
+      const key = sectionDraftKey(section.id);
+      const sectionTitle = sectionTitleSuffix(section.code, section.title);
+      const sectionPrefix = `${section.code}${sectionTitle ? " – " : " "}`;
+      const formats = allowedFormatsLabel(section.allowedQuestionFormats, formatGroups);
+      return documentEntity("section", section.id, [
+        documentEntity("field", section.id, `<h2>${documentPrefix(sectionPrefix)}${escapeHtml(sectionTitle)}</h2>`, { fieldKind: "section-title" }),
+        documentEntity("meta", section.id, `<p>${hasPartTimeOverride(part) ? "" : `${Math.ceil(section.timeLimitSec / 60)} phút · `}${section.maxPoints} pts.${section.prepTimeSec ? ` · ${section.prepTimeSec} giây chuẩn bị` : ""} · ${safeQuestionCount(section.questionCount)} câu · Dạng: ${escapeHtml(formats)}</p>`, { locked: true }),
+        ...(hasVisibleRichContent(section.instructions || "") ? [documentEntity("meta", section.id, "<p><strong>Instructions:</strong>&nbsp;</p>", { fieldKind: "section-instruction-label", locked: true })] : []),
+        documentEntity("field", section.id, section.instructions || "<p><br></p>", { fieldKind: "section-instructions" }),
+        documentEntity("field", section.id, contentBySection[key] || "<p></p>", { fieldKind: "section-content" }),
+      ].join(""));
+    }).join("");
+    const formatMeta = part.sections.length ? "" : ` · Dạng: ${escapeHtml(allowedFormatsLabel(part.allowedQuestionFormats, formatGroups))}`;
+    return documentEntity("part", part.id, [
+      documentEntity("field", part.id, `<h1>${documentPrefix(`Part ${part.partNo} – `)}${escapeHtml(part.title)}</h1>`, { fieldKind: "part-title" }),
+      documentEntity("meta", part.id, `<p>${Math.ceil(partTimeLimitSec(part) / 60)} phút · ${Number(part.rawPoints)} pts. · ${Number(part.weightPct)}% · ${partQuestionCount(part)} câu${formatMeta}</p>`, { locked: true }),
+      ...(hasVisibleRichContent(part.description || "") ? [documentEntity("meta", part.id, "<p><strong>Instructions:</strong>&nbsp;</p>", { fieldKind: "part-instruction-label", locked: true })] : []),
+      documentEntity("field", part.id, part.description || "<p><br></p>", { fieldKind: "part-description" }),
+      sections,
+    ].join(""));
+  }).join("");
+  return [
+    documentEntity("document-title", template.id, `<h1>${escapeHtml(template.name)}</h1><p>${escapeHtml(template.subject.code)} · ${escapeHtml(template.code)} · ${template.testingMinutes} phút</p>`, { locked: true }),
+    parts,
+  ].join("");
+}
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return <label className={styles.field}><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>;
+}
+
+function HoverTooltip({ content, children }: { content: string; children: ReactNode }) {
+  const id = useId();
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState({ left: 0, top: 0 });
+  const show = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    const rect = anchorRef.current?.getBoundingClientRect();
+    if (rect && typeof window !== "undefined") {
+      const maxWidth = Math.min(280, window.innerWidth - 24);
+      const left = rect.right + maxWidth + 10 < window.innerWidth
+        ? rect.right + 9
+        : Math.max(12, rect.left - maxWidth - 9);
+      const top = Math.max(36, Math.min(window.innerHeight - 36, rect.top + rect.height / 2));
+      setPosition({ left, top });
+    }
+    setOpen(true);
+  };
+  const scheduleClose = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = setTimeout(() => setOpen(false), 120);
+  };
+  useEffect(() => () => { if (closeTimer.current) clearTimeout(closeTimer.current); }, []);
+
+  return <>
+    <span ref={anchorRef} className={styles.tooltipAnchor} tabIndex={0} aria-describedby={open ? id : undefined} onMouseEnter={show} onMouseLeave={scheduleClose} onFocus={show} onBlur={scheduleClose}>{children}</span>
+    {open && typeof document !== "undefined" && createPortal(
+      <div id={id} role="tooltip" className={styles.hoverTooltip} style={{ left: position.left, top: position.top }} onMouseEnter={show} onMouseLeave={scheduleClose}>{content}</div>,
+      document.body,
+    )}
+  </>;
+}
+
+function InspectorGroup({ title, children }: { title: string; children: ReactNode }) {
+  return <section className={styles.inspectorGroup}><h3>{title}</h3><div>{children}</div></section>;
+}
+
+function ChoiceEditor({ question, onChange }: { question: BuilderQuestion; onChange: (config: QuestionAnswerConfiguration) => void }) {
+  const choices = question.answerConfiguration.choices ?? [];
+  const multi = question.type === "MULTIPLE_SELECT";
+  const selected = new Set(question.answerConfiguration.correctChoiceIds ?? []);
+  return <div className={styles.questionChoices}>
+    {choices.map((choice, index) => <div className={`${styles.choiceRow} ${multi ? styles.choiceMulti : ""}`} key={choice.id}>
+      <button type="button" className={`${styles.choiceCorrect} ${multi ? styles.choiceCorrectMultiple : ""} ${(multi ? selected.has(choice.id) : question.answerConfiguration.correctChoiceId === choice.id) ? styles.choiceCorrectOn : ""}`} aria-label={`Đặt phương án ${index + 1} là đáp án đúng`} title="Đánh dấu đáp án đúng" onClick={() => onChange(multi
+        ? { ...question.answerConfiguration, correctChoiceIds: selected.has(choice.id) ? [...selected].filter((id) => id !== choice.id) : [...selected, choice.id] }
+        : { ...question.answerConfiguration, correctChoiceId: choice.id })}>
+        {multi ? <Check size={12} /> : <Circle size={12} />}
+      </button>
+      <span className={styles.choiceLetter}>{String.fromCharCode(65 + index)}</span>
+      <Input className="h-7 rounded-none border-transparent bg-transparent px-1.5 text-[9px] shadow-none focus-visible:border-b-primary focus-visible:ring-0" aria-label={`Phương án ${index + 1}`} value={choice.text} onChange={(event) => onChange({ ...question.answerConfiguration, choices: choices.map((item) => item.id === choice.id ? { ...item, text: event.target.value } : item) })} />
+      <button type="button" className={styles.iconButton} aria-label={`Xóa phương án ${index + 1}`} title="Xóa phương án" onClick={() => onChange({ ...question.answerConfiguration, choices: choices.filter((item) => item.id !== choice.id), correctChoiceId: question.answerConfiguration.correctChoiceId === choice.id ? undefined : question.answerConfiguration.correctChoiceId, correctChoiceIds: selected.has(choice.id) ? [...selected].filter((id) => id !== choice.id) : [...selected] })}><Trash2 size={13} /></button>
+    </div>)}
+    <button type="button" className={styles.addInline} onClick={() => onChange({ ...question.answerConfiguration, choices: [...choices, { id: `choice-${Date.now()}`, text: "" }] })}><Plus size={13} />Thêm phương án</button>
+  </div>;
+}
+
+function Preview({ document, onClose }: {
+  document: TemplateSnapshot; onClose: () => void;
+}) {
+  const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
+  const [studentMode, setStudentMode] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
+  const paperRef = useRef<HTMLDivElement>(null);
+  const setAnswer = (id: string, value: string | string[]) => setAnswers((current) => ({ ...current, [id]: value }));
+  const orderedParts = [...document.parts].sort((a, b) => a.partNo - b.partNo);
+  const questionCount = orderedParts.reduce((sum, part) => sum + partQuestionCount(part), 0);
+  const exportPdf = async () => {
+    if (!paperRef.current || exporting) return;
+    setExporting(true);
+    setExportError("");
+    try {
+      const { default: html2pdf } = await import("html2pdf.js");
+      const fileName = (document.name.trim() || "exam-template").replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-");
+      await html2pdf().set({
+        margin: [12, 12, 14, 12],
+        filename: `${fileName}.pdf`,
+        image: { type: "jpeg", quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff", scrollY: 0 },
+        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+      }).from(paperRef.current).save();
+    } catch {
+      setExportError("Không thể xuất PDF. Vui lòng thử lại.");
+    } finally {
+      setExporting(false);
+    }
+  };
+  return <div className={styles.previewBackdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className={styles.previewModal} role="dialog" aria-modal="true" aria-label="Xem trước bài thi">
+      <header className={styles.previewHeader}><div><span className={styles.previewBrand}><BookOpen size={16} />{studentMode ? "MÔ PHỎNG THÍ SINH" : "BẢN XEM TRƯỚC"}</span><h2>{document.name}</h2><p>{document.subject.code} · {document.testingMinutes} phút làm bài · {document.totalMinutes} phút trong khung giờ</p></div><div><button type="button" className={styles.secondaryButton} onClick={() => setStudentMode((current) => !current)}><Eye size={14} />{studentMode ? "Xem bản đề" : "Mô phỏng thí sinh"}</button><button type="button" className={styles.secondaryButton} onClick={() => void exportPdf()} disabled={exporting}><FileDown size={14} />{exporting ? "Đang xuất…" : "Xuất PDF"}</button><button type="button" className={styles.iconButton} aria-label="Đóng xem trước" onClick={onClose}><X size={17} /></button></div></header>
+      <main className={styles.previewScroll}>
+        <div className={styles.previewPaper} ref={paperRef}>
+          <header className={styles.previewDocumentTitle}><span>{document.subject.code} · {document.code}</span><h1>{document.name}</h1><p>{document.description || "Đọc kỹ hướng dẫn của từng phần trước khi thực hiện."}</p><dl><div><dt>Thời gian làm bài</dt><dd>{document.testingMinutes} phút</dd></div><div><dt>Số phần</dt><dd>{orderedParts.length} phần</dd></div><div><dt>Số câu hỏi</dt><dd>{questionCount}</dd></div></dl></header>
+          {orderedParts.map((part) => {
+            const orderedSections = sortSections(part.sections);
+            return <section className={styles.previewPart} key={part.id}><header><span>Part {part.partNo}</span><h2>{part.title}</h2><p>{partSkillLabels[part.skill]} · {Math.ceil(partTimeLimitSec(part) / 60)} phút · {Number(part.rawPoints)} pts. · {Number(part.weightPct)}% · {partQuestionCount(part)} câu</p></header>
+            {plainText(part.description ?? "") && <div className={styles.previewInstructions}><b>Instructions:&nbsp;</b><div dangerouslySetInnerHTML={{ __html: part.description ?? "" }} /></div>}
+            {orderedSections.map((section, sectionIndex) => {
+                const questionOffset = orderedSections.slice(0, sectionIndex).reduce((sum, earlier) => sum + safeQuestionCount(earlier.questionCount), 0);
+                const sectionTitle = sectionTitleSuffix(section.code, section.title);
+            return <article className={styles.previewSection} key={section.id}><header className={styles.previewSectionHeader}><h3>{section.code}{sectionTitle ? ` · ${sectionTitle}` : ""}</h3><span>{hasPartTimeOverride(part) ? "" : `${Math.ceil(section.timeLimitSec / 60)} phút · `}{section.maxPoints} điểm</span></header>
+                  {plainText(section.instructions) && <div className={styles.previewTaskInstruction}><b>Instructions:&nbsp;</b><div dangerouslySetInnerHTML={{ __html: section.instructions }} />{section.prepTimeSec ? <small>Thời gian chuẩn bị: {section.prepTimeSec} giây</small> : null}</div>}
+                  {hasVisibleRichContent(section.content) && <div className={styles.previewPassage} dangerouslySetInnerHTML={{ __html: section.content }} />}
+                  {section.questions.map((question, index) => <div className={styles.previewQuestion} key={question.id}><div className={styles.previewQuestionHeading}><b>{questionOffset + index + 1}.</b><span>{question.points} điểm</span></div><div dangerouslySetInnerHTML={{ __html: question.prompt }} />
+                {question.type === "LISTENING" && question.answerConfiguration.mediaUrl && <audio className={styles.previewAudio} controls preload="none" src={question.answerConfiguration.mediaUrl}>Trình duyệt không hỗ trợ phát audio.</audio>}
+                {questionTypeRegistry[question.type].configurationKind === "choices" || questionTypeRegistry[question.type].configurationKind === "media-choices" ? <div className={styles.previewAnswerOptions}>{(question.answerConfiguration.choices ?? []).map((choice) => <label key={choice.id}><input type={question.type === "MULTIPLE_SELECT" ? "checkbox" : "radio"} name={`answer-${question.id}`} checked={question.type === "MULTIPLE_SELECT" ? (answers[question.id] as string[] | undefined)?.includes(choice.id) ?? false : answers[question.id] === choice.id} onChange={(event) => {
+                  if (question.type === "MULTIPLE_SELECT") setAnswer(question.id, event.target.checked ? [...((answers[question.id] as string[] | undefined) ?? []), choice.id] : ((answers[question.id] as string[] | undefined) ?? []).filter((id) => id !== choice.id));
+                  else setAnswer(question.id, choice.id);
+                }} />{choice.text}</label>)}</div> : question.type === "TRUE_FALSE" ? <div className={styles.previewAnswerOptions}><label><input type="radio" name={`answer-${question.id}`} onChange={() => setAnswer(question.id, "true")} />True</label><label><input type="radio" name={`answer-${question.id}`} onChange={() => setAnswer(question.id, "false")} />False</label></div> : question.type === "MATCHING" ? <div className={styles.previewMatching}>{(question.answerConfiguration.matchingPairs ?? []).map((pair) => <label key={pair.id}><span>{pair.left}</span><select aria-label={`Ghép đáp án cho ${pair.left}`}><option value="">Chọn đáp án</option>{(question.answerConfiguration.matchingPairs ?? []).map((option) => <option key={option.id}>{option.right}</option>)}</select></label>)}</div> : question.type === "ESSAY" ? <textarea rows={5} placeholder="Nhập câu trả lời của bạn…" /> : <input className={styles.previewTextAnswer} placeholder="Nhập câu trả lời…" />}</div>)}
+              </article>;
+            })}
+          </section>;
+          })}
+          <div className={styles.previewFinish}><span>{studentMode ? "Đã đến cuối bài thi." : "Hết nội dung template."}</span></div>
+        </div>
+      </main>
+      <footer className={styles.previewFooter}><span role={exportError ? "alert" : undefined}>{exportError || (studentMode ? "Mô phỏng thí sinh · câu trả lời không được lưu" : "Bản đề theo thứ tự Part và Section của template")}</span><button type="button" onClick={onClose}>Quay lại chỉnh sửa</button></footer>
+    </section>
+  </div>;
+}
+
+export default function ExamTemplateBuilder({ templateId }: { templateId: number }) {
+  const [template, setTemplate] = useState<TemplateDetail | null>(null);
+  const templateRef = useRef<TemplateDetail | null>(null);
+  const [questionMap, setQuestionMap] = useState<BuilderQuestionMap>({});
+  const [sectionContent, setSectionContent] = useState<SectionContentMap>({});
+  const [selected, setSelected] = useState<SelectedBuilderEntity>({ kind: "template" });
+  const [rootExpanded, setRootExpanded] = useState(true);
+  const [expanded, setExpanded] = useState<Record<number, boolean>>({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [saveState, setSaveState] = useState<SaveState>("loading");
+  const [preview, setPreview] = useState(false);
+  const [showIssues, setShowIssues] = useState(false);
+  const [leftCollapsed, setLeftCollapsed] = useState(false);
+  const [rightCollapsed, setRightCollapsed] = useState(false);
+  const [dragItem, setDragItem] = useState<DragItem | null>(null);
+  const [pendingStructureDelete, setPendingStructureDelete] = useState<PendingStructureDelete | null>(null);
+  const [deletingStructure, setDeletingStructure] = useState(false);
+  const dirtyParts = useRef(new Set<number>());
+  const dirtySections = useRef(new Set<number>());
+  const metaDirty = useRef(false);
+  const serverTimer = useRef<number | null>(null);
+  const localTimer = useRef<number | null>(null);
+  const saving = useRef(false);
+  const draftLoaded = useRef(false);
+  const [applyingSample, setApplyingSample] = useState(false);
+  const [questionFormatGroups, setQuestionFormatGroups] = useState<QuestionFormatGroup[]>([]);
+
+  useEffect(() => { templateRef.current = template; }, [template]);
+
+  const flushServerChanges = useCallback(async () => {
+    if (saving.current) return;
+    const current = templateRef.current;
+    if (!current) return;
+    const partIds = [...dirtyParts.current];
+    const sectionIds = [...dirtySections.current];
+    const saveMeta = metaDirty.current;
+    if (!partIds.length && !sectionIds.length && !saveMeta) {
+      setSaveState("saved");
+      return;
+    }
+    saving.current = true;
+    setSaveState("saving");
+    setError("");
+    try {
+      const tasks: Promise<unknown>[] = [];
+      for (const partId of partIds) {
+        const part = current.parts.find((item) => item.id === partId);
+        if (!part) continue;
+        tasks.push(apiFetch(`/api/v1/template-parts/${part.id}`, { method: "PATCH", body: JSON.stringify({ partNo: part.partNo, title: part.title, skill: part.skill, description: part.description ?? "", timeLimitSec: configuredPartTimeSec(part), weightPct: Number(part.weightPct), rawPoints: Number(part.rawPoints), ...(part.sections.length === 0 ? { questionCount: safeQuestionCount(part.questionCount), allowedQuestionFormats: part.allowedQuestionFormats ?? [] } : {}) }) }).then(() => dirtyParts.current.delete(partId)));
+      }
+      for (const sectionId of sectionIds) {
+        const part = current.parts.find((item) => item.sections.some((section) => section.id === sectionId));
+        const section = part?.sections.find((item) => item.id === sectionId);
+        if (!part || !section) continue;
+        tasks.push(apiFetch(`/api/v1/template-sections/${section.id}`, { method: "PATCH", body: JSON.stringify({ code: section.code, orderNo: section.orderNo, title: section.title, instructions: section.instructions, prepTimeSec: section.prepTimeSec, timeLimitSec: section.timeLimitSec, maxPoints: Number(section.maxPoints), questionCount: section.questionCount, allowedQuestionFormats: section.allowedQuestionFormats ?? [] }) }).then(() => dirtySections.current.delete(sectionId)));
+      }
+      if (saveMeta) tasks.push(apiFetch(`/api/v1/templates/${current.id}`, { method: "PATCH", body: JSON.stringify({ code: current.code, name: current.name, description: current.description ?? "", totalMinutes: current.totalMinutes, testingMinutes: current.testingMinutes, isActive: current.isActive }) }).then(() => { metaDirty.current = false; }));
+      await Promise.all(tasks);
+      setSaveState("saved");
+    } catch (cause) {
+      setSaveState("error");
+      setError(errorMessage(cause));
+    } finally {
+      saving.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!template || (!dirtyParts.current.size && !dirtySections.current.size && !metaDirty.current)) return;
+    if (serverTimer.current !== null) window.clearTimeout(serverTimer.current);
+    serverTimer.current = window.setTimeout(() => void flushServerChanges(), 850);
+    return () => { if (serverTimer.current !== null) window.clearTimeout(serverTimer.current); };
+  }, [template, flushServerChanges]);
+
+  useEffect(() => {
+    let active = true;
+    void apiFetch<TemplateDetail>(`/api/v1/templates/${templateId}`).then((detail) => {
+      if (!active) return;
+      const normalizedDetail = { ...detail, parts: detail.parts.map((part) => {
+        const legacyPartTitle = part.title.match(/^Part (\d+)(?:\s*[:·–-]\s*(.*))?$/u);
+        const isGeneratedLegacyTitle = legacyPartTitle && Number(legacyPartTitle[1]) === part.partNo;
+        const normalizedPartTitle = isGeneratedLegacyTitle ? legacyPartTitle[2]?.trim() || "New" : part.title;
+        if (normalizedPartTitle !== part.title) dirtyParts.current.add(part.id);
+        const sections = part.sections.map((section) => {
+          const instructions = section.instructions.trim() === legacyAutoInstruction ? "" : section.instructions;
+          if (instructions !== section.instructions) dirtySections.current.add(section.id);
+          return { ...section, instructions, questionCount: safeQuestionCount(section.questionCount), allowedQuestionFormats: section.allowedQuestionFormats ?? [] };
+        });
+        return {
+          ...part,
+          title: normalizedPartTitle,
+          timeLimitSec: configuredPartTimeSec(part),
+          questionCount: safeQuestionCount(part.questionCount),
+          allowedQuestionFormats: part.allowedQuestionFormats ?? [],
+          sections,
+        };
+      }) };
+      setTemplate(normalizedDetail);
+      templateRef.current = normalizedDetail;
+      const rawDraft = window.localStorage.getItem(localDraftKey(templateId));
+      let draft: BuilderDraft = createBuilderDraft();
+      if (rawDraft) {
+        try {
+          const parsed = JSON.parse(rawDraft) as BuilderDraft;
+          if (parsed.version === 1 && parsed.questionsBySection && parsed.contentBySection) draft = parsed;
+        } catch { window.localStorage.removeItem(localDraftKey(templateId)); }
+      }
+      setQuestionMap(draft.questionsBySection);
+      setSectionContent(draft.contentBySection);
+      draftLoaded.current = true;
+      if (detail.parts.length) {
+        const firstPart = detail.parts[0];
+        setSelected(firstPart.sections[0] ? { kind: "section", partId: firstPart.id, sectionId: firstPart.sections[0].id } : { kind: "part", partId: firstPart.id });
+        setExpanded(Object.fromEntries(detail.parts.map((part) => [part.id, true])));
+      }
+      setSaveState("saved");
+    }).catch((cause) => {
+      if (active) { setError(errorMessage(cause)); setSaveState("error"); }
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [templateId]);
+
+  useEffect(() => {
+    if (!template || !draftLoaded.current) return;
+    if (localTimer.current !== null) window.clearTimeout(localTimer.current);
+    setSaveState((state) => state === "error" ? state : "saving");
+    localTimer.current = window.setTimeout(() => {
+      const draft: BuilderDraft = { version: 1, questionsBySection: questionMap, contentBySection: sectionContent };
+      window.localStorage.setItem(localDraftKey(template.id), JSON.stringify(draft));
+      setSaveState("saved");
+    }, 650);
+    return () => { if (localTimer.current !== null) window.clearTimeout(localTimer.current); };
+  }, [template, questionMap, sectionContent]);
+
+  useEffect(() => {
+    if (!template?.subjectId) return;
+    let active = true;
+    void apiFetch<QuestionFormatGroup[]>(`/api/v1/question-formats?subjectId=${template.subjectId}`)
+      .then((groups) => { if (active) setQuestionFormatGroups(groups); })
+      .catch(() => { if (active) setQuestionFormatGroups([]); });
+    return () => { active = false; };
+  }, [template?.subjectId]);
+
+  const partFor = useCallback((partId: number) => template?.parts.find((part) => part.id === partId), [template]);
+  const sectionFor = useCallback((sectionId: number) => template?.parts.flatMap((part) => part.sections).find((section) => section.id === sectionId), [template]);
+  const questionFor = useCallback((sectionId: number, questionId: string) => (questionMap[sectionDraftKey(sectionId)] ?? []).find((question) => question.id === questionId), [questionMap]);
+
+  const selectedPart = selected.kind === "template" ? undefined : partFor(selected.partId);
+  const selectedSection = selected.kind === "section" || selected.kind === "question" ? sectionFor(selected.sectionId) : undefined;
+  const selectedQuestion = selected.kind === "question" ? questionFor(selected.sectionId, selected.questionId) : undefined;
+  const orderedParts = template ? [...template.parts].sort((a, b) => a.partNo - b.partNo) : [];
+  const activePart = selectedPart ?? orderedParts[0];
+  const orderedActiveSections = activePart ? sortSections(activePart.sections) : [];
+  const activeSection = selectedSection ?? orderedActiveSections[0];
+  const sectionKey = activeSection ? sectionDraftKey(activeSection.id) : "";
+  const activeQuestions = sectionKey ? questionMap[sectionKey] ?? [] : [];
+  const orderedSelectedSections = selectedPart ? sortSections(selectedPart.sections) : [];
+  const selectedSectionQuestionStart = selectedSection && selectedPart
+    ? orderedSelectedSections.slice(0, orderedSelectedSections.findIndex((section) => section.id === selectedSection.id)).reduce((sum, section) => sum + (questionMap[sectionDraftKey(section.id)]?.length ?? 0), 0) + 1
+    : 1;
+  const documentHtml = useMemo(() => template ? buildExamDocumentHtml(template, sectionContent, questionFormatGroups) : "", [template, sectionContent, questionFormatGroups]);
+  useEffect(() => {
+    if (selected.kind === "template") return;
+    const entityType = selected.kind === "question" ? "question" : selected.kind;
+    const entityId = selected.kind === "question" ? selected.questionId : String(selected.kind === "part" ? selected.partId : selected.sectionId);
+    const root = document.querySelector<HTMLElement>(`[data-editor-id="exam-document-${templateId}"]`);
+    root?.querySelectorAll(".documentEntitySelected").forEach((element) => element.classList.remove("documentEntitySelected"));
+    const entity = Array.from(root?.querySelectorAll<HTMLElement>(`[data-entity-type="${entityType}"]`) ?? []).find((element) => element.dataset.entityId === entityId);
+    entity?.classList.add("documentEntitySelected");
+    entity?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [selected, templateId]);
+  const validationIssues = useMemo(() => {
+    const issues: Array<{ id: string; label: string; partId?: number; sectionId?: number }> = [];
+    if (!template?.parts.length) issues.push({ id: "no-parts", label: "Thêm ít nhất một Part vào template." });
+    if (template) {
+      const examWarning = examTimeWarning(template);
+      if (examWarning) issues.push({ id: `exam-time-${template.id}`, label: examWarning });
+    }
+    for (const part of template?.parts ?? []) {
+      for (const warning of partAllocationWarnings(part)) issues.push({ id: `part-allocation-${part.id}-${warning}`, label: `${part.title}: ${warning}`, partId: part.id });
+      if (!part.sections.length && safeQuestionCount(part.questionCount) <= 0) issues.push({ id: `part-${part.id}-question-count`, label: `${part.title}: chưa cấu hình số câu hỏi.`, partId: part.id });
+      for (const section of part.sections) {
+        if (safeQuestionCount(section.questionCount) <= 0) issues.push({ id: `section-${section.id}-question-count`, label: `${section.code}: chưa cấu hình số câu hỏi.`, partId: part.id, sectionId: section.id });
+      }
+    }
+    return issues;
+  }, [template]);
+
+  const updateTemplate = useCallback((patch: Partial<TemplateDetail>) => {
+    const current = templateRef.current;
+    if (current && patch.testingMinutes !== undefined) {
+      const partTime = current.parts.reduce((sum, part) => sum + partTimeLimitSec(part), 0);
+      if (partTime > Math.max(0, Number(patch.testingMinutes) || 0) * 60) {
+        setError("Tổng thời lượng các Part không thể vượt thời gian thi đã cấu hình.");
+        return false;
+      }
+    }
+    setError("");
+    metaDirty.current = true;
+    setTemplate((current) => current ? { ...current, ...patch } : current);
+    return true;
+  }, []);
+  const updatePart = useCallback((partId: number, patch: Partial<TemplatePart>) => {
+    const current = templateRef.current;
+    const part = current?.parts.find((item) => item.id === partId);
+    if (current && part) {
+      const nextPart = { ...part, ...patch };
+      const nextSectionTime = sectionTimeTotalSec(part);
+      const nextPartTime = configuredPartTimeSec(nextPart);
+      const nextSectionPoints = sectionPointsTotal(part);
+      const nextPartPoints = Math.max(0, Number(nextPart.rawPoints) || 0);
+      if (patch.timeLimitSec !== undefined && nextPartTime > 0 && nextSectionTime > nextPartTime) {
+        setError("Thời lượng Part không thể nhỏ hơn tổng thời lượng các Section.");
+        return false;
+      }
+      if (patch.rawPoints !== undefined && nextSectionPoints > nextPartPoints) {
+        setError("Tổng điểm Part không thể nhỏ hơn tổng điểm các Section.");
+        return false;
+      }
+      if (patch.timeLimitSec !== undefined) {
+        const partsTime = current.parts.reduce((sum, item) => sum + partTimeLimitSec(item === part ? nextPart : item), 0);
+        if (partsTime > Math.max(0, Number(current.testingMinutes) || 0) * 60) {
+          setError("Tổng thời lượng các Part không thể vượt thời gian thi đã cấu hình.");
+          return false;
+        }
+      }
+    }
+    setError("");
+    dirtyParts.current.add(partId);
+    setTemplate((current) => current ? { ...current, parts: current.parts.map((part) => part.id === partId ? { ...part, ...patch } : part) } : current);
+    return true;
+  }, []);
+  const updateSection = useCallback((sectionId: number, patch: Partial<TemplateSection>) => {
+    const current = templateRef.current;
+    const parent = current?.parts.find((part) => part.sections.some((section) => section.id === sectionId));
+    const section = parent?.sections.find((item) => item.id === sectionId);
+    if (current && parent && section) {
+      const nextSection = { ...section, ...patch };
+      const nextSections = parent.sections.map((item) => item.id === sectionId ? nextSection : item);
+      const nextSectionTime = nextSections.reduce((sum, item) => sum + Math.max(0, Number(item.timeLimitSec) || 0), 0);
+      const parentTime = configuredPartTimeSec(parent);
+      const nextSectionPoints = nextSections.reduce((sum, item) => sum + Math.max(0, Number(item.maxPoints) || 0), 0);
+      const parentPoints = Math.max(0, Number(parent.rawPoints) || 0);
+      if (patch.timeLimitSec !== undefined && parentTime > 0 && nextSectionTime > parentTime) {
+        setError("Tổng thời lượng các Section không thể vượt thời lượng Part.");
+        return false;
+      }
+      if (patch.maxPoints !== undefined && nextSectionPoints > parentPoints) {
+        setError("Tổng điểm các Section không thể vượt tổng điểm Part.");
+        return false;
+      }
+      if (patch.timeLimitSec !== undefined && parentTime === 0) {
+        const partsTime = current.parts.reduce((sum, part) => {
+          if (part.id !== parent.id) return sum + partTimeLimitSec(part);
+          return sum + nextSectionTime;
+        }, 0);
+        if (partsTime > Math.max(0, Number(current.testingMinutes) || 0) * 60) {
+          setError("Tổng thời lượng các Part không thể vượt thời gian thi đã cấu hình.");
+          return false;
+        }
+      }
+    }
+    setError("");
+    dirtySections.current.add(sectionId);
+    setTemplate((current) => current ? { ...current, parts: current.parts.map((part) => {
+      if (!part.sections.some((section) => section.id === sectionId)) return part;
+      const sections = part.sections.map((section) => section.id === sectionId ? { ...section, ...patch } : section);
+      return { ...part, sections };
+    }) } : current);
+    return true;
+  }, []);
+  const updateQuestion = useCallback((sectionId: number, questionId: string, patch: Partial<BuilderQuestion>) => {
+    const key = sectionDraftKey(sectionId);
+    setQuestionMap((current) => ({ ...current, [key]: (current[key] ?? []).map((question) => question.id === questionId ? { ...question, ...patch } : question) }));
+  }, []);
+  const updateContent = useCallback((sectionId: number, content: string) => {
+    const key = sectionDraftKey(sectionId);
+    setSectionContent((current) => ({ ...current, [key]: content }));
+  }, []);
+
+  const syncDocumentText = useCallback((html: string) => {
+    if (typeof DOMParser === "undefined") return;
+    const parsed = new DOMParser().parseFromString(html, "text/html");
+    for (const field of Array.from(parsed.querySelectorAll<HTMLElement>('[data-entity-type="field"]'))) {
+      const kind = field.dataset.fieldKind;
+      const rawId = field.dataset.entityId ?? "";
+      const id = Number(field.dataset.entityId);
+      if (!rawId || !kind) continue;
+      const content = field.innerHTML;
+      if (kind === "part-title") {
+        const part = templateRef.current?.parts.find((item) => item.id === id);
+        const prefix = field.querySelector<HTMLElement>("[data-document-prefix]")?.dataset.prefixText ?? "";
+        const text = field.textContent ?? "";
+        const title = (prefix && text.startsWith(prefix) ? text.slice(prefix.length) : text).trim();
+        if (part && title && part.title !== title) updatePart(id, { title });
+      } else if (kind === "section-title") {
+        const section = templateRef.current?.parts.flatMap((part) => part.sections).find((item) => item.id === id);
+        const prefix = field.querySelector<HTMLElement>("[data-document-prefix]")?.dataset.prefixText ?? "";
+        const text = field.textContent ?? "";
+        const title = (prefix && text.startsWith(prefix) ? text.slice(prefix.length) : text).trim();
+        if (section && title && section.title !== title) updateSection(id, { title });
+      } else if (kind === "part-description") {
+        const part = templateRef.current?.parts.find((item) => item.id === id);
+        const instructions = hasVisibleRichContent(content) ? content : "";
+        if (part && (part.description ?? "") !== instructions) updatePart(id, { description: instructions });
+      } else if (kind === "section-instructions" || kind === "section-content") {
+        const section = templateRef.current?.parts.flatMap((part) => part.sections).find((item) => item.id === id);
+        if (kind === "section-instructions" && section) {
+          const instructions = hasVisibleRichContent(content) ? content : "";
+          if ((section.instructions || "") !== instructions) updateSection(id, { instructions });
+        }
+        if (kind === "section-content" && (sectionContent[String(id)] || "<p></p>") !== content) updateContent(id, content);
+      } else if (kind === "question-prompt") {
+        const question = Object.values(questionMap).flat().find((item) => item.id === rawId);
+        const sectionId = Number(field.closest('[data-entity-type="section"]')?.getAttribute("data-entity-id"));
+        const parent = templateRef.current?.parts.flatMap((part) => part.sections).find((item) => item.id === sectionId);
+        if (question && parent && question.prompt !== content) updateQuestion(sectionId, question.id, { prompt: content });
+      } else if (kind === "question-choice") {
+        const questionId = rawId;
+        const question = Object.values(questionMap).flat().find((item) => item.id === questionId);
+        const sectionId = Number(field.closest('[data-entity-type="section"]')?.getAttribute("data-entity-id"));
+        const prefix = /^[A-Z]\.\s?/u;
+        const text = (field.textContent ?? "").replace(prefix, "");
+        const choices = question?.answerConfiguration.choices ?? [];
+        if (question && choices.some((choice) => choice.id === field.dataset.subId && choice.text !== text)) {
+          updateQuestion(sectionId, question.id, { answerConfiguration: { ...question.answerConfiguration, choices: choices.map((choice) => choice.id === field.dataset.subId ? { ...choice, text } : choice) } });
+        }
+      }
+    }
+  }, [questionMap, sectionContent, updateContent, updatePart, updateQuestion, updateSection]);
+
+  const selectDocumentEntity = useCallback((entityType: string, entityId: string, fieldKind?: string) => {
+    const id = Number(entityId);
+    if (entityType === "part" || fieldKind === "part-title" || fieldKind === "part-description") {
+      setSelected({ kind: "part", partId: id });
+      return;
+    }
+    if (entityType === "question") {
+      const question = Object.entries(questionMap).find(([, items]) => items.some((item) => item.id === entityId));
+      const sectionId = Number(question?.[0]);
+      const partId = templateRef.current?.parts.find((part) => part.sections.some((section) => section.id === sectionId))?.id;
+      if (partId && question) setSelected({ kind: "question", partId, sectionId, questionId: entityId });
+      return;
+    }
+    const section = templateRef.current?.parts.flatMap((part) => part.sections).find((item) => item.id === id);
+    const part = templateRef.current?.parts.find((item) => item.sections.some((itemSection) => itemSection.id === id));
+    if (section && part) setSelected({ kind: "section", partId: part.id, sectionId: section.id });
+  }, [questionMap]);
+
+  const addPart = async () => {
+    if (!template) return;
+    setError("");
+    try {
+      const partNo = Math.max(0, ...template.parts.map((item) => item.partNo)) + 1;
+      const part = await apiFetch<TemplatePartSaveResponse>(`/api/v1/templates/${template.id}/parts`, { method: "POST", body: JSON.stringify({ partNo, title: "New", skill: "VOCAB_GRAMMAR", description: "", timeLimitSec: 0, weightPct: 0, rawPoints: 0, questionCount: 0, allowedQuestionFormats: [] }) });
+      setTemplate((current) => current ? { ...current, parts: [...current.parts, { ...part, questionCount: safeQuestionCount(part.questionCount), allowedQuestionFormats: part.allowedQuestionFormats ?? [], sections: part.sections ?? [] }] } : current);
+      setSelected({ kind: "part", partId: part.id });
+      setExpanded((current) => ({ ...current, [part.id]: true }));
+      setNotice(typeof part.affectedExamForms === "number" ? `Đã cập nhật cho ${part.affectedExamForms} bộ đề đang sử dụng template.` : "Đã thêm Part.");
+    } catch (cause) { setError(errorMessage(cause)); }
+  };
+  const addSection = async (part: TemplatePart) => {
+    setError("");
+    const orderNo = Math.max(0, ...part.sections.map((section) => section.orderNo)) + 1;
+    const sectionCode = `${part.partNo}.${orderNo}`;
+    const section = await apiFetch<TemplateSectionSaveResponse>(`/api/v1/template-parts/${part.id}/sections`, { method: "POST", body: JSON.stringify({ code: sectionCode, orderNo, title: "New", instructions: "", prepTimeSec: 0, timeLimitSec: 0, maxPoints: 0, questionCount: 0, allowedQuestionFormats: [] }) }).catch((cause: unknown) => { setError(errorMessage(cause)); return null; });
+    if (!section) return null;
+    setTemplate((current) => current ? { ...current, parts: current.parts.map((item) => {
+      if (item.id !== part.id) return item;
+      const sections = [...item.sections, { ...section, allowedQuestionFormats: section.allowedQuestionFormats ?? [] }];
+      return { ...item, sections };
+    }) } : current);
+    setSelected({ kind: "section", partId: part.id, sectionId: section.id });
+    setExpanded((current) => ({ ...current, [part.id]: true }));
+    return section;
+  };
+  const applySampleStructure = async () => {
+    if (!template || template.parts.length || applyingSample) return;
+    setApplyingSample(true);
+    setError("");
+    const createdParts: TemplatePart[] = [];
+    try {
+      for (const preset of pen401SampleStructure) {
+        const savedPart = await apiFetch<TemplatePartSaveResponse>(`/api/v1/templates/${template.id}/parts`, { method: "POST", body: JSON.stringify({ partNo: preset.partNo, title: preset.title, skill: preset.skill, description: preset.description ?? "", timeLimitSec: preset.timeLimitSec, weightPct: preset.weightPct, rawPoints: preset.rawPoints }) });
+        const sections: TemplateSection[] = [];
+        for (const [index, sectionPreset] of preset.sections.entries()) {
+          const savedSection = await apiFetch<TemplateSectionSaveResponse>(`/api/v1/template-parts/${savedPart.id}/sections`, { method: "POST", body: JSON.stringify({ code: sectionPreset.code, orderNo: index + 1, title: sectionPreset.title, instructions: sectionPreset.instructions?.trim() ?? "", prepTimeSec: sectionPreset.prepTimeSec ?? null, timeLimitSec: sectionPreset.timeLimitSec, maxPoints: sectionPreset.maxPoints, questionCount: sectionPreset.questionCount ?? 0, allowedQuestionFormats: [] }) });
+          sections.push({ ...savedSection, allowedQuestionFormats: savedSection.allowedQuestionFormats ?? [] });
+        }
+        const created = { ...savedPart, timeLimitSec: configuredPartTimeSec(savedPart), sections };
+        createdParts.push(created);
+        setTemplate((current) => current ? { ...current, parts: [...current.parts, created] } : current);
+        setExpanded((current) => ({ ...current, [created.id]: true }));
+      }
+      const firstPart = createdParts[0];
+      const firstSection = firstPart?.sections[0];
+      if (firstPart) setSelected(firstSection ? { kind: "section", partId: firstPart.id, sectionId: firstSection.id } : { kind: "part", partId: firstPart.id });
+    setNotice("Đã tạo sẵn cấu trúc PEN401 từ file mẫu. Bạn có thể sửa instruction, thời lượng và số câu hỏi theo nhu cầu.");
+    } catch (cause) {
+      setError(errorMessage(cause));
+      if (createdParts.length) setNotice("Đã tạo một phần cấu trúc trước khi gặp lỗi. Hãy kiểm tra danh sách Part rồi tiếp tục.");
+    } finally {
+      setApplyingSample(false);
+    }
+  };
+  const deletePart = (part: TemplatePart) => setPendingStructureDelete({ kind: "part", part });
+  const deleteSection = (part: TemplatePart, section: TemplateSection) => setPendingStructureDelete({ kind: "section", part, section });
+  const confirmStructureDelete = async () => {
+    if (!pendingStructureDelete || deletingStructure) return;
+    const pending = pendingStructureDelete;
+    setDeletingStructure(true);
+    setError("");
+    try {
+      if (pending.kind === "part") {
+        await apiFetch(`/api/v1/template-parts/${pending.part.id}`, { method: "DELETE" });
+        dirtyParts.current.delete(pending.part.id);
+        for (const section of pending.part.sections) {
+          dirtySections.current.delete(section.id);
+          setQuestionMap((current) => { const next = { ...current }; delete next[sectionDraftKey(section.id)]; return next; });
+          setSectionContent((current) => { const next = { ...current }; delete next[sectionDraftKey(section.id)]; return next; });
+        }
+        setTemplate((current) => current ? { ...current, parts: current.parts.filter((item) => item.id !== pending.part.id) } : current);
+        setSelected({ kind: "template" });
+      } else {
+        await apiFetch(`/api/v1/template-sections/${pending.section.id}`, { method: "DELETE" });
+        dirtySections.current.delete(pending.section.id);
+        setTemplate((current) => current ? { ...current, parts: current.parts.map((item) => {
+          if (item.id !== pending.part.id) return item;
+          const sections = renumberSectionsAfterDelete(item.sections.filter((row) => row.id !== pending.section.id), item.partNo);
+          return { ...item, sections };
+        }) } : current);
+        setQuestionMap((current) => { const next = { ...current }; delete next[sectionDraftKey(pending.section.id)]; return next; });
+        setSectionContent((current) => { const next = { ...current }; delete next[sectionDraftKey(pending.section.id)]; return next; });
+        setSelected({ kind: "part", partId: pending.part.id });
+      }
+      setPendingStructureDelete(null);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setDeletingStructure(false);
+    }
+  };
+  const deleteQuestion = useCallback((sectionId: number, questionId: string) => {
+    if (!window.confirm("Xóa câu hỏi nháp này?")) return;
+    const key = sectionDraftKey(sectionId);
+    setQuestionMap((current) => ({ ...current, [key]: (current[key] ?? []).filter((question) => question.id !== questionId) }));
+    if (selected.kind === "question" && selected.questionId === questionId) setSelected({ kind: "section", partId: selected.partId, sectionId });
+  }, [selected]);
+
+  const onDragStart = (item: DragItem, event: DragEvent<HTMLElement>) => { event.stopPropagation(); setDragItem(item); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", item.id.toString()); };
+  const dropOnPart = (targetPartId: number, event: DragEvent<HTMLElement>) => {
+    event.preventDefault();
+    if (!dragItem || dragItem.kind !== "part" || !template || dragItem.id === targetPartId) return;
+    const list = [...template.parts];
+    const from = list.findIndex((part) => part.id === dragItem.id);
+    const to = list.findIndex((part) => part.id === targetPartId);
+    if (from < 0 || to < 0) return;
+    const [item] = list.splice(from, 1); list.splice(to, 0, item);
+    const reordered = list.map((part, index) => ({ ...part, partNo: index + 1 }));
+    reordered.forEach((part) => dirtyParts.current.add(part.id));
+    setTemplate({ ...template, parts: reordered }); setDragItem(null);
+  };
+  const dropOnSection = (partId: number, sectionId: number, event: DragEvent<HTMLElement>) => {
+    event.preventDefault();
+    if (!dragItem || dragItem.kind !== "section" || dragItem.partId !== partId || dragItem.id === sectionId || !template) return;
+    const part = template.parts.find((item) => item.id === partId); if (!part) return;
+    const list = [...part.sections]; const from = list.findIndex((row) => row.id === dragItem.id); const to = list.findIndex((row) => row.id === sectionId);
+    if (from < 0 || to < 0) return;
+    const [item] = list.splice(from, 1); list.splice(to, 0, item);
+    const reordered = list.map((row, index) => ({ ...row, orderNo: index + 1 }));
+    reordered.forEach((row) => dirtySections.current.add(row.id));
+    setTemplate({ ...template, parts: template.parts.map((item) => item.id === partId ? { ...item, sections: reordered } : item) }); setDragItem(null);
+  };
+  const dropOnQuestion = useCallback((sectionId: number, targetQuestionId: string, event: DragEvent<HTMLElement>) => {
+    event.preventDefault();
+    if (!dragItem || dragItem.kind !== "question" || dragItem.sectionId !== sectionId || dragItem.id === targetQuestionId) return;
+    const key = sectionDraftKey(sectionId);
+    setQuestionMap((current) => {
+      const list = [...(current[key] ?? [])]; const from = list.findIndex((item) => item.id === dragItem.id); const to = list.findIndex((item) => item.id === targetQuestionId);
+      if (from < 0 || to < 0) return current;
+      const [item] = list.splice(from, 1); list.splice(to, 0, item); return { ...current, [key]: list };
+    });
+    setDragItem(null);
+  }, [dragItem]);
+
+  const duplicateQuestion = useCallback((questionId: string) => {
+    const parent = Object.entries(questionMap).find(([, list]) => list.some((question) => question.id === questionId));
+    if (!parent) return;
+    const [key, list] = parent; const original = list.find((question) => question.id === questionId); if (!original) return;
+    const duplicate = { ...original, id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, answerConfiguration: { ...original.answerConfiguration, choices: original.answerConfiguration.choices?.map((choice) => ({ ...choice, id: `${choice.id}-${Date.now()}` })) } };
+    setQuestionMap((current) => ({ ...current, [key]: [...(current[key] ?? []), duplicate] }));
+  }, [questionMap]);
+  useEffect(() => {
+    const duplicate = (event: Event) => duplicateQuestion((event as CustomEvent<string>).detail);
+    window.addEventListener("exam-builder:duplicate-question", duplicate);
+    return () => window.removeEventListener("exam-builder:duplicate-question", duplicate);
+  }, [duplicateQuestion]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); void flushServerChanges(); }
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "p") { event.preventDefault(); setPreview(true); }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [flushServerChanges]);
+
+  const submitTemplate = (event: FormEvent) => { event.preventDefault(); void flushServerChanges(); };
+  const selectQuestion = (partId: number, sectionId: number, questionId: string) => setSelected({ kind: "question", partId, sectionId, questionId });
+  const questionCount = orderedParts.reduce((sum, part) => sum + partQuestionCount(part), 0);
+  const questionErrors = new Map<string, string[]>();
+
+  if (loading) return <div className={styles.builderLoading}><span className={styles.loadingMark} />Đang tải template và hướng dẫn biên soạn…</div>;
+  if (!template) return <div className={styles.builderError}><AlertCircle size={18} /><div><b>Không tải được template</b><p>{error || "Hãy thử tải lại trang."}</p><Link href="/templates">Quay lại danh sách template</Link></div></div>;
+
+  return <div className={styles.builderPage}>
+    <header className={styles.builderMetaBar}>
+      <Link href="/templates" className={styles.backLink} aria-label="Danh sách template" title="Danh sách template"><ArrowLeft size={16} /></Link>
+      <div className={styles.templateIdentity}><strong>{template.name}</strong></div>
+      <span className={styles.metaPill}>{template.parts.length} Part</span><span className={styles.metaPill}>{template.parts.reduce((sum, part) => sum + part.sections.length, 0)} Section</span><span className={styles.metaPill}>{questionCount} câu hỏi</span>
+      <span className={styles.metaSpacer} />
+      <div className={styles.builderTopActions}>
+        <span className={`${styles.saveStatus} ${saveState === "error" ? styles.saveStatusError : ""}`}>{saveState === "saving" ? <><span className={styles.savingDot} />Đang lưu</> : saveState === "error" ? <><AlertCircle size={14} />Chưa lưu</> : <><Check size={13} />Đã lưu</>}</span>
+        <button type="button" className={styles.secondaryButton} onClick={() => setPreview(true)}><Eye size={14} />Xem trước</button>
+        <button type="button" className={styles.primaryButton} onClick={() => void flushServerChanges()}><Save size={14} />Lưu</button>
+      </div>
+    </header>
+    {error && <div className={styles.inlineError} role="alert"><AlertCircle size={14} />{error}<button type="button" onClick={() => setError("")} aria-label="Đóng thông báo"><X size={13} /></button></div>}
+    {notice && <div className={styles.inlineNotice} role="status"><CheckCircle2 size={14} />{notice}<button type="button" onClick={() => setNotice("")} aria-label="Đóng thông báo"><X size={13} /></button></div>}
+    <main className={`${styles.builderWorkspace} ${leftCollapsed ? styles.leftIsCollapsed : ""} ${rightCollapsed ? styles.rightIsCollapsed : ""}`}>
+      {!leftCollapsed ? <aside className={styles.outlinePanel} aria-label="Cấu trúc đề thi">
+        <header className={styles.panelHeader}><div><ListChecks size={16} /><b>Cấu trúc đề thi</b></div><div><Button type="button" variant="ghost" size="icon-sm" aria-label="Thu gọn cấu trúc" title="Thu gọn cấu trúc" onClick={() => setLeftCollapsed(true)}><PanelLeftClose /></Button></div></header>
+        <div className={styles.outlineScroll}>
+          <div className={`${styles.outlineTemplate} ${selected.kind === "template" ? styles.outlineSelected : ""}`}>
+            <button type="button" className={styles.disclosure} aria-label={rootExpanded ? "Thu gọn template" : "Mở template"} aria-expanded={rootExpanded} onClick={() => setRootExpanded((current) => !current)}>{rootExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>
+            <button type="button" className={styles.outlineTemplateSelect} onClick={() => setSelected({ kind: "template" })}><LayoutDashboard size={15} /><span>{template.name}</span>{examTimeWarning(template) ? <HoverTooltip content={examTimeWarning(template)}><span className={`${styles.templateStatusDot} ${styles.templateStatusDotError}`} aria-label={examTimeWarning(template)} /></HoverTooltip> : <span className={styles.templateStatusDot} />}</button>
+          </div>
+          {rootExpanded && <>
+          {template.parts.length === 0 && <button type="button" className={styles.sampleSeedButton} disabled={applyingSample} onClick={() => void applySampleStructure()}><BookOpen size={14} /><span>{applyingSample ? "Đang tạo cấu trúc…" : "Khởi tạo theo file PEN401 mẫu"}</span></button>}
+          {orderedParts.map((part) => {
+            const isOpen = expanded[part.id] ?? true;
+            const partQuestions = partQuestionCount(part);
+            return <div className={styles.outlinePart} key={part.id} draggable onDragStart={(event) => onDragStart({ kind: "part", id: part.id }, event)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => dropOnPart(part.id, event)}>
+              <div className={`${styles.outlineRow} ${selected.kind === "part" && selected.partId === part.id ? styles.outlineSelected : ""}`}>
+                <button type="button" className={styles.disclosure} aria-label={isOpen ? "Thu gọn Part" : "Mở Part"} onClick={() => setExpanded((current) => ({ ...current, [part.id]: !isOpen }))}>{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button>
+                <span className={styles.outlinePartMark}>Part {part.partNo}</span>
+                <button type="button" className={styles.outlineName} onClick={() => setSelected({ kind: "part", partId: part.id })}><span>{part.title}</span><small>{secondsLabel(partTimeLimitSec(part))} · {Number(part.rawPoints)} pts. · {Number(part.weightPct)}% · {partQuestionCount(part)} câu</small></button>
+                <span className={styles.outlineCount}>{partQuestions}</span>
+                {partAllocationWarnings(part).length > 0 && <HoverTooltip content={partAllocationWarnings(part).join(" ")}><span className={styles.invalidIcon} aria-label={partAllocationWarnings(part).join(" ")}><AlertCircle size={13} /></span></HoverTooltip>}
+                <div className={styles.outlineRowActions}><button type="button" className={`${styles.outlineActionButton} ${styles.outlineDeleteAction}`} aria-label={`Xóa ${part.title}`} title="Xóa Part" onClick={() => void deletePart(part)}><Trash2 size={13} /></button></div>
+              </div>
+              {isOpen && <div className={styles.outlineNested}>
+                {sortSections(part.sections).map((section) => {
+                  const sectionQuestionCount = safeQuestionCount(section.questionCount);
+                  const invalid = sectionQuestionCount <= 0;
+                  return <div className={styles.outlineSection} key={section.id} draggable onDragStart={(event) => onDragStart({ kind: "section", id: section.id, partId: part.id }, event)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => dropOnSection(part.id, section.id, event)}>
+                    <div className={`${styles.outlineRow} ${selected.kind === "section" && selected.sectionId === section.id ? styles.outlineSelected : ""}`}>
+                      <span className={styles.sectionMark}><FileQuestion size={13} /></span>
+                      <button type="button" className={styles.outlineName} onClick={() => setSelected({ kind: "section", partId: part.id, sectionId: section.id })}><span>{section.code}{sectionTitleSuffix(section.code, section.title) ? ` · ${sectionTitleSuffix(section.code, section.title)}` : ""}</span><small>{hasPartTimeOverride(part) ? "" : `${secondsLabel(section.timeLimitSec)} · `}{sectionQuestionCount} câu</small></button>
+                      {invalid ? <span className={styles.invalidIcon} aria-label="Cần hoàn thiện câu hỏi"><AlertCircle size={13} /></span> : <span className={styles.validIcon} aria-label="Câu hỏi hợp lệ"><CheckCircle2 size={13} /></span>}
+                      <div className={styles.outlineRowActions}><button type="button" className={`${styles.outlineActionButton} ${styles.outlineDeleteAction}`} aria-label={`Xóa ${section.title}`} title="Xóa Section" onClick={() => void deleteSection(part, section)}><Trash2 size={13} /></button></div>
+                    </div>
+                  </div>;
+                })}
+                <button type="button" className={styles.addOutlineButton} onClick={() => void addSection(part)}><Plus size={13} />Thêm section</button>
+              </div>}
+            </div>;
+          })}
+          <button type="button" className={styles.addPartButton} onClick={() => void addPart()}><Plus size={14} />Thêm Part</button>
+          </>}
+        </div>
+        <footer className={styles.outlineFooter}><button type="button" className={styles.validationButton} onClick={() => setShowIssues((current) => !current)}><span className={validationIssues.length ? styles.validationCountError : styles.validationCountOk}>{validationIssues.length}</span><span>{validationIssues.length ? "Cần hoàn thiện" : "Nội dung hợp lệ"}</span><ChevronRight size={13} /></button>{showIssues && <div className={styles.validationPopover}>{validationIssues.length ? validationIssues.map((issue) => <button type="button" key={issue.id} onClick={() => { if (issue.partId && issue.sectionId) setSelected({ kind: "section", partId: issue.partId, sectionId: issue.sectionId }); else if (issue.partId) setSelected({ kind: "part", partId: issue.partId }); else setSelected({ kind: "template" }); setShowIssues(false); }}><AlertCircle size={13} />{issue.label}</button>) : <p><CheckCircle2 size={14} />Cấu trúc và số câu hỏi đã sẵn sàng.</p>}</div>}</footer>
+      </aside> : <button className={styles.reopenPanel} type="button" title="Mở cấu trúc đề thi" onClick={() => setLeftCollapsed(false)}><PanelLeftOpen size={15} /><span>Cấu trúc</span></button>}
+
+      <section className={styles.documentPanel} aria-label="Tài liệu đề thi">
+        <RichTextEditor id={`exam-document-${template.id}`} value={documentHtml} onChange={syncDocumentText} onEntitySelect={selectDocumentEntity} documentMode placeholder="Bắt đầu soạn đề…" />
+      </section>
+
+      {!rightCollapsed ? <aside className={styles.inspectorPanel} aria-label="Thuộc tính">
+        <header className={styles.panelHeader}><div><Settings2 size={16} /><b>{selected.kind === "template" ? "Thuộc tính template" : selected.kind === "part" ? "Thuộc tính Part" : selected.kind === "section" ? "Thuộc tính Section" : "Thuộc tính câu hỏi"}</b></div><Button type="button" variant="ghost" size="icon-sm" aria-label="Thu gọn thuộc tính" title="Thu gọn thuộc tính" onClick={() => setRightCollapsed(true)}><PanelRightClose /></Button></header>
+        <div className={styles.inspectorScroll}>
+          {selected.kind === "template" && <>
+            <InspectorGroup title="Thông tin"><Field label="Tên template"><Input className="h-9 rounded-md px-2.5 text-xs" value={template.name} onChange={(event) => updateTemplate({ name: event.target.value })} /></Field><Field label="Mô tả"><Textarea className="min-h-20 rounded-md px-2.5 py-2 text-xs" rows={3} value={template.description ?? ""} onChange={(event) => updateTemplate({ description: event.target.value })} placeholder="Mục đích và phạm vi của đề…" /></Field></InspectorGroup>
+            <InspectorGroup title="Thời gian"><div className={styles.fieldGrid}><Field label="Khung giờ (phút)"><NumberInput min="1" value={template.totalMinutes} onValueChange={(value) => updateTemplate({ totalMinutes: Number(value) })} /></Field><Field label="Thời gian thi"><NumberInput min="1" value={template.testingMinutes} onValueChange={(value) => updateTemplate({ testingMinutes: Number(value) })} /></Field></div></InspectorGroup>
+            {examTimeWarning(template) && <p className={styles.allocationWarning}><AlertCircle size={13} />{examTimeWarning(template)}</p>}
+            <div className={styles.toggleField}><span><b>Template đang hoạt động</b><small>Cho phép tạo bộ đề mới</small></span><Checkbox checked={template.isActive} onCheckedChange={(checked) => updateTemplate({ isActive: checked === true })} aria-label="Template đang hoạt động" /></div>
+          </>}
+          {selected.kind === "part" && selectedPart && <>
+            <InspectorGroup title="Nhận diện"><div className={styles.fieldGrid}><Field label="Mã Part"><Input className="h-9 rounded-md px-2.5 text-xs" value={`Part ${selectedPart.partNo}`} readOnly /></Field><Field label="Tên Part"><Input className="h-9 rounded-md px-2.5 text-xs" value={selectedPart.title} onChange={(event) => updatePart(selectedPart.id, { title: event.target.value })} /></Field></div></InspectorGroup>
+            <InspectorGroup title="Hướng dẫn"><Field label="Instructions:"><Textarea className="min-h-24 rounded-md px-2.5 py-2 text-xs leading-relaxed" data-instruction-inspector spellCheck={false} rows={5} value={htmlToEditorText(selectedPart.description ?? "")} placeholder="Viết hướng dẫn cho Part…" onChange={(event) => updatePart(selectedPart.id, { description: editorTextToHtml(event.target.value) })} /></Field></InspectorGroup>
+            <InspectorGroup title="Cấu hình"><Field label="Kỹ năng"><Select value={selectedPart.skill} onValueChange={(value) => updatePart(selectedPart.id, { skill: value as PartSkill })}><SelectTrigger className="h-9 w-full rounded-md text-xs"><SelectValue /></SelectTrigger><SelectContent align="start" alignItemWithTrigger={false} className="max-w-[calc(100vw-24px)]">{skills.map((skill) => <SelectItem key={skill} value={skill}>{partSkillLabels[skill]}</SelectItem>)}</SelectContent></Select></Field><div className={styles.fieldGrid}><Field label="Thời lượng Part (phút)" hint={selectedPart.sections.length ? "Ưu tiên thời lượng Part; nhập 0 để dùng tổng thời lượng Section." : undefined}><NumberInput min={0} step={1} value={Math.round(configuredPartTimeSec(selectedPart) / 60)} onValueChange={(value) => updatePart(selectedPart.id, { timeLimitSec: Number(value) * 60 })} /></Field><Field label="Trọng số (%)"><NumberInput min="0" max="100" value={Number(selectedPart.weightPct)} onValueChange={(value) => updatePart(selectedPart.id, { weightPct: Number(value) })} /></Field></div>
+            <Field label="Tổng điểm Part"><NumberInput min="0" step="0.5" value={Number(selectedPart.rawPoints)} onValueChange={(value) => updatePart(selectedPart.id, { rawPoints: Number(value) })} /></Field>
+            {partAllocationWarnings(selectedPart).map((warning) => <p key={warning} className={styles.allocationWarning}><AlertCircle size={13} />{warning}</p>)}
+            <Field label="Số câu hỏi" hint={selectedPart.sections.length ? "Tổng từ các Section." : "Nhập tổng số câu cho Part."}>{selectedPart.sections.length ? <Input type="number" min="0" step="1" className="h-9 rounded-md px-2.5 text-xs" value={partQuestionCount(selectedPart)} readOnly /> : <NumberInput min="0" step="1" value={partQuestionCount(selectedPart)} onValueChange={(value) => updatePart(selectedPart.id, { questionCount: safeQuestionCount(value) })} />}</Field>
+            {selectedPart.sections.length === 0 && <div className={styles.allowedFormatField}><span>Dạng câu hỏi được phép</span><small>Áp dụng cho Part khi chưa có Section. Không chọn dạng nào thì cho phép tất cả.</small>
+              <div className={styles.allowedFormatGroups}>{questionFormatGroups.map((group) => {
+                const formats = group.formats.filter((format) => format.isActive !== false && (!format.status || format.status === "ACTIVE"));
+                if (!formats.length || group.isActive === false) return null;
+                return <fieldset key={group.code}><legend>{group.label}</legend>{formats.map((format) => {
+                  const selectedFormats = selectedPart.allowedQuestionFormats ?? [];
+                  return <label key={format.code}><Checkbox checked={selectedFormats.includes(format.code)} onCheckedChange={(checked) => updatePart(selectedPart.id, { allowedQuestionFormats: checked ? [...selectedFormats, format.code] : selectedFormats.filter((code) => code !== format.code) })} /><span>{format.label}</span></label>;
+                })}</fieldset>;
+              })}</div>
+            </div>}
+            </InspectorGroup>
+          </>}
+          {selected.kind === "section" && selectedSection && selectedPart && <>
+            <InspectorGroup title="Nhận diện"><div className={styles.fieldGrid}><Field label="Mã Section"><Input className="h-9 rounded-md px-2.5 text-xs" value={selectedSection.code} onChange={(event) => updateSection(selectedSection.id, { code: event.target.value.toUpperCase() })} /></Field><Field label="Tên Section"><Input className="h-9 rounded-md px-2.5 text-xs" value={selectedSection.title} onChange={(event) => updateSection(selectedSection.id, { title: event.target.value })} /></Field></div></InspectorGroup>
+            <InspectorGroup title="Hướng dẫn"><Field label="Instructions:"><Textarea className="min-h-24 rounded-md px-2.5 py-2 text-xs leading-relaxed" data-instruction-inspector spellCheck={false} rows={5} value={htmlToEditorText(selectedSection.instructions)} placeholder="Viết hướng dẫn cho Section…" onChange={(event) => updateSection(selectedSection.id, { instructions: editorTextToHtml(event.target.value) })} /></Field></InspectorGroup>
+            <InspectorGroup title="Cấu hình câu hỏi"><Field label="Số câu hỏi"><NumberInput min="0" step="1" value={safeQuestionCount(selectedSection.questionCount)} onValueChange={(value) => updateSection(selectedSection.id, { questionCount: safeQuestionCount(value) })} /></Field>
+            <div className={styles.allowedFormatField}><span>Dạng câu hỏi được phép</span><small>Không chọn dạng nào thì cho phép tất cả.</small>
+              <div className={styles.allowedFormatGroups}>{questionFormatGroups.map((group) => {
+                const formats = group.formats.filter((format) => format.isActive !== false && (!format.status || format.status === "ACTIVE"));
+                if (!formats.length || group.isActive === false) return null;
+                return <fieldset key={group.code}><legend>{group.label}</legend>{formats.map((format) => {
+                  const selectedFormats = selectedSection.allowedQuestionFormats ?? [];
+                  return <label key={format.code}><Checkbox checked={selectedFormats.includes(format.code)} onCheckedChange={(checked) => updateSection(selectedSection.id, { allowedQuestionFormats: checked ? [...selectedFormats, format.code] : selectedFormats.filter((code) => code !== format.code) })} /><span>{format.label}</span></label>;
+                })}</fieldset>;
+              })}</div>
+            </div></InspectorGroup>
+            <InspectorGroup title="Thời gian và điểm"><div className={styles.fieldGrid}><Field label="Thời gian (phút)" hint={hasPartTimeOverride(selectedPart) ? "Để 0 nếu Section không cần thời lượng riêng; Part vẫn áp dụng thời gian chung." : "Để 0 nếu Section không cần thời lượng riêng."}><NumberInput min="0" value={Math.round(selectedSection.timeLimitSec / 60)} onValueChange={(value) => updateSection(selectedSection.id, { timeLimitSec: Number(value) * 60 })} /></Field><Field label="Điểm tối đa"><NumberInput min="0" step="0.5" value={Number(selectedSection.maxPoints)} onValueChange={(value) => updateSection(selectedSection.id, { maxPoints: Number(value) })} /></Field></div>
+            <Field label="Thời gian chuẩn bị (giây)"><NumberInput min="0" value={selectedSection.prepTimeSec ?? ""} emptyValueOnBlur={null} placeholder="Không giới hạn" onValueChange={(value) => updateSection(selectedSection.id, { prepTimeSec: value === "" ? null : Number(value) })} /></Field></InspectorGroup>
+          </>}
+          {selected.kind === "question" && selectedQuestion && selectedSection && <>
+            <div className={styles.inspectorIntro}><span className={styles.inspectorIndex}><FileQuestion size={15} /></span><div><b>Câu {activeQuestions.findIndex((question) => question.id === selectedQuestion.id) + 1}</b><small>{selectedSection.code} · {selectedSection.title}</small></div></div>
+            <InspectorGroup title="Câu hỏi">
+            <Field label="Dạng câu hỏi"><Select value={selectedQuestion.type} onValueChange={(value) => { const replacement = createQuestion(value as QuestionType); updateQuestion(selectedSection.id, selectedQuestion.id, { type: replacement.type, answerConfiguration: replacement.answerConfiguration }); }}><SelectTrigger className="h-9 w-full rounded-md text-xs"><SelectValue /></SelectTrigger><SelectContent>
+              {questionTypeOptions.map((option) => <SelectItem key={option.type} value={option.type}>{option.label}</SelectItem>)}
+            </SelectContent></Select></Field>
+            <p className={styles.inspectorHint}>{questionTypeRegistry[selectedQuestion.type].description}</p>
+            <div className={styles.fieldGrid}><Field label="Điểm"><NumberInput min="0.5" step="0.5" value={selectedQuestion.points} onValueChange={(value) => updateQuestion(selectedSection.id, selectedQuestion.id, { points: Number(value) })} /></Field><Field label="Độ khó"><Select value={selectedQuestion.difficulty} onValueChange={(value) => updateQuestion(selectedSection.id, selectedQuestion.id, { difficulty: value as BuilderQuestion["difficulty"] })}><SelectTrigger className="h-9 w-full rounded-md text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="EASY">Dễ</SelectItem><SelectItem value="AVERAGE">Trung bình</SelectItem><SelectItem value="CHALLENGING">Khó</SelectItem></SelectContent></Select></Field></div>
+            </InspectorGroup>
+            {questionTypeRegistry[selectedQuestion.type].configurationKind === "choices" || questionTypeRegistry[selectedQuestion.type].configurationKind === "media-choices" ? <div className={styles.inspectorAnswer}><h3>Phương án và đáp án đúng</h3><p>Nội dung phương án cũng được hiển thị trong tài liệu ở giữa.</p>{selectedQuestion.type === "MULTIPLE_SELECT" && <small>Có thể chọn nhiều đáp án đúng.</small>}<ChoiceEditor question={selectedQuestion} onChange={(answerConfiguration) => updateQuestion(selectedSection.id, selectedQuestion.id, { answerConfiguration })} /></div> : null}
+            {questionTypeRegistry[selectedQuestion.type].configurationKind === "boolean" && <Field label="Đáp án đúng"><Select value={String(selectedQuestion.answerConfiguration.correctBoolean ?? true)} onValueChange={(value) => updateQuestion(selectedSection.id, selectedQuestion.id, { answerConfiguration: { ...selectedQuestion.answerConfiguration, correctBoolean: value === "true" } })}><SelectTrigger className="h-9 w-full rounded-md text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="true">Đúng</SelectItem><SelectItem value="false">Sai</SelectItem></SelectContent></Select></Field>}
+            {questionTypeRegistry[selectedQuestion.type].configurationKind === "fill" && <Field label="Đáp án chấp nhận"><Input className="h-9 rounded-md px-2.5 text-xs" value={selectedQuestion.answerConfiguration.acceptedAnswer ?? ""} onChange={(event) => updateQuestion(selectedSection.id, selectedQuestion.id, { answerConfiguration: { ...selectedQuestion.answerConfiguration, acceptedAnswer: event.target.value } })} /></Field>}
+            {questionTypeRegistry[selectedQuestion.type].configurationKind === "short" && <Field label="Đáp án tham khảo"><Textarea className="min-h-16 rounded-md px-2.5 py-2 text-xs" rows={3} value={selectedQuestion.answerConfiguration.expectedAnswer ?? ""} onChange={(event) => updateQuestion(selectedSection.id, selectedQuestion.id, { answerConfiguration: { ...selectedQuestion.answerConfiguration, expectedAnswer: event.target.value } })} /></Field>}
+            {questionTypeRegistry[selectedQuestion.type].configurationKind === "essay" && <Field label="Rubric chấm điểm"><Textarea className="min-h-20 rounded-md px-2.5 py-2 text-xs" rows={4} value={selectedQuestion.answerConfiguration.rubric ?? ""} onChange={(event) => updateQuestion(selectedSection.id, selectedQuestion.id, { answerConfiguration: { ...selectedQuestion.answerConfiguration, rubric: event.target.value } })} placeholder="Nêu tiêu chí, mô tả mức điểm…" /></Field>}
+            {questionTypeRegistry[selectedQuestion.type].configurationKind === "matching" && <Field label="Cặp đáp án"><div className={styles.pairEditor}>{(selectedQuestion.answerConfiguration.matchingPairs ?? []).map((pair) => <div key={pair.id}><Input className="h-8 rounded-md px-2 text-[9px]" aria-label="Vế trái" value={pair.left} onChange={(event) => updateQuestion(selectedSection.id, selectedQuestion.id, { answerConfiguration: { ...selectedQuestion.answerConfiguration, matchingPairs: selectedQuestion.answerConfiguration.matchingPairs?.map((item) => item.id === pair.id ? { ...item, left: event.target.value } : item) } })} /><ArrowDown size={12} /><Input className="h-8 rounded-md px-2 text-[9px]" aria-label="Vế phải" value={pair.right} onChange={(event) => updateQuestion(selectedSection.id, selectedQuestion.id, { answerConfiguration: { ...selectedQuestion.answerConfiguration, matchingPairs: selectedQuestion.answerConfiguration.matchingPairs?.map((item) => item.id === pair.id ? { ...item, right: event.target.value } : item) } })} /></div>)}<button type="button" className={styles.addInline} onClick={() => updateQuestion(selectedSection.id, selectedQuestion.id, { answerConfiguration: { ...selectedQuestion.answerConfiguration, matchingPairs: [...(selectedQuestion.answerConfiguration.matchingPairs ?? []), { id: `pair-${Date.now()}`, left: "", right: "" }] } })}><Plus size={13} />Thêm cặp</button></div></Field>}
+            {questionTypeRegistry[selectedQuestion.type].configurationKind === "media-choices" && <Field label="Đường dẫn audio"><Input className="h-9 rounded-md px-2.5 text-xs" type="url" value={selectedQuestion.answerConfiguration.mediaUrl ?? ""} onChange={(event) => updateQuestion(selectedSection.id, selectedQuestion.id, { answerConfiguration: { ...selectedQuestion.answerConfiguration, mediaUrl: event.target.value } })} placeholder="https://…" /></Field>}
+            <InspectorGroup title="Giải thích"><Field label="Giải thích đáp án"><Textarea className="min-h-20 rounded-md px-2.5 py-2 text-xs" rows={4} value={selectedQuestion.explanation} onChange={(event) => updateQuestion(selectedSection.id, selectedQuestion.id, { explanation: event.target.value })} placeholder="Giải thích cho người chấm hoặc người học…" /></Field></InspectorGroup>
+            <div className={`${styles.questionValidation} ${questionErrors.get(selectedQuestion.id)?.length ? styles.questionValidationInvalid : styles.questionValidationValid}`}>
+              {questionErrors.get(selectedQuestion.id)?.length ? <><AlertCircle size={14} /><div><b>Câu hỏi cần hoàn thiện</b><ul>{questionErrors.get(selectedQuestion.id)?.map((message) => <li key={message}>{message}</li>)}</ul></div></> : <><CheckCircle2 size={14} /><div><b>Câu hỏi đã đủ thông tin</b><small>Prompt, điểm và cấu hình đáp án hợp lệ.</small></div></>}
+            </div>
+            <div className={styles.localOnlyNote}><Info size={13} /><span>Câu hỏi nháp tự lưu trên thiết bị này. API hiện tại chỉ lưu Part và Section của template.</span></div>
+          </>}
+        </div>
+      </aside> : <button className={styles.reopenPanel} type="button" title="Mở thuộc tính" onClick={() => setRightCollapsed(false)}><PanelRightOpen size={15} /><span>Thuộc tính</span></button>}
+    </main>
+    {pendingStructureDelete && <ConfirmDeleteDialog
+      title={pendingStructureDelete.kind === "part" ? "Xóa Part?" : "Xóa Section?"}
+      subject={pendingStructureDelete.kind === "part" ? `Part ${pendingStructureDelete.part.partNo} · ${pendingStructureDelete.part.title}` : `${pendingStructureDelete.section.code} · ${pendingStructureDelete.section.title}`}
+      detail={pendingStructureDelete.kind === "part" ? `${pendingStructureDelete.part.sections.length} Section · ${pendingStructureDelete.part.sections.reduce((sum, section) => sum + safeQuestionCount(section.questionCount), 0)} câu hỏi theo cấu hình` : `Part ${pendingStructureDelete.part.partNo} · ${pendingStructureDelete.part.title}`}
+      description={pendingStructureDelete.kind === "part" ? "Bạn sắp xóa Part này khỏi template." : "Bạn sắp xóa Section này khỏi template."}
+      warning={pendingStructureDelete.kind === "part" ? "Các Section và câu hỏi nháp thuộc Part này cũng sẽ bị xóa." : "Cấu trúc liên kết trong các bộ đề đang dùng template này sẽ bị ảnh hưởng."}
+      confirmLabel={pendingStructureDelete.kind === "part" ? "Xóa Part" : "Xóa Section"}
+      busy={deletingStructure}
+      onCancel={() => setPendingStructureDelete(null)}
+      onConfirm={() => void confirmStructureDelete()}
+    />}
+    {preview && <Preview document={buildTemplateSnapshot(template, sectionContent)} onClose={() => setPreview(false)} />}
+  </div>;
+}

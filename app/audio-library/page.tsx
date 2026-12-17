@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Archive, ArrowDownUp, AudioLines, Check, ChevronLeft, ChevronRight, Clock3, Copy, FileAudio, Filter, LoaderCircle, MoreHorizontal, Music2, RotateCcw, Search, Upload } from "lucide-react";
+import { Archive, ArrowDownUp, AudioLines, Check, ChevronLeft, ChevronRight, Clock3, Copy, FileAudio, Filter, LoaderCircle, MoreHorizontal, Music2, RotateCcw, Search, Upload } from "@/lib/icons";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useSubjectWorkspace } from "@/lib/subject-workspace";
@@ -45,7 +45,6 @@ export default function AudioLibraryPage() {
     finally { setLoading(false); }
   }, [current, includeArchived, search]);
   useEffect(() => { const timer = window.setTimeout(() => { void load(); }, 250); return () => window.clearTimeout(timer); }, [load]);
-  useEffect(() => { setPage(1); }, [search, formatFilter, sortOrder, includeArchived]);
   const visibleItems = items
     .filter((item) => formatFilter === "all" || formatLabel(item.contentType) === formatFilter)
     .sort((first, second) => sortOrder === "name"
@@ -129,11 +128,11 @@ export default function AudioLibraryPage() {
                     <p>Các file audio đã được tải lên cho môn học này.</p>
                   </div>
                   <div className="audio-library-toolbar">
-                    <label className="table-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm kiếm audio…" /></label>
-                    <label className="audio-library-select"><Filter size={15} /><select aria-label="Lọc theo định dạng" value={formatFilter} onChange={(event) => setFormatFilter(event.target.value)}><option value="all">Tất cả định dạng</option><option value="MP3">MP3</option><option value="WAV">WAV</option><option value="OGG">OGG</option><option value="WebM">WebM</option><option value="MP4">MP4</option></select></label>
-                    <label className="audio-library-select audio-library-sort"><ArrowDownUp size={15} /><select aria-label="Sắp xếp audio" value={sortOrder} onChange={(event) => setSortOrder(event.target.value as typeof sortOrder)}><option value="newest">Mới nhất</option><option value="oldest">Cũ nhất</option><option value="name">Tên A–Z</option></select></label>
+                    <label className="table-search"><Search size={16} /><input value={search} onChange={(event) => { setPage(1); setSearch(event.target.value); }} placeholder="Tìm kiếm audio…" /></label>
+                    <label className="audio-library-select"><Filter size={15} /><select aria-label="Lọc theo định dạng" value={formatFilter} onChange={(event) => { setPage(1); setFormatFilter(event.target.value); }}><option value="all">Tất cả định dạng</option><option value="MP3">MP3</option><option value="WAV">WAV</option><option value="OGG">OGG</option><option value="WebM">WebM</option><option value="MP4">MP4</option></select></label>
+                    <label className="audio-library-select audio-library-sort"><ArrowDownUp size={15} /><select aria-label="Sắp xếp audio" value={sortOrder} onChange={(event) => { setPage(1); setSortOrder(event.target.value as typeof sortOrder); }}><option value="newest">Mới nhất</option><option value="oldest">Cũ nhất</option><option value="name">Tên A–Z</option></select></label>
                   </div>
-                  {account.role !== "LECTURER" && <button type="button" className={`audio-library-archived-toggle${includeArchived ? " is-active" : ""}`} aria-pressed={includeArchived} onClick={() => setIncludeArchived((value) => !value)}><Archive size={13} />{includeArchived ? "Đang hiện tệp lưu trữ" : "Hiện tệp lưu trữ"}</button>}
+                  {account.role !== "LECTURER" && <button type="button" className={`audio-library-archived-toggle${includeArchived ? " is-active" : ""}`} aria-pressed={includeArchived} onClick={() => { setPage(1); setIncludeArchived((value) => !value); }}><Archive size={13} />{includeArchived ? "Đang hiện tệp lưu trữ" : "Hiện tệp lưu trữ"}</button>}
                 </div>
                 {loading ? (
                   <div className="empty-state"><LoaderCircle size={16} className="spin" /> Đang tải thư viện…</div>

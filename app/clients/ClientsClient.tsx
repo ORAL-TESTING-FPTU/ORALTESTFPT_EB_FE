@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ChevronLeft, ChevronRight, Copy, Eye, EyeOff, KeyRound, Pencil, Plus, RefreshCw, Search, ShieldAlert, ShieldCheck, Users, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, Eye, EyeOff, KeyRound, Pencil, Plus, RefreshCw, Search, ShieldAlert, ShieldCheck, Users, X } from "@/lib/icons";
 import layout from "./clients.module.css";
 import DropdownSelect from "@/components/DropdownSelect";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
@@ -52,7 +52,7 @@ export default function ClientsClient() {
 
   return <WorkspacePageFrame active="clients" title="Client tích hợp" requireAdmin>{() => <div className="content-wrap">
     <div className="page-heading">
-      <div><div className="eyebrow"><span className="eyebrow-dot" />TÍCH HỢP <span className="eyebrow-separator">/</span> CLIENT</div><h1>Client tích hợp</h1><p>Cấp quyền cho hệ thống bên ngoài tải bộ đề đã duyệt mà không dùng tài khoản quản trị cá nhân.</p></div>
+      <div><div className="eyebrow"><span className="eyebrow-dot" />Tích hợp <span className="eyebrow-separator">/</span> CLIENT</div><h1>Client tích hợp</h1><p>Cấp quyền cho hệ thống bên ngoài tải bộ đề đã duyệt mà không dùng tài khoản quản trị cá nhân.</p></div>
       <div className="heading-actions"><button className="primary-button" onClick={() => setForm("new")}><Plus size={17} />Thêm client</button></div>
     </div>
     {error && <div className="api-error" role="alert">{error}</div>}
@@ -68,11 +68,11 @@ export default function ClientsClient() {
     <section className={`question-panel management-panel ${layout.managementPanel}`}>
       <div className={`panel-heading ${layout.panelHeading}`}><div><div className="panel-title-line"><h2>Danh sách client</h2><span className="count-pill">{total}</span></div><p>Token chỉ lưu dạng băm và chỉ hiển thị một lần khi tạo.</p></div>
         <form className={`panel-actions ${layout.toolbar}`} onSubmit={(event) => { event.preventDefault(); setPage(1); setApplied(search.trim()); }}>
-          <label className={layout.clientSearch}><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm client..." aria-label="Tìm client" /></label>
+          <label className={layout.clientSearch}><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm client" aria-label="Tìm client" /></label>
           <DropdownSelect className={`dropdown-filter ${layout.filter}`} value={activeFilter} options={activeOptions} onChange={(value) => { setPage(1); setActiveFilter(value); }} ariaLabel="Lọc trạng thái" />
         </form>
       </div>
-      <div className="table-scroll"><table className={`mobile-card-table management-table ${layout.managementTable}`}><thead><tr><th>CLIENT</th><th>MATCHING KEY</th><th>QUYỀN</th><th>TOKEN</th><th>TRẠNG THÁI</th><th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>
+      <div className="table-scroll"><table className={`mobile-card-table management-table ${layout.managementTable}`}><thead><tr><th>Client</th><th>Matching key</th><th>Quyền</th><th>Token</th><th>Trạng thái</th><th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>
         {clients.map((client) => <tr key={client.id}>
           <td data-label="Client"><b>{client.name}</b><small className={styles.hint}>{client.code}</small></td>
           <td data-label="Matching key"><div className={layout.matchingKey}><span className={styles.mono}>{client.matchingKey}</span><button className={styles.copy} onClick={() => void copyText(client.matchingKey)} aria-label="Sao chép matching key"><Copy size={12} /></button></div></td>

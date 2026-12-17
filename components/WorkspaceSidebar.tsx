@@ -6,8 +6,9 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Activity, BookOpenCheck, Boxes, Menu, LayoutTemplate, ChevronDown, Check,
-  ClipboardList, FileQuestion, History, KeyRound, LayoutDashboard, LogOut, Settings2, Tags, UsersRound, X, Music2, Images, FolderOpen,
-} from "lucide-react";
+  ClipboardList, FileQuestion, History, KeyRound, ViewGrid, LogOut, Settings2, Tags, UsersRound, X, Music2, Images, FolderOpen,
+} from "@/lib/icons";
+import { NavigationIcon } from "@/components/icons/icon-system";
 import { useSubjectWorkspace } from "@/lib/subject-workspace";
 
 export type WorkspaceAccount = { id: number; email: string; fullName: string; role: "ADMIN" | "MANAGER" | "LECTURER" };
@@ -72,7 +73,7 @@ export default function WorkspaceSidebar({
         <Link className="brand-logo-link" href="/workspace" aria-label="Về trang chọn môn học"><Image className="brand-logo" src="/fpt-education-university.webp" alt="FPT Education · FPT University" width={240} height={96} priority /></Link><button className="sidebar-mobile-close icon-button" type="button" onClick={closeMenu} aria-label="Close menu"><X size={19} /></button>
       </div>
       <div className="subject-workspace-switcher" ref={subjectMenuRef}>
-        <span className="subject-switcher-label">KHÔNG GIAN MÔN HỌC</span>
+        <span className="subject-switcher-label">Không gian môn học</span>
         <button type="button" className="subject-switcher-trigger" aria-haspopup="listbox" aria-expanded={subjectMenuOpen} onClick={() => setSubjectMenuOpen((open) => !open)}>
           <span className="subject-switcher-copy"><b>{loading ? "Đang tải..." : current?.code ?? "Chưa chọn môn"}</b><small>{current?.name ?? "Chọn không gian"}</small></span><ChevronDown size={15} />
         </button>
@@ -82,24 +83,24 @@ export default function WorkspaceSidebar({
         </div>}
       </div>
       <nav className="sidebar-nav" aria-label="Điều hướng chính">
-        <p className="nav-label">KHÔNG GIAN LÀM VIỆC</p>
-        <Link className={`nav-item ${active === "overview" ? "active" : ""}`} href="/"><LayoutDashboard size={17} /><span>Tổng quan</span></Link>
-        <Link className={`nav-item ${active === "templates" ? "active" : ""}`} href="/templates"><LayoutTemplate size={17} /><span>Template đề thi</span></Link>
-        <Link className={`nav-item ${active === "question-formats" ? "active" : ""}`} href="/question-formats"><Tags size={17} /><span>Dạng câu hỏi</span></Link>
-        <Link className={`nav-item ${active === "questions" ? "active" : ""}`} href="/questions"><FileQuestion size={17} /><span>Kho câu hỏi</span>{typeof questionCount === "number" && <span className="nav-count">{questionCount}</span>}</Link>
-        <Link className={`nav-item ${active === "exams" ? "active" : ""}`} href="/exam-forms"><ClipboardList size={17} /><span>Bộ đề thi</span></Link>
-        <Link className={`nav-item ${active === "topics" ? "active" : ""}`} href="/topics"><Boxes size={17} /><span>CLO & Unit</span></Link>
-        <button className={`nav-item nav-group-trigger ${active === "audio" || active === "images" ? "active" : ""}`} type="button" aria-expanded={resourcesOpen} aria-controls="resources-subnav" onClick={() => setResourcesOpen((open) => !open)}><FolderOpen size={17} /><span>Tài nguyên</span><ChevronDown className="nav-group-chevron" size={15} /></button>
+        <p className="nav-label">Không gian làm việc</p>
+        <Link className={`nav-item ${active === "overview" ? "active" : ""}`} href="/"><NavigationIcon icon={ViewGrid} active={active === "overview"} /><span>Tổng quan</span></Link>
+        <Link className={`nav-item ${active === "templates" ? "active" : ""}`} href="/templates"><NavigationIcon icon={LayoutTemplate} active={active === "templates"} /><span>Template đề thi</span></Link>
+        <Link className={`nav-item ${active === "question-formats" ? "active" : ""}`} href="/question-formats"><NavigationIcon icon={Tags} active={active === "question-formats"} /><span>Dạng câu hỏi</span></Link>
+        <Link className={`nav-item ${active === "questions" ? "active" : ""}`} href="/questions"><NavigationIcon icon={FileQuestion} active={active === "questions"} /><span>Kho câu hỏi</span>{typeof questionCount === "number" && <span className="nav-count">{questionCount}</span>}</Link>
+        <Link className={`nav-item ${active === "exams" ? "active" : ""}`} href="/exam-forms"><NavigationIcon icon={ClipboardList} active={active === "exams"} /><span>Bộ đề thi</span></Link>
+        <Link className={`nav-item ${active === "topics" ? "active" : ""}`} href="/topics"><NavigationIcon icon={Boxes} active={active === "topics"} /><span>CLO & Unit</span></Link>
+        <button className={`nav-item nav-group-trigger ${active === "audio" || active === "images" ? "active" : ""}`} type="button" aria-expanded={resourcesOpen} aria-controls="resources-subnav" onClick={() => setResourcesOpen((open) => !open)}><NavigationIcon icon={FolderOpen} active={active === "audio" || active === "images"} /><span>Tài nguyên</span><ChevronDown className="nav-group-chevron" size={15} /></button>
         {resourcesOpen && <div className="nav-subitems" id="resources-subnav">
-          <Link className={`nav-item nav-subitem ${active === "audio" ? "active" : ""}`} href="/audio-library"><Music2 size={16} /><span>Thư viện audio</span></Link>
-          <Link className={`nav-item nav-subitem ${active === "images" ? "active" : ""}`} href="/image-library"><Images size={16} /><span>Thư viện hình ảnh</span></Link>
+          <Link className={`nav-item nav-subitem ${active === "audio" ? "active" : ""}`} href="/audio-library"><NavigationIcon icon={Music2} active={active === "audio"} size="md" /><span>Thư viện audio</span></Link>
+          <Link className={`nav-item nav-subitem ${active === "images" ? "active" : ""}`} href="/image-library"><NavigationIcon icon={Images} active={active === "images"} size="md" /><span>Thư viện hình ảnh</span></Link>
         </div>}
         <p className="nav-label nav-spaced">QUẢN TRỊ</p>
-        <Link className={`nav-item ${active === "users" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/users" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={!isAdmin ? "ADMIN only" : undefined}><UsersRound size={17} /><span>Người dùng</span></Link>
-        <Link className={`nav-item ${active === "activity" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/activity" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={!isAdmin ? "ADMIN only" : undefined}><Activity size={17} /><span>Hoạt động</span></Link>
-        <Link className={`nav-item ${active === "clients" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/clients" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={isAdmin ? undefined : "Chỉ quản trị viên"}><KeyRound size={17} /><span>Client tích hợp</span></Link>
-        <Link className={`nav-item ${active === "usage" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/usage" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={isAdmin ? undefined : "Chỉ quản trị viên"}><History size={17} /><span>Lịch sử cấp đề</span></Link>
-        <Link className={`nav-item ${active === "settings" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/settings" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={!isAdmin ? "ADMIN only" : undefined}><Settings2 size={17} /><span>Cài đặt</span></Link>
+        <Link className={`nav-item ${active === "users" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/users" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={!isAdmin ? "ADMIN only" : undefined}><NavigationIcon icon={UsersRound} active={active === "users"} disabled={!isAdmin} /><span>Người dùng</span></Link>
+        <Link className={`nav-item ${active === "activity" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/activity" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={!isAdmin ? "ADMIN only" : undefined}><NavigationIcon icon={Activity} active={active === "activity"} disabled={!isAdmin} /><span>Hoạt động</span></Link>
+        <Link className={`nav-item ${active === "clients" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/clients" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={isAdmin ? undefined : "Chỉ quản trị viên"}><NavigationIcon icon={KeyRound} active={active === "clients"} disabled={!isAdmin} /><span>Client tích hợp</span></Link>
+        <Link className={`nav-item ${active === "usage" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/usage" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={isAdmin ? undefined : "Chỉ quản trị viên"}><NavigationIcon icon={History} active={active === "usage"} disabled={!isAdmin} /><span>Lịch sử cấp đề</span></Link>
+        <Link className={`nav-item ${active === "settings" ? "active" : ""} ${isAdmin ? "" : "nav-item-disabled"}`} href={isAdmin ? "/settings" : "#"} aria-disabled={!isAdmin} onClick={(event) => { if (!isAdmin) event.preventDefault(); }} title={!isAdmin ? "ADMIN only" : undefined}><NavigationIcon icon={Settings2} active={active === "settings"} disabled={!isAdmin} /><span>Cài đặt</span></Link>
       </nav>
       <div className="sidebar-bottom">
         <div className="profile"><div className="profile-avatar">{initials}</div><span><b>{account?.fullName ?? "Tài khoản"}</b><small>{account?.email} · {roleName}</small></span><button className="profile-logout" onClick={onLogout} aria-label="Đăng xuất" title="Đăng xuất"><LogOut size={16} /></button></div>

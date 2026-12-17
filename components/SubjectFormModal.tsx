@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { BookOpen, X } from "lucide-react";
+import { BookOpen, X } from "@/lib/icons";
 import { ApiError, apiFetch } from "@/lib/api";
 import Portal from "@/components/exam/Portal";
 import { invalidateSubjectCache } from "@/lib/subject-workspace";
@@ -62,7 +62,7 @@ export default function SubjectFormModal({ subject, onClose, onSaved, onDelete }
         <div className="modal-header subject-form-header">
           <span className="subject-form-icon" aria-hidden="true"><BookOpen size={19} /></span>
           <div className="subject-form-heading">
-            <span className="modal-kicker">CẤU HÌNH MÔN HỌC</span>
+            <span className="modal-kicker">Cấu hình môn học</span>
             <h2 id="subject-form-title">{isNew ? "Thêm môn học" : "Chỉnh sửa môn học"}</h2>
             <p id="subject-form-description">Khai báo thông tin để tổ chức kho câu hỏi và bộ đề theo môn.</p>
           </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Activity, ChevronLeft, ChevronRight, Copy, FileJson, FileText, Info, X } from "lucide-react";
+import { Activity, ChevronLeft, ChevronRight, Copy, FileJson, FileText, Info, X } from "@/lib/icons";
 import DatePicker from "@/components/DatePicker";
 import DropdownSelect from "@/components/DropdownSelect";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
@@ -43,7 +43,7 @@ export default function UsageClient() {
   const pdf = rows.filter((row) => row.format === "PDF_EXPORT").length;
 
   return <WorkspacePageFrame active="usage" title="Lịch sử cấp đề" requireAdmin>{() => <div className="content-wrap">
-    <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot" />TÍCH HỢP <span className="eyebrow-separator">/</span> LỊCH SỬ CẤP ĐỀ</div><h1>Lịch sử cấp đề</h1><p>Mỗi lần hệ thống bên ngoài gọi API lấy bộ đề đều được ghi lại: client nào, bộ đề và phiên bản nào, kết quả ra sao.</p></div></div>
+    <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot" />Tích hợp <span className="eyebrow-separator">/</span> LỊCH SỬ CẤP ĐỀ</div><h1>Lịch sử cấp đề</h1><p>Mỗi lần hệ thống bên ngoài gọi API lấy bộ đề đều được ghi lại: client nào, bộ đề và phiên bản nào, kết quả ra sao.</p></div></div>
     <p className={styles.note}><Info size={14} style={{ verticalAlign: "-2px" }} /> Đây là lịch sử <b>lượt gọi API</b>. Nó không chứng minh bộ đề đã thực sự được dùng để tổ chức kỳ thi; việc đó cần client xác nhận riêng.</p>
     {error && <div className="api-error" role="alert">{error}</div>}
 
@@ -66,7 +66,7 @@ export default function UsageClient() {
         <button type="button" className="reset-filter" onClick={reset}>Xóa bộ lọc</button>
       </form>
       {filterError && <p className={styles.error} style={{ margin: "0 18px 12px" }} role="alert">{filterError}</p>}
-      <div className="table-scroll"><table className="mobile-card-table management-table"><thead><tr><th>THỜI GIAN</th><th>CLIENT</th><th>BỘ ĐỀ</th><th>ĐỊNH DẠNG</th><th>KẾT QUẢ</th><th>MATCHING KEY</th></tr></thead><tbody>
+      <div className="table-scroll"><table className="mobile-card-table management-table"><thead><tr><th>Thời gian</th><th>Client</th><th>Bộ đề</th><th>Định dạng</th><th>Kết quả</th><th>Matching key</th></tr></thead><tbody>
         {rows.map((row) => <tr key={row.id} onClick={() => setSelected(row)} style={{ cursor: "pointer" }}>
           <td data-label="Thời gian">{formatDateTime(row.createdAt)}</td>
           <td data-label="Client"><b>{row.clientCode}</b>{row.tokenPrefix && <small className={styles.hint}>{row.tokenPrefix}…</small>}</td>

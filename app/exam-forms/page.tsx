@@ -6,8 +6,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowUpRight, BookOpenCheck, ChevronLeft, ChevronRight, Clock3, Copy, Eye, FileText,
-  Layers3, Plus, Search, Settings2, Sparkles, Trash2, Upload, X,
-} from "lucide-react";
+  Layers3, Plus, Search, Settings2, Sparkles, Trash2, Upload, X, Info,
+} from "@/lib/icons";
 import WorkspaceSidebar, { type WorkspaceAccount } from "@/components/WorkspaceSidebar";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import DropdownSelect from "@/components/DropdownSelect";
@@ -17,6 +17,7 @@ import type { Subject } from "@/lib/subjects";
 import type { ExamTemplate } from "@/lib/templates";
 import { clearSubjectWorkspaceCookie } from "@/lib/subject-workspace";
 import { useSubjectWorkspace } from "@/lib/subject-workspace";
+import modalStyles from "./exam-form-modal.module.css";
 import { clearSessionAccount, getCachedSessionAccount, getSessionAccount } from "@/lib/session";
 import ExamExportMenu from "@/components/exam/ExamExportMenu";
 import ExamStatusBadge from "@/components/exam/ExamStatusBadge";
@@ -209,14 +210,16 @@ export default function ExamFormsPage() {
     setError("");
     try {
       if (editing === "new") {
-        await apiFetch<ExamForm>("/api/v1/exam-forms", { method: "POST", body: JSON.stringify(body) });
-        setNotice("Đã tạo bộ đề theo cấu trúc của template.");
+        const created = await apiFetch<ExamForm>("/api/v1/exam-forms", { method: "POST", body: JSON.stringify(body) });
+        setEditing(null);
+        router.push(`/exam-forms/${created.id}/configure`);
+        return;
       } else if (editing) {
         await apiFetch<ExamForm>("/api/v1/exam-forms/" + editing.id, { method: "PATCH", body: JSON.stringify(body) });
         setNotice("Đã cập nhật bộ đề thi.");
       }
       setEditing(null);
-      await loadForms(editing === "new" ? 1 : page);
+      await loadForms(page);
     } catch (cause) {
       setError(messageFor(cause));
     } finally {
@@ -256,16 +259,16 @@ export default function ExamFormsPage() {
       <main className="main-area">
         <header className="topbar">
           <div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14} /><b>Bộ đề thi</b></div>
-          <div className="topbar-actions"><label className="global-search"><Search size={15} /><input aria-label="Tìm nhanh" placeholder="Tìm nhanh..." /><kbd>⌘ K</kbd></label><NotificationBell role={account?.role ?? ""} email={account?.email ?? ""} /><div className="top-avatar" title={account?.fullName}>{account?.fullName.split(/\s+/).map((part) => part[0]).slice(-2).join("").toUpperCase() || "U"}</div></div>
+          <div className="topbar-actions"><label className="global-search"><Search size={15} /><input aria-label="Tìm nhanh" placeholder="Tìm nhanh" /><kbd>⌘ K</kbd></label><NotificationBell role={account?.role ?? ""} email={account?.email ?? ""} /><div className="top-avatar" title={account?.fullName}>{account?.fullName.split(/\s+/).map((part) => part[0]).slice(-2).join("").toUpperCase() || "U"}</div></div>
         </header>
         <div className="content-wrap">
           <div className="page-heading">
-            <div><div className="eyebrow"><span className="eyebrow-dot" />QUẢN LÝ BỘ ĐỀ</div><h1>Bộ đề thi</h1><p>Tạo bộ đề từ template và quản lý thông tin, câu hỏi cùng quy định thi.</p></div>
+            <div><div className="eyebrow"><span className="eyebrow-dot" />Quản lý bộ đề</div><h1>Bộ đề thi</h1><p>Tạo bộ đề từ template và quản lý thông tin, câu hỏi cùng quy định thi.</p></div>
             <div className="heading-actions"><Link className="secondary-button" href="/exam-forms/import"><Upload size={16} />Nhập JSON</Link><button className="primary-button" onClick={() => { setSelectedCourseCode(workspace.current?.code ?? ""); setSelectedTemplateId(""); setEditing("new"); }} disabled={!workspace.current}><Plus size={17} />Tạo bộ đề</button></div>
           </div>
-          <div className="demo-banner"><div className="demo-badge"><Sparkles size={14} /> KẾT NỐI BACKEND</div><span>Dữ liệu bộ đề được tải trực tiếp từ API và PostgreSQL.</span><button onClick={() => void loadForms()}><span className={`connection-dot ${!loading && !error ? "online" : error ? "offline" : ""}`} />{loading ? "Đang tải" : error ? "Có lỗi" : "API đã kết nối"}<ArrowUpRight size={13} /></button></div>
+          <div className="demo-banner"><div className="demo-badge"><Info size={14} /> Kết nối backend</div><span>Dữ liệu bộ đề được tải trực tiếp từ API và PostgreSQL.</span><button onClick={() => void loadForms()}><span className={`connection-dot ${!loading && !error ? "online" : error ? "offline" : ""}`} />{loading ? "Đang tải" : error ? "Có lỗi" : "API đã kết nối"}<ArrowUpRight size={13} /></button></div>
           {error && <div className="api-error" role="alert">{error}</div>}
-          {notice && <div className="management-notice"><Sparkles size={15} />{notice}<button onClick={() => setNotice("")} aria-label="Đóng thông báo"><X size={14} /></button></div>}
+          {notice && <div className="management-notice"><Info size={15} />{notice}<button onClick={() => setNotice("")} aria-label="Đóng thông báo"><X size={14} /></button></div>}
 
           <section className="stats-grid exam-stats" aria-label="Thống kê bộ đề">
             <article className="stat-card"><div className="stat-top"><span>Tổng bộ đề</span><span className="stat-icon violet"><FileText size={17} /></span></div><div className="stat-value">{totalForms}<span className="stat-unit">đề</span></div><div className="stat-foot">Tổng số bộ đề trong ngân hàng</div></article>
@@ -330,7 +333,7 @@ export default function ExamFormsPage() {
                 </h2>
                 <p>
                   {editing === "new"
-                    ? "Chọn môn học và template để tạo bộ đề theo cấu trúc đã định nghĩa."
+                    ? "Điền thông tin đề; sau khi tạo sẽ mở trực tiếp màn hình thêm câu hỏi."
                     : "Môn học và template được khóa sau khi tạo bộ đề."}
                 </p>
               </div>
@@ -393,7 +396,7 @@ export default function ExamFormsPage() {
                     )}
                     {(() => {
                       const selectedTemplate = activeTemplates.find((row) => String(row.id) === selectedTemplateId);
-                      return selectedTemplate ? <div className="detail-summary form-full" aria-live="polite"><span><b>{selectedTemplate.totalMinutes} phút</b>Tổng thời lượng từ Template</span><span><b>{selectedTemplate.testingMinutes} phút</b>Thời gian làm bài</span></div> : null;
+                      return selectedTemplate ? <div className={`${modalStyles.templateSummary} form-full`} aria-live="polite"><span><b>{selectedTemplate.totalMinutes} phút</b>Tổng thời lượng</span><span><b>{selectedTemplate.testingMinutes} phút</b>Thời gian làm bài</span></div> : null;
                     })()}
                   </div>
                 );
@@ -447,7 +450,7 @@ export default function ExamFormsPage() {
                 {saving
                   ? "Đang lưu..."
                   : editing === "new"
-                    ? "Tạo bộ đề"
+                    ? "Tạo và thêm câu hỏi"
                     : "Lưu thay đổi"}
               </button>
             </div>
@@ -458,7 +461,7 @@ export default function ExamFormsPage() {
       {confirmDeleteForm && <ConfirmDeleteDialog title="Xóa bộ đề thi?" subject={`${confirmDeleteForm.formNo}`} detail={confirmDeleteForm.title} description="Bạn sắp xóa bộ đề sau." warning="Toàn bộ cấu trúc, phần thi, section, câu hỏi đã xếp và quy định thuộc bộ đề cũng sẽ bị xóa. Thao tác này không thể hoàn tác." confirmLabel="Xóa bộ đề" busy={deletingFormId !== null} onCancel={() => setConfirmDeleteForm(null)} onConfirm={() => void deleteForm(confirmDeleteForm)} />}
 
       {(detail || detailLoading) && <Portal><div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDetail(null); }}><section className="question-modal exam-detail-modal">
-        <div className="modal-header"><div><span className="modal-kicker">CHI TIẾT BỘ ĐỀ</span><h2>{detail ? `${detail.formNo}` : "Đang tải cấu trúc..."}</h2><p>{detail?.title}</p></div><button type="button" className="icon-button" onClick={() => setDetail(null)} aria-label="Đóng"><X size={18} /></button></div>
+        <div className="modal-header"><div><span className="modal-kicker">Chi tiết bộ đề</span><h2>{detail ? `${detail.formNo}` : "Đang tải cấu trúc..."}</h2><p>{detail?.title}</p></div><button type="button" className="icon-button" onClick={() => setDetail(null)} aria-label="Đóng"><X size={18} /></button></div>
         {detail && <><div className="detail-summary"><span><b>{detail.totalMinutes} phút</b>Tổng thời lượng</span><span><b>{detail.testingMinutes} phút</b>Thời gian làm bài</span><span><b>{Number(detail.totalPoints).toLocaleString("vi-VN")}</b>Điểm tối đa</span></div>
           <div className="detail-section"><h3>Cấu trúc các phần</h3>{detail.parts.length ? detail.parts.map((part) => <article className="detail-part" key={part.id}><div className="detail-part-heading"><span className="part-index">{String(part.partNo).padStart(2, "0")}</span><div><b>{part.title}</b><small>{part.skill.replaceAll("_", " ")} · {Math.round(part.timeLimitSec / 60)} phút · {part.sections.length} section</small></div><span className="detail-points">{part.rawPoints} điểm</span></div>{part.sections.length > 0 && <div className="detail-sections">{part.sections.map((section) => <span key={section.id}>{section.code} · {section.title}<small>{section.items.length} câu</small></span>)}</div>}</article>) : <div className="detail-empty">Bộ đề chưa có phần thi.</div>}</div>
           <div className="detail-section"><h3>Quy định thi <span className="count-pill">{detail.rules.length}</span></h3>{detail.rules.length ? <ol className="detail-rules">{detail.rules.map((rule) => <li key={rule.id}><span>{String(rule.orderNo).padStart(2, "0")}</span>{rule.ruleText}</li>)}</ol> : <div className="detail-empty">Chưa khai báo quy định cho bộ đề này.</div>}</div>
