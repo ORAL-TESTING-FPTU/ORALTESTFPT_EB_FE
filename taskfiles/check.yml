@@ -1,0 +1,11 @@
+version: '3'
+
+tasks:
+  lint:
+    desc: Run ESLint
+    cmds:
+      - npm run lint
+  typecheck:
+    desc: Check TypeScript types
+    cmds:
+      - npx tsc --noEmit

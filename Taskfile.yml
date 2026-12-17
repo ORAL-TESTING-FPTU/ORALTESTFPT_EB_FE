@@ -1,0 +1,20 @@
+version: '3'
+
+includes:
+  app:
+    taskfile: ./taskfiles/app.yml
+  check:
+    taskfile: ./taskfiles/check.yml
+  deps:
+    taskfile: ./taskfiles/deps.yml
+
+tasks:
+  default:
+    desc: Show available task groups
+    cmds:
+      - task --list-all
+  verify:
+    desc: Run frontend lint and type checks
+    deps:
+      - check:lint
+      - check:typecheck

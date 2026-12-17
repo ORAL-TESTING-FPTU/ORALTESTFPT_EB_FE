@@ -1,0 +1,15 @@
+version: '3'
+
+tasks:
+  dev:
+    desc: Start the Next.js development server on port 3001
+    cmds:
+      - npm run dev
+  build:
+    desc: Build the frontend for production
+    cmds:
+      - npm run build
+  start:
+    desc: Start the production frontend on port 3001
+    cmds:
+      - npm run start

@@ -50,3 +50,7 @@ QUICK_LOGIN_LECTURER_PASSWORD=
 npm run lint
 npm run build
 ```
+
+## Taskfile
+
+Install [Task](https://taskfile.dev/) (Windows: `winget install Task.Task`) and run `task --list-all` to see grouped commands. Common commands: `task app:dev`, `task check:lint`, `task check:typecheck`, and `task verify`.
