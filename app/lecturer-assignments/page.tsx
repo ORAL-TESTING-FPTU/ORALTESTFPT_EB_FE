@@ -11,48 +11,6 @@ type Subject = { id: number; code: string; name: string };
 type Lecturer = { id: number; email: string; fullName: string; subjectIds: number[] };
 type AssignmentData = { subjects: Subject[]; lecturers: Lecturer[] };
 
-const mockSubjects: Subject[] = [
-  { id: 101, code: "PEN401", name: "Integrated Oral Skills" },
-  { id: 102, code: "ENG102", name: "English Communication 2" },
-  { id: 103, code: "COM201", name: "Professional Communication" },
-  { id: 104, code: "BUS101", name: "Business Fundamentals" },
-  { id: 105, code: "ITB301", name: "Information Technology Basics" },
-  { id: 106, code: "WRT202", name: "Academic Writing" },
-  { id: 107, code: "SPE203", name: "Public Speaking" },
-  { id: 108, code: "MKT201", name: "Marketing Principles" },
-  { id: 109, code: "DGT101", name: "Digital Literacy" },
-  { id: 110, code: "RDL202", name: "Reading for Research" },
-  { id: 111, code: "FDN110", name: "Foundation English" },
-  { id: 112, code: "ENT301", name: "Entrepreneurship" },
-];
-
-const mockLecturers: Lecturer[] = [
-  { id: 901, fullName: "Nguyễn Minh Anh", email: "minhanh.demo@example.test", subjectIds: [101, 102, 103, 104, 105, 106] },
-  { id: 902, fullName: "Trần Quốc Bảo", email: "quocbao.demo@example.test", subjectIds: [101, 107, 108, 109] },
-  { id: 903, fullName: "Lê Thu Hà", email: "thuha.demo@example.test", subjectIds: [102, 103] },
-  { id: 904, fullName: "Phạm Gia Huy", email: "giahuy.demo@example.test", subjectIds: [104, 105, 106, 107, 108, 109, 110, 111] },
-  { id: 905, fullName: "Võ Ngọc Linh", email: "ngoclinh.demo@example.test", subjectIds: [101, 110, 112] },
-  { id: 906, fullName: "Đặng Hoàng Nam", email: "hoangnam.demo@example.test", subjectIds: [103, 105, 107, 109, 111, 112] },
-  { id: 907, fullName: "Lê Khánh Vy", email: "khanhvy.demo@example.test", subjectIds: [102, 104, 106] },
-  { id: 908, fullName: "Nguyễn Hoàng Long", email: "hoanglong.demo@example.test", subjectIds: [101, 105, 108, 110, 112] },
-  { id: 909, fullName: "Trần Thảo My", email: "thaomy.demo@example.test", subjectIds: [103, 106] },
-  { id: 910, fullName: "Phạm Đức Anh", email: "ducanh.demo@example.test", subjectIds: [104, 107, 109, 111] },
-  { id: 911, fullName: "Vũ Hải Yến", email: "haiyen.demo@example.test", subjectIds: [101, 102, 103, 110] },
-  { id: 912, fullName: "Đỗ Thành Đạt", email: "thanhdat.demo@example.test", subjectIds: [105, 108] },
-  { id: 913, fullName: "Bùi Ngọc Hà", email: "ngocha.demo@example.test", subjectIds: [106, 107, 112] },
-  { id: 914, fullName: "Hoàng Tuấn Kiệt", email: "tuankiet.demo@example.test", subjectIds: [101, 104, 108, 109, 111] },
-  { id: 915, fullName: "Dương Minh Châu", email: "minhchau.demo@example.test", subjectIds: [102] },
-  { id: 916, fullName: "Ngô Phương Thảo", email: "phuongthao.demo@example.test", subjectIds: [103, 105, 106, 110] },
-  { id: 917, fullName: "Đinh Quốc Hưng", email: "quochung.demo@example.test", subjectIds: [107, 108, 112] },
-  { id: 918, fullName: "Cao Thanh Tâm", email: "thanhtam.demo@example.test", subjectIds: [101, 102, 104, 109] },
-  { id: 919, fullName: "Mai Bảo Ngọc", email: "baongoc.demo@example.test", subjectIds: [106, 111] },
-  { id: 920, fullName: "Lý Anh Tú", email: "anhtu.demo@example.test", subjectIds: [103, 105, 107, 110, 112] },
-  { id: 921, fullName: "Tạ Minh Quân", email: "minhquan.demo@example.test", subjectIds: [101, 108] },
-  { id: 922, fullName: "Đào Thu Trang", email: "thutrang.demo@example.test", subjectIds: [102, 104, 106, 109, 111] },
-  { id: 923, fullName: "Phan Gia Bảo", email: "giabao.demo@example.test", subjectIds: [105, 107, 112] },
-  { id: 924, fullName: "Hồ Ngọc Mai", email: "ngocmai.demo@example.test", subjectIds: [101, 103, 108, 110] },
-];
-
 function errorMessage(error: unknown) {
   return error instanceof ApiError || error instanceof Error ? error.message : "Không tải được danh sách phân công.";
 }
@@ -70,21 +28,6 @@ function LecturerAssignmentsContent({ account }: { account: WorkspaceAccount }) 
   const [savingId, setSavingId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [previewMode, setPreviewMode] = useState(false);
-
-  const applyPreviewData = useCallback(() => {
-    setPreviewMode(true);
-    setError("");
-    setNotice("Dữ liệu mẫu để xem giao diện. Thay đổi sẽ không được lưu.");
-    setSubjects(mockSubjects);
-    setLecturers(mockLecturers);
-    setDrafts(Object.fromEntries(mockLecturers.map((lecturer) => [lecturer.id, lecturer.subjectIds])));
-    setCurrentPage(1);
-    setEditingLecturerId(null);
-    setSubjectSearch("");
-    setLoading(false);
-  }, []);
-
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -147,7 +90,6 @@ function LecturerAssignmentsContent({ account }: { account: WorkspaceAccount }) 
   }
 
   async function save(lecturer: Lecturer) {
-    if (previewMode) return;
     const subjectIds = drafts[lecturer.id] ?? [];
     setSavingId(lecturer.id);
     setError("");
@@ -175,9 +117,8 @@ function LecturerAssignmentsContent({ account }: { account: WorkspaceAccount }) 
         <div>
           <div className="eyebrow"><span className="eyebrow-dot" />PHÂN CÔNG GIẢNG DẠY</div>
           <h1>Phân công giảng viên</h1>
-          <p>{previewMode ? "Đang xem dữ liệu mẫu với nhiều môn phụ trách; các thay đổi sẽ không được lưu." : account.role === "ADMIN" ? "Phân công Giảng viên vào các môn học trong toàn hệ thống." : "Chỉ phân công Giảng viên vào các môn học bạn đang phụ trách."}</p>
+          <p>{account.role === "ADMIN" ? "Phân công Giảng viên vào các môn học trong toàn hệ thống." : "Chỉ phân công Giảng viên vào các môn học bạn đang phụ trách."}</p>
         </div>
-        {process.env.NODE_ENV === "development" && <button type="button" className="secondary-button lecturer-assignment-preview-toggle" onClick={applyPreviewData}>{previewMode ? "Đang xem dữ liệu mẫu" : "Xem thử nhiều môn"}</button>}
       </header>
       {error && <div className="api-error" role="alert">{error}<button type="button" className="secondary-button" onClick={() => void load()}>Thử lại</button></div>}
       {notice && <div className="management-notice"><Check size={15} />{notice}</div>}
@@ -249,9 +190,9 @@ function LecturerAssignmentsContent({ account }: { account: WorkspaceAccount }) 
             </div>
             <footer className="lecturer-assignment-modal-footer">
               <button type="button" className="secondary-button" onClick={cancelEditing}>Hủy</button>
-              <button type="button" className="primary-button" disabled={previewMode || savingId === editingLecturer.id || [...(drafts[editingLecturer.id] ?? [])].sort((a, b) => a - b).join(",") === [...editingLecturer.subjectIds].sort((a, b) => a - b).join(",")} onClick={() => void save(editingLecturer)}>
+              <button type="button" className="primary-button" disabled={savingId === editingLecturer.id || [...(drafts[editingLecturer.id] ?? [])].sort((a, b) => a - b).join(",") === [...editingLecturer.subjectIds].sort((a, b) => a - b).join(",")} onClick={() => void save(editingLecturer)}>
                 {savingId === editingLecturer.id ? <LoaderCircle className="spin" size={14} /> : <Check size={14} />}
-                {previewMode ? "Chỉ xem thử" : savingId === editingLecturer.id ? "Đang lưu..." : "Lưu phân công"}
+                {savingId === editingLecturer.id ? "Đang lưu..." : "Lưu phân công"}
               </button>
             </footer>
           </section>
