@@ -165,7 +165,7 @@ export default function DashboardOverview({ account }: { account: WorkspaceAccou
       await apiFetch<void>(`/api/v1/subjects/${data.subjectId}`, { method: "DELETE" });
       clearSubjectWorkspaceCookie();
       invalidateSubjectCache();
-      router.replace("/workspace");
+      router.replace("/");
     } catch (cause) {
       setError(messageFor(cause));
       setConfirmDelete(false);

@@ -50,7 +50,7 @@ export default function ClientsClient() {
   const activeTokens = clients.reduce((sum, client) => sum + (client.tokenCount?.active ?? 0), 0);
   const inactiveTokens = clients.reduce((sum, client) => sum + Math.max((client.tokenCount?.total ?? 0) - (client.tokenCount?.active ?? 0), 0), 0);
 
-  return <WorkspacePageFrame active="clients" title="Client tích hợp" requireAdmin>{() => <div className="content-wrap">
+  return <WorkspacePageFrame active="clients" title="Client tích hợp" requireAdmin scope="system">{() => <div className="content-wrap">
     <div className="page-heading">
       <div><div className="eyebrow"><span className="eyebrow-dot" />Tích hợp <span className="eyebrow-separator">/</span> CLIENT</div><h1>Client tích hợp</h1><p>Cấp quyền cho hệ thống bên ngoài tải bộ đề đã duyệt mà không dùng tài khoản quản trị cá nhân.</p></div>
       <div className="heading-actions"><button className="primary-button" onClick={() => setForm("new")}><Plus size={17} />Thêm client</button></div>

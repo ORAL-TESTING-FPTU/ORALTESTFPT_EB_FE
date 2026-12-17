@@ -1,12 +1,5 @@
-"use client";
+import SubjectWorkspacePicker from "@/components/SubjectWorkspacePicker";
 
-import WorkspacePageFrame from "@/components/WorkspacePageFrame";
-import DashboardOverview from "@/components/DashboardOverview";
-
-export default function OverviewPage() {
-  return (
-    <WorkspacePageFrame active="overview" title="Tổng quan">
-      {(account) => <DashboardOverview account={account} />}
-    </WorkspacePageFrame>
-  );
+export default function HomePage() {
+  return <SubjectWorkspacePicker />;
 }

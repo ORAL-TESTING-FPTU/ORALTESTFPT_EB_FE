@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { CalendarDays, ChevronLeft, ChevronRight } from "@/lib/icons";
+import { createPortal } from "react-dom";
+import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 
 const weekDays = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 const dateFormatter = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
@@ -23,6 +24,7 @@ function sameDay(left: Date | null, right: Date) {
 export default function DatePicker({ value, onChange, ariaLabel }: { value: string; onChange: (value: string) => void; ariaLabel: string }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLElement>(null);
   const selectedDate = parseDate(value);
   const [open, setOpen] = useState(false);
   const [visibleMonth, setVisibleMonth] = useState(() => new Date().getMonth());
@@ -43,7 +45,11 @@ export default function DatePicker({ value, onChange, ariaLabel }: { value: stri
   useEffect(() => {
     if (!open) return;
     const reposition = () => window.requestAnimationFrame(positionPopover);
-    const onPointerDown = (event: PointerEvent) => { if (!rootRef.current?.contains(event.target as Node)) setOpen(false); };
+    reposition();
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !popoverRef.current?.contains(target)) setOpen(false);
+    };
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") { setOpen(false); triggerRef.current?.focus(); } };
     window.addEventListener("resize", reposition);
     window.addEventListener("scroll", reposition, true);
@@ -70,11 +76,15 @@ export default function DatePicker({ value, onChange, ariaLabel }: { value: stri
   }
 
   function openCalendar() {
+    if (open) {
+      setOpen(false);
+      return;
+    }
     const initialMonth = selectedDate ?? new Date();
     setVisibleMonth(initialMonth.getMonth());
     setVisibleYear(initialMonth.getFullYear());
     positionPopover();
-    setOpen((current) => !current);
+    setOpen(true);
   }
 
   return <div className="date-picker" ref={rootRef}>
@@ -82,7 +92,7 @@ export default function DatePicker({ value, onChange, ariaLabel }: { value: stri
       <span className={selectedDate ? "" : "date-picker-placeholder"}>{selectedDate ? dateFormatter.format(selectedDate) : "dd/mm/yyyy"}</span>
       <CalendarDays size={15} aria-hidden="true" />
     </button>
-    {open && <section className="date-picker-popover" style={popoverStyle} role="dialog" aria-label={ariaLabel}>
+    {open && typeof document !== "undefined" && createPortal(<section ref={popoverRef} className="date-picker-popover" style={popoverStyle} role="dialog" aria-label={ariaLabel}>
       <header className="date-picker-header">
         <button type="button" aria-label="Tháng trước" onClick={() => changeMonth(-1)}><ChevronLeft size={17} /></button>
         <b>{monthFormatter.format(new Date(visibleYear, visibleMonth, 1))}</b>
@@ -99,6 +109,6 @@ export default function DatePicker({ value, onChange, ariaLabel }: { value: stri
         })}
       </div>
       <footer className="date-picker-footer"><button type="button" className="date-picker-clear" onClick={() => { onChange(""); setOpen(false); }}>Xóa ngày</button><button type="button" className="date-picker-today" onClick={() => { const today = new Date(); onChange(toDateValue(today)); setVisibleMonth(today.getMonth()); setVisibleYear(today.getFullYear()); setOpen(false); }}>Hôm nay</button></footer>
-    </section>}
+    </section>, document.body)}
   </div>;
 }

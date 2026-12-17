@@ -1507,12 +1507,23 @@ export function LegacyExamQuestionsPage() {
                         tabIndex={-1}
                         onChange={(event) => chooseAudioFile(event.currentTarget.files?.[0])}
                       />
-                      {libraryAudios.length > 0 && <label className="question-audio-library-picker">Hoặc chọn audio đã có
-                        <select aria-label="Chọn audio từ thư viện môn học" value={selectedLibraryAudio?.url ?? ""} onChange={(event) => { const selected = libraryAudios.find((asset) => asset.url === event.currentTarget.value) ?? null; setSelectedLibraryAudio(selected); setPendingAudio(null); setAudioRemoved(false); setAudioUploadError(""); }}>
-                          <option value="">Audio đang gắn / tải tệp mới</option>
-                          {libraryAudios.map((asset) => <option key={asset.id} value={asset.url}>{asset.fileName} · {asset.usageCount} câu hỏi</option>)}
-                        </select>
-                      </label>}
+                      {libraryAudios.length > 0 && <div className="question-audio-library-picker">
+                        <span>Hoặc chọn audio đã có</span>
+                        <DropdownSelect
+                          ariaLabel="Chọn audio từ thư viện môn học"
+                          className="dropdown-field"
+                          value={selectedLibraryAudio?.url ?? ""}
+                          placeholder="Audio đang gắn / tải tệp mới"
+                          options={libraryAudios.map((asset) => ({ value: asset.url, label: `${asset.fileName} · ${asset.usageCount} câu hỏi` }))}
+                          onChange={(value) => {
+                            const selected = libraryAudios.find((asset) => asset.url === value) ?? null;
+                            setSelectedLibraryAudio(selected);
+                            setPendingAudio(null);
+                            setAudioRemoved(false);
+                            setAudioUploadError("");
+                          }}
+                        />
+                      </div>}
                       <input
                         className="sr-only"
                         type="checkbox"
