@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Check, ChevronLeft, ChevronRight, FileQuestion, LoaderCircle, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, FileQuestion, LoaderCircle, Pencil, Plus, Search, Trash2, X } from "@/lib/icons";
 import DropdownSelect from "@/components/DropdownSelect";
 import Portal from "@/components/exam/Portal";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";

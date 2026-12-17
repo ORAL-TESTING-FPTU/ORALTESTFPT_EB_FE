@@ -5,15 +5,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft, BookOpen, Check, ChevronRight, Clock3, FileQuestion,
-  ListChecks, LoaderCircle, Plus, Search, Sparkles, X,
-} from "lucide-react";
+  ArrowLeft, BookOpen, Check, Clock3, FileQuestion,
+  ListChecks, LoaderCircle, Plus, Search, Sparkles, Trash2, X,
+} from "@/lib/icons";
 import DropdownSelect, { type DropdownOption } from "@/components/DropdownSelect";
-import WorkspaceSidebar, { type WorkspaceAccount } from "@/components/WorkspaceSidebar";
-import NotificationBell from "@/components/NotificationBell";
-import GlobalFeatureSearch from "@/components/GlobalFeatureSearch";
+import type { WorkspaceAccount } from "@/components/WorkspaceSidebar";
+import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
+import styles from "./configure-exam.module.css";
 import { ApiError, apiFetch } from "@/lib/api";
-import { clearSessionAccount, getCachedSessionAccount, getSessionAccount } from "@/lib/session";
+import { getCachedSessionAccount, getSessionAccount } from "@/lib/session";
 import ExamExportMenu from "@/components/exam/ExamExportMenu";
 import ExamLifecycleBar from "@/components/exam/ExamLifecycleBar";
 import { isExamLocked, lifecycleErrors, lockedMessage } from "@/lib/exam-lifecycle";
@@ -40,6 +40,40 @@ function sectionItems(template: ExamBuilderTemplate): SourceQuestion[] {
   return template.parts.flatMap((part) => part.sections.flatMap((section) =>
     section.items.map((item) => ({ item, section, partId: part.id, partNo: part.partNo, partTitle: part.title, formTitle: `${template.courseCode} · ${template.formNo}` })),
   ));
+}
+
+function orderedSections(sections: BuilderSection[]) {
+  return [...sections].sort((left, right) => left.orderNo - right.orderNo || left.code.localeCompare(right.code, "vi", { numeric: true }));
+}
+
+function isPartQuestionSection(section: BuilderSection, partNo?: number) {
+  return Boolean(section.isPartQuestionSection || (
+    section.title.trim().toLowerCase() === "questions" &&
+    /^P\d+$/i.test(section.code.trim()) &&
+    (partNo === undefined || section.code.trim().toUpperCase() === `P${partNo}`)
+  ));
+}
+
+function sectionDocumentTitle(section: BuilderSection) {
+  const code = section.code.trim();
+  const title = section.title.trim().replace(/^section\s+/i, "");
+  const escapedCode = code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const suffix = title.replace(new RegExp(`^${escapedCode}(?:\\s*[-–—:·]\\s*|\\s+)?`, "i"), "").trim();
+  return suffix ? `${code} – ${suffix}` : code;
+}
+
+function instructionText(value: string) {
+  return value
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(?:p|div|li|h[1-6])\s*>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .trim();
 }
 
 function sameStimulus(left: BuilderStimulus, right: BuilderStimulus) {
@@ -80,6 +114,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
   const [selectionProgress, setSelectionProgress] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerMode, setPickerMode] = useState<"exam" | "bank">("exam");
+  const [pickerSectionId, setPickerSectionId] = useState<number | null>(null);
   const [bankQuestions, setBankQuestions] = useState<BankQuestion[]>([]);
   const [sourceForms, setSourceForms] = useState<ExamBuilderList["data"]>([]);
   const [sourceFormId, setSourceFormId] = useState("");
@@ -91,6 +126,8 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
   const [sourcePartId, setSourcePartId] = useState("");
   const [addingItemId, setAddingItemId] = useState<number | null>(null);
   const [previewQuestion, setPreviewQuestion] = useState<BuilderItem | null>(null);
+  const [pendingDeleteItem, setPendingDeleteItem] = useState<{ item: BuilderItem; sectionCode: string } | null>(null);
+  const [deletingItem, setDeletingItem] = useState(false);
 
   const loadTemplate = useCallback(async ({ quiet = false }: { quiet?: boolean } = {}) => {
     if (!Number.isInteger(formId) || formId <= 0) {
@@ -137,21 +174,31 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [previewQuestion]);
 
+  useEffect(() => {
+    if (!selectedSectionId) return;
+    const frame = window.requestAnimationFrame(() => {
+      document.querySelector(`[data-config-section="${selectedSectionId}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [selectedSectionId]);
+
   const selectedSection = template?.parts.flatMap((part) => part.sections).find((section) => section.id === selectedSectionId) ?? null;
-  const selectedPart = template?.parts.find((part) => part.sections.some((section) => section.id === selectedSectionId)) ?? null;
+  const pickerSection = template?.parts.flatMap((part) => part.sections).find((section) => section.id === pickerSectionId) ?? selectedSection;
   const questionCount = template?.parts.reduce((sum, part) => sum + part.sections.reduce((sectionSum, section) => sectionSum + section.items.length, 0), 0) ?? 0;
+  const isSectionAtLimit = (section: BuilderSection) => Boolean((section.templateSectionId || isPartQuestionSection(section)) && section.items.length >= Math.max(0, Number(section.questionCount) || 0));
   const sourceFormOptions: DropdownOption[] = sourceForms.map((form) => ({ value: String(form.id), label: `${form.courseCode} · ${form.formNo} — ${form.title}` }));
   const sourcePartOptions: DropdownOption[] = [{ value: "", label: "Tất cả phần thi" }, ...(sourceTemplate?.parts ?? []).map((part) => ({ value: String(part.id), label: `Phần ${String(part.partNo).padStart(2, "0")} · ${part.title}` }))];
   const visibleBankQuestions = useMemo(() => bankQuestions.filter((question) => {
-    const allowed = selectedSection?.allowedQuestionFormats ?? [];
+    const allowed = pickerSection?.allowedQuestionFormats ?? [];
     return (!allowed.length || allowed.includes(question.questionFormatCode)) &&
       `${question.promptText ?? ""} ${question.questionFormatCode} ${skillNames[question.skillTag]}`.toLowerCase().includes(pickerQuery.trim().toLowerCase());
-  }), [bankQuestions, selectedSection, pickerQuery]);
-  const sourceQuestions = useMemo(() => sourceTemplate && selectedSection
-    ? sectionItems(sourceTemplate).filter(({ item, section, partId }) => section.id !== selectedSection.id &&
+  }), [bankQuestions, pickerSection, pickerQuery]);
+  const sourceQuestions = useMemo(() => sourceTemplate && pickerSection
+    ? sectionItems(sourceTemplate).filter(({ item, section, partId }) => section.id !== pickerSection.id &&
       (!sourcePartId || String(partId) === sourcePartId) &&
+      (!(pickerSection.allowedQuestionFormats?.length) || Boolean(item.questionFormatCode && pickerSection.allowedQuestionFormats.includes(item.questionFormatCode))) &&
       `${item.promptText ?? ""} ${item.itemNo} ${skillNames[item.skillTag]} ${typeNames[item.type]} ${section.code}`.toLowerCase().includes(pickerQuery.trim().toLowerCase()))
-    : [], [sourceTemplate, selectedSection, sourcePartId, pickerQuery]);
+    : [], [sourceTemplate, pickerSection, sourcePartId, pickerQuery]);
 
   async function loadSourceForm(id: number) {
     setSourceLoading(true);
@@ -166,8 +213,27 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
     }
   }
 
-  async function openPicker() {
-    if (!selectedSection) return;
+  async function ensurePartQuestionSection(partId: number): Promise<BuilderSection | null> {
+    const part = template?.parts.find((entry) => entry.id === partId);
+    if (!part || part.sections.some((section) => !isPartQuestionSection(section, part.partNo))) return null;
+    const existing = part.sections.find((section) => isPartQuestionSection(section, part.partNo));
+    if (existing) return existing;
+    try {
+      const created = await apiFetch<BuilderSection>(`/api/v1/parts/${partId}/question-section`, { method: "POST" });
+      const target: BuilderSection = { ...created, isPartQuestionSection: true, questionCount: Number(created.questionCount ?? part.questionCount ?? 0), allowedQuestionFormats: created.allowedQuestionFormats ?? part.allowedQuestionFormats ?? [], stimuli: created.stimuli ?? [], items: created.items ?? [], prompts: created.prompts ?? [] };
+      setTemplate((current) => current ? { ...current, parts: current.parts.map((entry) => entry.id === partId && !entry.sections.some((section) => section.id === target.id) ? { ...entry, sections: [...entry.sections, target] } : entry) } : current);
+      return target;
+    } catch (cause) {
+      setError(errorMessage(cause));
+      return null;
+    }
+  }
+
+  async function openPicker(sectionId = selectedSectionId, targetOverride?: BuilderSection) {
+    const target = targetOverride ?? template?.parts.flatMap((part) => part.sections).find((section) => section.id === sectionId);
+    if (!target) return;
+    setSelectedSectionId(target.id);
+    setPickerSectionId(target.id);
     setPickerOpen(true);
     setPickerQuery("");
     setSourcePartId("");
@@ -194,8 +260,11 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
     }
   }
 
-  async function openBankPicker() {
-    if (!selectedSection || !template) return;
+  async function openBankPicker(sectionId = selectedSectionId, targetOverride?: BuilderSection) {
+    const target = targetOverride ?? template?.parts.flatMap((part) => part.sections).find((section) => section.id === sectionId);
+    if (!target || !template) return;
+    setSelectedSectionId(target.id);
+    setPickerSectionId(target.id);
     setPickerMode("bank");
     setPickerOpen(true);
     setPickerQuery("");
@@ -206,7 +275,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
       const subjects = await apiFetch<Array<{ id: number; code: string }>>("/api/v1/subjects");
       const subject = subjects.find((entry) => entry.code.toUpperCase() === template.courseCode.toUpperCase());
       if (!subject) throw new Error("Không tìm thấy môn học của bộ đề để mở kho câu hỏi.");
-      const allowed = selectedSection.allowedQuestionFormats ?? [];
+      const allowed = target.allowedQuestionFormats ?? [];
       const codes = allowed.length ? allowed : [""];
       const resultSets = await Promise.all(codes.map(async (formatCode) => {
         const all: BankQuestion[] = [];
@@ -229,17 +298,17 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
   }
 
   async function addBankQuestion(question: BankQuestion) {
-    if (!selectedSection) return;
-    if (selectedSection.templateSectionId && selectedSection.items.length > 0) {
-      setSourceError("Section trong template chỉ được có một câu hỏi.");
+    const target = template?.parts.flatMap((part) => part.sections).find((section) => section.id === pickerSectionId);
+    if (!target) return;
+    if (isSectionAtLimit(target)) {
+      setSourceError("Section đã đủ số câu hỏi theo template.");
       return;
     }
     setBusy(true);
     setAddingItemId(question.id);
     setSourceError("");
     try {
-      await apiFetch(`/api/v1/sections/${selectedSection.id}/items/from-question-bank/${question.id}`, { method: "POST" });
-      setNotice(`Đã sao chép câu hỏi #${question.id} (${question.questionFormatCode}) vào Section ${selectedSection.code}. Câu gốc trong kho không thay đổi.`);
+      await apiFetch(`/api/v1/sections/${target.id}/items/from-question-bank/${question.id}`, { method: "POST" });
       setPickerOpen(false);
       await loadTemplate({ quiet: true });
     } catch (cause) {
@@ -250,7 +319,25 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
     }
   }
 
-  async function runAutomaticSelection(sectionIds: number[]) {
+  async function deleteQuestionFromExam() {
+    if (!pendingDeleteItem || deletingItem) return;
+    const { item, sectionCode } = pendingDeleteItem;
+    setDeletingItem(true);
+    setError("");
+    try {
+      await apiFetch<void>(`/api/v1/items/${item.id}`, { method: "DELETE" });
+      setPendingDeleteItem(null);
+      setPreviewQuestion((current) => current?.id === item.id ? null : current);
+      await loadTemplate({ quiet: true });
+      setNotice(`Đã xóa câu ${item.itemNo} khỏi Section ${sectionCode}. Câu gốc trong kho câu hỏi vẫn được giữ.`);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setDeletingItem(false);
+    }
+  }
+
+  async function runAutomaticSelection(sectionIds: number[], sectionOverrides: BuilderSection[] = []) {
     if (!template || busy || !sectionIds.length) return;
     setBusy(true);
     setError("");
@@ -268,13 +355,13 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
       const activeCodes = new Set(formatGroups.flatMap((group) => group.formats
         .filter((format) => format.isActive !== false && (!format.status || format.status === "ACTIVE"))
         .map((format) => format.code)));
-      const sections = template.parts.flatMap((part) => part.sections).filter((section) => sectionIds.includes(section.id));
+      const sections = sectionIds.map((id) => sectionOverrides.find((section) => section.id === id) ?? template.parts.flatMap((part) => part.sections).find((section) => section.id === id)).filter((section): section is BuilderSection => Boolean(section));
       const alreadyFilled = sections.filter((section) => section.items.length > 0).length;
-      const emptySections = sections.filter((section) => section.items.length === 0);
+      const sectionsToFill = sections.filter((section) => section.items.length < Math.max(0, Number(section.questionCount) || 0));
 
-      for (const [sectionIndex, section] of emptySections.entries()) {
-        setSelectionProgress(`Đang tìm câu phù hợp · ${section.code} · ${sectionIndex + 1}/${emptySections.length}`);
-        const remaining = section.items.length === 0 ? 1 : 0;
+      for (const [sectionIndex, section] of sectionsToFill.entries()) {
+        setSelectionProgress(`Đang tìm câu phù hợp · ${section.code} · ${sectionIndex + 1}/${sectionsToFill.length}`);
+        const remaining = Math.max(0, Number(section.questionCount) - section.items.length);
         if (!remaining) continue;
         const allowed = section.allowedQuestionFormats ?? [];
         const codes = (allowed.length ? allowed : [...activeCodes]).filter((code) => activeCodes.has(code));
@@ -297,7 +384,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
           const swapIndex = Math.floor(Math.random() * (index + 1));
           [candidates[index], candidates[swapIndex]] = [candidates[swapIndex]!, candidates[index]!];
         }
-        setSelectionProgress(`Đang đưa câu hỏi vào ${section.code} · ${sectionIndex + 1}/${emptySections.length}`);
+        setSelectionProgress(`Đang đưa câu hỏi vào ${section.code} · ${sectionIndex + 1}/${sectionsToFill.length}`);
         let addedToSection = 0;
         let rejectedCandidates = 0;
         let lastCandidateError = "";
@@ -322,9 +409,9 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
       }
       await loadTemplate({ quiet: true });
       const messages = ["Đã thêm " + addedCount + " câu ngẫu nhiên vào " + updatedSections + " section."];
-      if (alreadyFilled) messages.push(alreadyFilled + " section đã có câu và được giữ nguyên.");
+      if (alreadyFilled) messages.push(alreadyFilled + " section đã có câu; hệ thống chỉ bổ sung số câu còn thiếu.");
       if (shortages.length) messages.push("Chưa đủ câu: " + shortages.join("; ") + ".");
-      if (!addedCount && !shortages.length) messages[0] = "Các section đều đã có một câu.";
+      if (!addedCount && !shortages.length) messages[0] = "Các section đã đủ số câu theo template.";
       setNotice(messages.join(" "));
     } catch (cause) {
       await loadTemplate({ quiet: true });
@@ -337,9 +424,10 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
   }
 
   async function copyQuestion(source: SourceQuestion) {
-    if (!template || !selectedSection) return;
-    if (selectedSection.templateSectionId && selectedSection.items.length > 0) {
-      setSourceError("Section trong template chỉ được có một câu hỏi.");
+    const target = template?.parts.flatMap((part) => part.sections).find((section) => section.id === pickerSectionId);
+    if (!template || !target) return;
+    if (isSectionAtLimit(target)) {
+      setSourceError("Section đã đủ số câu hỏi theo template.");
       return;
     }
     setBusy(true);
@@ -356,7 +444,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
         ...(source.item.hostStimulusId ? [source.item.hostStimulusId] : []),
         ...source.item.stimuli.map(({ stimulusId }) => stimulusId),
       ]);
-      const targetStimuli = [...selectedSection.stimuli];
+      const targetStimuli = [...target.stimuli];
 
       for (const sourceStimulusId of sourceStimulusIds) {
         const sourceStimulus = linkedStimuli.get(sourceStimulusId);
@@ -367,7 +455,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
           continue;
         }
         const nextOrderNo = Math.max(0, ...targetStimuli.map((stimulus) => stimulus.orderNo)) + 1;
-        const createdStimulus = await apiFetch<BuilderStimulus>(`/api/v1/sections/${selectedSection.id}/stimuli`, {
+        const createdStimulus = await apiFetch<BuilderStimulus>(`/api/v1/sections/${target.id}/stimuli`, {
           method: "POST",
           body: JSON.stringify(stimulusPayload(sourceStimulus, nextOrderNo)),
         });
@@ -376,14 +464,15 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
         stimulusMap.set(sourceStimulusId, createdStimulus.id);
       }
 
-      const nextItemNo = Math.max(0, ...selectedSection.items.map((item) => item.itemNo)) + 1;
-      const created = await apiFetch<{ id: number }>(`/api/v1/sections/${selectedSection.id}/items`, {
+      const nextItemNo = Math.max(0, ...target.items.map((item) => item.itemNo)) + 1;
+      const created = await apiFetch<{ id: number }>(`/api/v1/sections/${target.id}/items`, {
         method: "POST",
         body: JSON.stringify({
           itemNo: nextItemNo,
           type: source.item.type,
           skillTag: source.item.skillTag,
           questionType: source.item.questionType,
+          questionFormatCode: source.item.questionFormatCode,
           responseMode: source.item.responseMode,
           promptText: source.item.promptText,
           blankPrefix: source.item.blankPrefix,
@@ -411,7 +500,6 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
         });
       }
 
-      setNotice(`Đã sao chép câu ${source.item.itemNo} và đáp án vào Section ${selectedSection.code}.`);
       setPickerOpen(false);
       await loadTemplate({ quiet: true });
     } catch (cause) {
@@ -423,22 +511,10 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
     }
   }
 
-  async function logout() {
-    try { await apiFetch<void>("/api/session/logout", { method: "POST" }); }
-    finally { clearSessionAccount(); router.replace("/login"); router.refresh(); }
-  }
-
   return (
-    <div className="app-shell">
-      <WorkspaceSidebar account={account} active="exams" onLogout={() => void logout()} />
-      <main className="main-area">
-        <header className="topbar">
-          <div className="breadcrumbs"><Link href="/exam-forms">Bộ đề thi</Link><ChevronRight size={14} /><b>{template?.courseCode} · {template?.formNo}</b></div>
-          <div className="topbar-actions"><GlobalFeatureSearch role={account?.role ?? "LECTURER"} /><NotificationBell role={account?.role ?? ""} email={account?.email ?? ""} /><div className="top-avatar" title={account?.fullName}>{account?.fullName.split(/\s+/).map((part) => part[0]).slice(-2).join("").toUpperCase() || "U"}</div></div>
-        </header>
-
-        <div className="exam-builder-wrap">
-          <div className="builder-back-row"><Link className="builder-back" href="/exam-forms"><ArrowLeft size={15} />Quay lại danh sách bộ đề</Link><span><span className="connection-dot online" />Cấu hình template</span></div>
+    <div className={`app-shell ${styles.shell}`}>
+      <main className={`main-area ${styles.mainArea}`}>
+        <div className={`exam-builder-wrap ${styles.page}`}>
           {error && <div className="api-error" role="alert">{error}</div>}
           {notice && <div className={`management-notice${busy && selectionProgress ? " is-selecting" : ""}`} role="status" aria-live="polite">
             {busy && selectionProgress ? <span className="selection-progress-icon" aria-hidden="true"><Sparkles size={16} /></span> : <Sparkles size={15} />}
@@ -447,15 +523,25 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
           </div>}
 
           {loading ? <div className="builder-loading"><LoaderCircle size={20} />Đang tải template đề thi...</div> : template ? <>
-            <section className="builder-heading">
-              <div><div className="eyebrow"><span className="eyebrow-dot" />{template.courseCode} <span className="eyebrow-separator">/</span> CẤU HÌNH ĐỀ</div><h1>{template.title}</h1><p>{template.formNo} · {template.parts.length} phần thi · {questionCount} câu hỏi đã xếp</p></div>
-              <div className="builder-actions">{account && <ExamExportMenu examFormId={template.id} formNo={template.formNo} role={account.role} approvedRevisionNo={template.approvedRevisionNo} />}<button className="secondary-button auto-pick-button" onClick={() => void runAutomaticSelection(template.parts.flatMap((part) => part.sections.map((section) => section.id)))} disabled={busy || isExamLocked(template.status ?? "DRAFT")} title={isExamLocked(template.status ?? "DRAFT") ? lockedMessage(template.status ?? "DRAFT") : undefined}><Sparkles size={15} />{busy ? "Đang chọn..." : "Tự động chọn"}</button></div>
-            </section>
+            {account ? <ExamLifecycleBar
+              examFormId={template.id}
+              status={template.status ?? "DRAFT"}
+              approvedRevisionNo={template.approvedRevisionNo}
+              role={account.role}
+              toolbar
+              leadingContent={<Link className={styles.toolbarBack} href="/exam-forms" aria-label="Quay lại danh sách bộ đề" title="Quay lại danh sách bộ đề"><ArrowLeft size={17} /></Link>}
+              onChanged={(next, message) => { setTemplate((current) => current ? { ...current, status: next.status, approvedRevisionNo: next.approvedRevisionNo } : current); setNotice(message); }}
+              extraActions={<div className={styles.toolbarExtras}><ExamExportMenu examFormId={template.id} formNo={template.formNo} role={account.role} approvedRevisionNo={template.approvedRevisionNo} /><button className="secondary-button auto-pick-button" onClick={() => void runAutomaticSelection(template.parts.flatMap((part) => part.sections.map((section) => section.id)))} disabled={busy || isExamLocked(template.status ?? "DRAFT")} title={isExamLocked(template.status ?? "DRAFT") ? lockedMessage(template.status ?? "DRAFT") : undefined}><Sparkles size={15} />{busy ? "Đang chọn..." : "Tự động chọn"}</button></div>}
+            >
+              <div className={styles.toolbarTitle}><h1>{template.title}</h1><p>{template.formNo} · {template.parts.length} phần thi · {questionCount} câu hỏi đã xếp</p></div>
+            </ExamLifecycleBar> : <section className={`builder-heading ${styles.heading}`}>
+              <Link className={styles.toolbarBack} href="/exam-forms" aria-label="Quay lại danh sách bộ đề" title="Quay lại danh sách bộ đề"><ArrowLeft size={17} /></Link>
+              <div><h1>{template.title}</h1><p>{template.formNo} · {template.parts.length} phần thi · {questionCount} câu hỏi đã xếp</p></div>
+              <div className="builder-actions"><button className="secondary-button auto-pick-button" onClick={() => void runAutomaticSelection(template.parts.flatMap((part) => part.sections.map((section) => section.id)))} disabled={busy || isExamLocked(template.status ?? "DRAFT")} title={isExamLocked(template.status ?? "DRAFT") ? lockedMessage(template.status ?? "DRAFT") : undefined}><Sparkles size={15} />{busy ? "Đang chọn..." : "Tự động chọn"}</button></div>
+            </section>}
 
-            {account && <ExamLifecycleBar examFormId={template.id} status={template.status ?? "DRAFT"} approvedRevisionNo={template.approvedRevisionNo} role={account.role} onChanged={(next, message) => { setTemplate((current) => current ? { ...current, status: next.status, approvedRevisionNo: next.approvedRevisionNo } : current); setNotice(message); }} />}
-
-            <section className="builder-workspace">
-              <aside className="builder-outline">
+            <section className={`builder-workspace ${styles.workspace}`}>
+              <aside className={`builder-outline ${styles.outline}`}>
                 <div className="builder-outline-header">
                   <div>
                     <span className="modal-kicker">
@@ -471,19 +557,19 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
                   <p>Cấu trúc chỉ đọc vì bộ đề này chưa liên kết template.</p>
                 )}
                 <div className="builder-outline-scroll">
-                  {template.parts.map((part) => (
+                  {[...template.parts].sort((left, right) => left.partNo - right.partNo).map((part) => (
                     <div className="builder-part-group" key={part.id}>
                       <div className="builder-part-title">
                         <span>{String(part.partNo).padStart(2, "0")}</span>
                         <div>
                           <b>{part.title}</b>
                           <small>
-                            {part.sections.length} section · {Math.round(part.timeLimitSec / 60)} phút
+                            {part.sections.filter((section) => !isPartQuestionSection(section, part.partNo)).length} section · {Math.round(part.timeLimitSec / 60)} phút
                           </small>
                         </div>
                       </div>
                       <div className="builder-section-list">
-                        {part.sections.map((section) => (
+                        {orderedSections(part.sections).filter((section) => !isPartQuestionSection(section, part.partNo)).map((section) => (
                           <div className="builder-section-row" key={section.id}>
                             <button
                               type="button"
@@ -505,14 +591,48 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
                 <div className="builder-outline-footer"><span><ListChecks size={15} />Tổng câu đã xếp</span><b>{questionCount}</b></div>
               </aside>
 
-              <section className="builder-canvas">
-                {selectedSection && selectedPart ? <>
-                  <div className="builder-section-heading"><div><div className="builder-section-crumb">Phần {selectedPart.partNo} <ChevronRight size={12} /> Section {selectedSection.code}</div><h2>{selectedSection.title}</h2><p>{selectedSection.instructions}</p></div><div className="builder-section-metrics"><span><Clock3 size={14} />{Math.round(selectedSection.timeLimitSec / 60)} phút</span><span><FileQuestion size={14} />{selectedSection.items.length} câu</span><b>{Number(selectedSection.maxPoints).toLocaleString("vi-VN")} điểm</b></div></div>
-                  <div className="builder-question-toolbar"><div><h3>Câu hỏi trong section</h3><span>{selectedSection.items.length} / 1 câu đã xếp</span></div><div className="builder-actions"><button className="secondary-button auto-pick-button" onClick={() => void runAutomaticSelection([selectedSection.id])} disabled={busy || isExamLocked(template.status ?? "DRAFT")}><Sparkles size={14} />{busy ? "Đang chọn..." : "Tự động"}</button><button className="secondary-button" onClick={() => void openBankPicker()} disabled={busy || isExamLocked(template.status ?? "DRAFT") || Boolean(selectedSection.templateSectionId && selectedSection.items.length)} title={selectedSection.templateSectionId && selectedSection.items.length ? "Section trong template chỉ được có một câu hỏi." : isExamLocked(template.status ?? "DRAFT") ? lockedMessage(template.status ?? "DRAFT") : undefined}><BookOpen size={15} />Từ kho môn học</button><button className="primary-button" onClick={() => { setPickerMode("exam"); void openPicker(); }} disabled={busy || isExamLocked(template.status ?? "DRAFT") || Boolean(selectedSection.templateSectionId && selectedSection.items.length)} title={selectedSection.templateSectionId && selectedSection.items.length ? "Section trong template chỉ được có một câu hỏi." : isExamLocked(template.status ?? "DRAFT") ? lockedMessage(template.status ?? "DRAFT") : undefined}><Plus size={15} />Từ đề khác</button></div></div>
-                  <div className="builder-question-list">{selectedSection.items.map((item, index) => <article className="builder-question-card is-clickable" key={item.id} role="button" tabIndex={0} aria-label={`Xem chi tiết câu ${item.itemNo}`} onClick={() => setPreviewQuestion(item)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewQuestion(item); } }}><span className="builder-question-number">{String(index + 1).padStart(2, "0")}</span><div className={`question-icon ${item.type.toLowerCase()}`}><FileQuestion size={16} /></div><div className="builder-question-copy"><div className="builder-question-meta"><span>{typeNames[item.type]}</span><i />{skillNames[item.skillTag]}<i />{item.unit ? `Unit ${item.unit.unitNo}` : "Chưa gắn Unit"}</div><p>{item.promptText || "Câu hỏi chưa có nội dung hiển thị."}</p><div className="builder-answer-preview">{item.answerKeys.length ? <><Check size={12} />{item.answerKeys[0].fullMarkAnswer}</> : <span>Chưa có đáp án mẫu</span>}</div></div><span className="builder-question-points">{Number(item.maxPoints).toLocaleString("vi-VN")} điểm</span></article>)}
-                    {selectedSection.items.length === 0 && <div className="builder-empty"><div><FileQuestion size={21} /></div><b>Section chưa có câu hỏi</b><span>Chọn câu hỏi từ kho đề để thêm vào template này.</span></div>}
-                  </div>
-                </> : <div className="builder-empty"><div><ListChecks size={21} /></div><b>Template chưa có section</b><span>Đề thi hiện chưa có section để xếp câu hỏi.</span></div>}
+              <section className={`builder-canvas exam-document-workspace ${styles.canvas}`}>
+                {template.parts.length ? <article className={`exam-document-page ${styles.document}`}>
+                  <header className="exam-document-title"><h2>{template.title}</h2><p>{template.courseCode} · {template.formNo} · {template.testingMinutes} phút</p></header>
+                  {[...template.parts].sort((left, right) => left.partNo - right.partNo).map((part) => <section className="exam-document-part" key={part.id}>
+                    <header className="exam-document-part-heading"><div><h2>Part {part.partNo} – {part.title}</h2><small>{Math.round(part.timeLimitSec / 60)} phút · {part.weightPct}%</small></div></header>
+                    {part.description && instructionText(part.description) && <p className="exam-document-instructions"><b>Instructions: </b>{instructionText(part.description)}</p>}
+                    {orderedSections(part.sections).filter((section) => !isPartQuestionSection(section, part.partNo)).map((section) => {
+                      const atLimit = isSectionAtLimit(section);
+                      const limit = section.templateSectionId ? Math.max(0, Number(section.questionCount) || 0) : null;
+                      const locked = busy || isExamLocked(template.status ?? "DRAFT");
+                      return <section className={`exam-document-section${section.id === selectedSectionId ? " is-selected" : ""}`} key={section.id} data-config-section={section.id} onClick={() => setSelectedSectionId(section.id)}>
+                        <header className="exam-document-section-heading"><div><h3>{sectionDocumentTitle(section)}</h3><small>{Math.round(section.timeLimitSec / 60)} phút · {Number(section.maxPoints).toLocaleString("vi-VN")} điểm</small></div><span>{section.items.length}{limit === null ? " câu" : ` / ${limit} câu`}</span></header>
+                        {section.instructions && instructionText(section.instructions) && <p className="exam-document-instructions"><b>Instructions: </b>{instructionText(section.instructions)}</p>}
+                        <div className="exam-document-section-actions">
+                          <span>{section.items.length ? `${section.items.length} câu đã thêm` : "Chưa có câu hỏi"}</span>
+                          <div>
+                            <button type="button" className="secondary-button auto-pick-button" onClick={(event) => { event.stopPropagation(); setSelectedSectionId(section.id); void runAutomaticSelection([section.id]); }} disabled={locked || atLimit} title={atLimit ? "Section đã đủ số câu theo template." : undefined}><Sparkles size={14} />Tự động</button>
+                            <button type="button" className="secondary-button" onClick={(event) => { event.stopPropagation(); void openBankPicker(section.id); }} disabled={locked || atLimit} title={atLimit ? "Section đã đủ số câu theo template." : undefined}><BookOpen size={14} />Kho câu hỏi</button>
+                            <button type="button" className="secondary-button" onClick={(event) => { event.stopPropagation(); setPickerMode("exam"); void openPicker(section.id); }} disabled={locked || atLimit} title={atLimit ? "Section đã đủ số câu theo template." : undefined}><Plus size={14} />Đề khác</button>
+                          </div>
+                        </div>
+                        {section.items.length > 0 && <div className="exam-document-questions">{section.items.map((item, index) => <div className="exam-document-question-row" key={item.id}><article className="exam-document-question is-clickable" role="button" tabIndex={0} aria-label={`Xem chi tiết câu ${item.itemNo}`} onClick={(event) => { event.stopPropagation(); setPreviewQuestion(item); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewQuestion(item); } }}><span>{index + 1}.</span><div><p>{item.promptText || "Câu hỏi chưa có nội dung hiển thị."}</p><small>{typeNames[item.type]} · {skillNames[item.skillTag]}{item.unit ? ` · Unit ${item.unit.unitNo}` : ""}</small></div><b>{Number(item.maxPoints).toLocaleString("vi-VN")} điểm</b></article><button type="button" className="exam-document-question-delete" aria-label={`Xóa câu ${item.itemNo} khỏi đề`} title="Xóa câu khỏi đề" disabled={locked} onClick={(event) => { event.stopPropagation(); setPendingDeleteItem({ item, sectionCode: section.code }); }}><Trash2 size={14} /></button></div>)}</div>}
+                      </section>;
+                    })}
+                    {!part.sections.some((section) => !isPartQuestionSection(section, part.partNo)) && (() => {
+                      const target = part.sections.find((section) => isPartQuestionSection(section, part.partNo));
+                      const atLimit = target ? isSectionAtLimit(target) : Math.max(0, Number(part.questionCount) || 0) === 0;
+                      const locked = busy || isExamLocked(template.status ?? "DRAFT");
+                      return <>
+                        <div className="exam-document-section-actions">
+                          <span>{target?.items.length ? `${target.items.length} câu đã thêm` : "Chưa có câu hỏi"}{` · ${target?.items.length ?? 0} / ${Math.max(0, Number(part.questionCount) || 0)} câu`}</span>
+                          <div>
+                            <button type="button" className="secondary-button auto-pick-button" onClick={async (event) => { event.stopPropagation(); const section = target ?? await ensurePartQuestionSection(part.id); if (section) void runAutomaticSelection([section.id], [section]); }} disabled={locked || atLimit} title={atLimit ? `Part giới hạn ${Math.max(0, Number(part.questionCount) || 0)} câu theo template.` : undefined}><Sparkles size={14} />Tự động</button>
+                            <button type="button" className="secondary-button" onClick={async (event) => { event.stopPropagation(); const section = target ?? await ensurePartQuestionSection(part.id); if (section) void openBankPicker(section.id, section); }} disabled={locked || atLimit} title={atLimit ? `Part giới hạn ${Math.max(0, Number(part.questionCount) || 0)} câu theo template.` : undefined}><BookOpen size={14} />Kho câu hỏi</button>
+                            <button type="button" className="secondary-button" onClick={async (event) => { event.stopPropagation(); const section = target ?? await ensurePartQuestionSection(part.id); if (section) { setPickerMode("exam"); void openPicker(section.id, section); } }} disabled={locked || atLimit} title={atLimit ? `Part giới hạn ${Math.max(0, Number(part.questionCount) || 0)} câu theo template.` : undefined}><Plus size={14} />Đề khác</button>
+                          </div>
+                        </div>
+                        {target?.items.length ? <div className="exam-document-questions">{target.items.map((item, index) => <div className="exam-document-question-row" key={item.id}><article className="exam-document-question is-clickable" role="button" tabIndex={0} aria-label={`Xem chi tiết câu ${item.itemNo}`} onClick={() => setPreviewQuestion(item)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewQuestion(item); } }}><span>{index + 1}.</span><div><p>{item.promptText || "Câu hỏi chưa có nội dung hiển thị."}</p><small>{typeNames[item.type]} · {skillNames[item.skillTag]}{item.unit ? ` · Unit ${item.unit.unitNo}` : ""}</small></div><b>{Number(item.maxPoints).toLocaleString("vi-VN")} điểm</b></article><button type="button" className="exam-document-question-delete" aria-label={`Xóa câu ${item.itemNo} khỏi đề`} title="Xóa câu khỏi đề" disabled={locked} onClick={() => setPendingDeleteItem({ item, sectionCode: `Part ${part.partNo}` })}><Trash2 size={14} /></button></div>)}</div> : null}
+                      </>;
+                    })()}
+                  </section>)}
+                </article> : <div className="builder-empty"><div><ListChecks size={21} /></div><b>Template chưa có Part</b><span>Đề thi hiện chưa có cấu trúc để xếp câu hỏi.</span></div>}
               </section>
             </section>
           </> : <div className="builder-empty builder-page-empty"><div><FileQuestion size={21} /></div><b>Không tải được bộ đề</b><span>{error || "Kiểm tra lại bộ đề hoặc kết nối backend."}</span><button className="secondary-button" onClick={() => void loadTemplate()}>Thử lại</button></div>}
@@ -520,7 +640,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
       </main>
 
       {pickerOpen && <Portal><div className="modal-backdrop builder-picker-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setPickerOpen(false); }}><section className="question-modal builder-picker">
-        <div className="modal-header"><div><span className="modal-kicker">KHO CÂU HỎI</span><h2>Chọn câu cho Section {selectedSection?.code}</h2><p>Câu hỏi sẽ được sao chép vào đề; câu gốc trong kho vẫn giữ nguyên.</p></div><button className="icon-button" aria-label="Đóng" onClick={() => setPickerOpen(false)} disabled={busy}><X size={18} /></button></div>
+        <div className="modal-header"><div><span className="modal-kicker">KHO CÂU HỎI</span><h2>{pickerSection && isPartQuestionSection(pickerSection) ? `Chọn câu cho Part ${template?.parts.find((part) => part.sections.some((section) => section.id === pickerSection.id))?.partNo ?? ""}` : `Chọn câu cho Section ${pickerSection?.code}`}</h2><p>Câu hỏi sẽ được sao chép vào đề; câu gốc trong kho vẫn giữ nguyên.</p></div><button className="icon-button" aria-label="Đóng" onClick={() => setPickerOpen(false)} disabled={busy}><X size={18} /></button></div>
         <div className="picker-controls"><label className="picker-search"><Search size={15} /><input value={pickerQuery} onChange={(event) => setPickerQuery(event.target.value)} placeholder="Tìm theo nội dung, dạng câu hoặc kỹ năng..." /></label>{pickerMode === "exam" && <><DropdownSelect className="picker-form-select" ariaLabel="Chọn bộ đề nguồn" value={sourceFormId} options={sourceFormOptions} onChange={(value) => { const id = Number(value); setSourceFormId(value); setSourcePartId(""); setSourceTemplate(null); void loadSourceForm(id); }} disabled={pickerLoading || sourceFormOptions.length === 0} placeholder="Chọn bộ đề nguồn" /><DropdownSelect className="picker-part-select" ariaLabel="Lọc câu hỏi theo phần thi" value={sourcePartId} options={sourcePartOptions} onChange={setSourcePartId} disabled={sourceLoading || !sourceTemplate} /></>}</div>
         {sourceError && <div className="api-error" role="alert">{sourceError}</div>}
         {pickerLoading || (pickerMode === "exam" && sourceLoading) ? <div className="picker-loading"><LoaderCircle size={18} />Đang tải câu hỏi...</div> : <div className="picker-question-list">{pickerMode === "bank" ? visibleBankQuestions.map((question) => { const item = question.data.question ?? {}; const itemType = item.type ?? "QUESTION"; return <article className="picker-question-card" key={`bank-${question.id}`}><div className={`question-icon ${itemType.toLowerCase()}`}><FileQuestion size={16} /></div><div className="picker-question-copy"><div className="builder-question-meta"><span>Kho môn học</span><i />{question.questionFormatCode}</div><p>{question.promptText || "Câu hỏi chưa có nội dung hiển thị."}</p><div className="builder-question-meta"><span>{typeNames[itemType]}</span><i />{skillNames[question.skillTag]}<i />{item.unitId ? `Unit #${item.unitId}` : "Chưa gắn Unit"}<i />{Number(item.maxPoints ?? 0).toLocaleString("vi-VN")} điểm{item.imageUrl ? " · Có ảnh" : ""}{item.audioUrl ? " · Có audio" : ""}</div></div><button className="picker-add-button" onClick={() => void addBankQuestion(question)} disabled={busy}><span>{addingItemId === question.id ? <LoaderCircle size={14} className="spin" /> : <Plus size={14} />}</span>{addingItemId === question.id ? "Đang thêm" : "Thêm"}</button></article>; }) : sourceQuestions.map((source) => <article className="picker-question-card" key={`${source.formTitle}-${source.item.id}`}><div className={`question-icon ${source.item.type.toLowerCase()}`}><FileQuestion size={16} /></div><div className="picker-question-copy"><div className="builder-question-meta"><span>{source.formTitle}</span><i />Phần {source.partNo} · {source.partTitle}<i />Section {source.section.code}</div><p>{source.item.promptText || "Câu hỏi chưa có nội dung hiển thị."}</p><div className="builder-question-meta"><span>{typeNames[source.item.type]}</span><i />{skillNames[source.item.skillTag]}<i />{Number(source.item.maxPoints).toLocaleString("vi-VN")} điểm</div></div><button className="picker-add-button" onClick={() => void copyQuestion(source)} disabled={busy}><span>{addingItemId === source.item.id ? <LoaderCircle size={14} className="spin" /> : <Plus size={14} />}</span>{addingItemId === source.item.id ? "Đang thêm" : "Thêm"}</button></article>)}
@@ -528,6 +648,17 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
         </div>}
         <div className="picker-footer"><span><Sparkles size={13} />{pickerMode === "bank" ? "Câu trong kho được sao chép kèm đáp án, media và dữ liệu chấm; câu gốc không bị thay đổi." : "Sao chép cả câu hỏi và đáp án mẫu; câu nguồn không bị thay đổi."}</span><button className="secondary-button" onClick={() => setPickerOpen(false)} disabled={busy}>Đóng</button></div>
       </section></div></Portal>}
+      {pendingDeleteItem && <ConfirmDeleteDialog
+        title="Xóa câu hỏi khỏi đề?"
+        subject={`Câu ${pendingDeleteItem.item.itemNo} · Section ${pendingDeleteItem.sectionCode}`}
+        detail={pendingDeleteItem.item.promptText || "Câu hỏi chưa có nội dung hiển thị."}
+        description="Câu hỏi và đáp án liên kết sẽ bị gỡ khỏi bộ đề này."
+        warning="Câu gốc trong kho câu hỏi không bị xóa. Thao tác này không thể hoàn tác trong bộ đề."
+        confirmLabel="Xóa khỏi đề"
+        busy={deletingItem}
+        onCancel={() => setPendingDeleteItem(null)}
+        onConfirm={() => void deleteQuestionFromExam()}
+      />}
       {previewQuestion && <Portal><div className="modal-backdrop builder-preview-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreviewQuestion(null); }}><section className="question-modal builder-question-detail" role="dialog" aria-modal="true" aria-labelledby="builder-question-detail-title">
         <header className="modal-header"><div><span className="modal-kicker">CHI TIẾT CÂU HỎI · CHỈ XEM</span><h2 id="builder-question-detail-title">Câu {String(previewQuestion.itemNo).padStart(2, "0")}</h2><p>{previewQuestion.questionFormatCode ?? previewQuestion.questionType ?? typeNames[previewQuestion.type]}</p></div><button type="button" className="icon-button" aria-label="Đóng chi tiết câu hỏi" onClick={() => setPreviewQuestion(null)}><X size={18} /></button></header>
         <div className="builder-question-detail-scroll">

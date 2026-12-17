@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, ArrowUpRight, Scale, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Scale, ShieldCheck } from "@/lib/icons";
 import styles from "./LegalDocument.module.css";
 
 type LegalSection = { title: string; paragraphs: string[]; bullets?: string[] };
@@ -23,7 +23,7 @@ export default function LegalDocument({ kind, eyebrow, title, summary, updatedAt
           <Link className={styles.brand} href="/login" aria-label="OralBank — đăng nhập">
             <Image className={styles.brandLogo} src="/fpt-education-university.webp" alt="FPT Education — FPT University" width={1200} height={470} priority />
             <span className={styles.brandDivider} aria-hidden="true" />
-            <span className={styles.brandName}><strong>Oral<span>Bank</span></strong><small>ORAL TESTING</small></span>
+            <span className={styles.brandName}><strong>Oral<span>Bank</span></strong><small>Oral testing</small></span>
           </Link>
           <nav className={styles.nav} aria-label="Tài liệu pháp lý">
             <Link className={kind === "privacy" ? styles.active : ""} href="/privacy-policy">Quyền riêng tư</Link>
@@ -43,7 +43,7 @@ export default function LegalDocument({ kind, eyebrow, title, summary, updatedAt
             <p className={styles.summary}>{summary}</p>
           </div>
           <div className={styles.updated}>
-            <span>CẬP NHẬT LẦN CUỐI</span>
+            <span>Cập nhật lần cuối</span>
             <strong>{updatedAt}</strong>
           </div>
         </section>
@@ -51,7 +51,7 @@ export default function LegalDocument({ kind, eyebrow, title, summary, updatedAt
         <div className={styles.layout}>
           <aside className={styles.sidebar}>
             <div className={styles.toc}>
-              <p className={styles.sidebarTitle}>TRONG TÀI LIỆU</p>
+              <p className={styles.sidebarTitle}>Trong tài liệu</p>
               <nav aria-label="Mục lục">
                 {sections.map((section, index) => (
                   <a href={`#policy-section-${index + 1}`} key={section.title}>

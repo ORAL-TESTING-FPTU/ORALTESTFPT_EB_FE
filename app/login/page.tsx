@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Script from "next/script";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, LockKeyhole, Mail, Sparkles } from "lucide-react";
+import { Eye, EyeOff, LockKeyhole, Mail } from "@/lib/icons";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { clearSessionAccount, getSessionAccount } from "@/lib/session";
 
@@ -153,7 +153,7 @@ export default function LoginPage() {
     <main className="login-page">
       <section className="login-card" aria-labelledby="login-title">
         <div className="login-brand"><Image src="/fpt-education-university.webp" alt="FPT Education · FPT University" width={240} height={96} priority /></div>
-        <div className="login-eyebrow"><Sparkles size={14} /> ORAL EXAM WORKSPACE</div>
+        <div className="login-eyebrow">Oral exam workspace</div>
         <h1 id="login-title">Đăng nhập OralBank</h1>
         <p className="login-intro">Sử dụng tài khoản được cấp để quản lý kho câu hỏi và đề thi.</p>
         {googleClientId && <>
