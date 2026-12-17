@@ -40,7 +40,8 @@ export type BuilderItem = {
   wordTarget: number | null;
   responseTimeSec: number | null;
   maxPoints: number | string;
-  difficulty: "EASY" | "AVERAGE" | "CHALLENGING" | null;
+  difficulty: "EASY" | "AVERAGE" | "CHALLENGING" | "VERY_CHALLENGING" | null;
+  cognitiveLevel?: "RECOGNIZE" | "UNDERSTAND" | "APPLY" | "ADVANCED_APPLY" | null;
   target: string | null;
   scoringRuleId: number | null;
   imageUrl: string | null;
@@ -82,6 +83,8 @@ export type BuilderPart = {
 
 export type ExamBuilderTemplate = {
   id: number;
+  semesterId?: number | null;
+  semester?: { id: number; code: string; name: string; academicYear?: string | null } | null;
   templateId?: number | null;
   template?: { id: number; code: string; name: string } | null;
   courseCode: string;

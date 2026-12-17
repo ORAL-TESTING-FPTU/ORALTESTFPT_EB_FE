@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { apiErrorMessage, backendApiUrl, sessionCookieName, sessionCookieOptions } from "@/lib/server-auth";
 
-type QuickRole = "ADMIN" | "MANAGER";
+type QuickRole = "ADMIN" | "MANAGER" | "LECTURER";
 type LoginResponse = {
   token: string;
   expiresAt: string;
@@ -18,7 +18,7 @@ export async function GET() {
     return Boolean(process.env[`${prefix}_EMAIL`] && process.env[`${prefix}_PASSWORD`]);
   };
 
-  return NextResponse.json({ ADMIN: configured("ADMIN"), MANAGER: configured("MANAGER") }, {
+  return NextResponse.json({ ADMIN: configured("ADMIN"), MANAGER: configured("MANAGER"), LECTURER: configured("LECTURER") }, {
     headers: { "Cache-Control": "no-store" },
   });
 }
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json().catch(() => null) as { role?: unknown } | null;
-  if (body?.role !== "ADMIN" && body?.role !== "MANAGER") {
+  if (body?.role !== "ADMIN" && body?.role !== "MANAGER" && body?.role !== "LECTURER") {
     return NextResponse.json({ error: "Role đăng nhập nhanh không hợp lệ." }, { status: 400 });
   }
 

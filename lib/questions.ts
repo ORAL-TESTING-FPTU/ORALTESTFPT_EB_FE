@@ -1,6 +1,7 @@
 import type { QuestionFormatSnapshot } from "@/lib/question-formats";
 
-export type Difficulty = "EASY" | "AVERAGE" | "CHALLENGING";
+export type Difficulty = "EASY" | "AVERAGE" | "CHALLENGING" | "VERY_CHALLENGING";
+export type CognitiveLevel = "RECOGNIZE" | "UNDERSTAND" | "APPLY" | "ADVANCED_APPLY";
 export type ItemType = "BLANK" | "QUESTION" | "WRITING" | "REPRODUCTION" | "ROLE_PLAY" | "FOLLOW_UP";
 export type SkillTag = "VOCABULARY" | "GRAMMAR" | "READING" | "LISTENING" | "INTEGRATED" | "WRITING" | "SPEAKING";
 export type ResponseMode = "SPEAK_ALOUD" | "WRITE";
@@ -19,6 +20,7 @@ export type Question = {
   sectionId: number;
   points: number;
   difficulty: Difficulty | null;
+  cognitiveLevel?: CognitiveLevel | null;
   responseMode: ResponseMode;
   answer: string;
   answerKeyId: number | null;
@@ -78,6 +80,7 @@ export type ApiQuestionItem = {
   responseTimeSec: number | null;
   maxPoints: number | string;
   difficulty: Difficulty | null;
+  cognitiveLevel?: CognitiveLevel | null;
   target: string | null;
   scoringRuleId: number | null;
   imageUrl?: string | null;
@@ -129,6 +132,7 @@ export function toQuestion(
     sectionId: section.id,
     points: Number(item.maxPoints),
     difficulty: item.difficulty,
+    cognitiveLevel: item.cognitiveLevel ?? null,
     responseMode: item.responseMode,
     answer: answerKey?.fullMarkAnswer ?? "",
     answerKeyId: answerKey?.id ?? null,

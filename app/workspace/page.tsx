@@ -1,5 +1,8 @@
 import { redirect } from "next/navigation";
 
+// This alias must read the request query before redirecting to the workspace.
+export const instant = false;
+
 export default async function WorkspaceAliasPage({
   searchParams,
 }: {

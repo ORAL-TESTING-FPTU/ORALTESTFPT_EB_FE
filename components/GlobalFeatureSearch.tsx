@@ -3,16 +3,21 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Search } from "lucide-react";
+import GlobalSemesterSelector from "@/components/GlobalSemesterSelector";
 
 type Role = "ADMIN" | "MANAGER" | "LECTURER";
-type Feature = { label: string; description: string; href: string; keywords: string[]; adminOnly?: boolean };
+type Feature = { label: string; description: string; href: string; keywords: string[]; adminOnly?: boolean; managerAllowed?: boolean };
 
 const features: Feature[] = [
   { label: "Tổng quan", description: "Trang chính và thống kê", href: "/overview", keywords: ["dashboard", "home", "trang chủ"] },
   { label: "Môn học", description: "Chọn không gian môn học", href: "/", keywords: ["workspace", "subject", "chọn môn", "học phần"] },
-  { label: "Quản lý môn học", description: "Quản lý nhóm phân loại môn học", href: "/subject-management", keywords: ["nhóm môn", "phân loại môn", "subject category"], adminOnly: true },
+  { label: "Quản lý môn học", description: "Quản lý nhóm phân loại môn học", href: "/subject-management", keywords: ["nhóm môn", "phân loại môn", "subject category"], adminOnly: true, managerAllowed: true },
+  { label: "Học kỳ", description: "Quản lý học kỳ áp dụng cho template và bộ đề", href: "/semesters", keywords: ["semester", "năm học", "học kỳ"], adminOnly: true, managerAllowed: true },
+  { label: "Phân công giảng viên", description: "Gán giảng viên vào các môn học được phụ trách", href: "/lecturer-assignments", keywords: ["assign lecturer", "phân môn", "giảng viên", "môn phụ trách"], adminOnly: true, managerAllowed: true },
   { label: "Template đề thi", description: "Tạo và quản lý cấu trúc đề", href: "/templates", keywords: ["template", "mẫu đề", "đề mẫu"] },
-  { label: "Dạng câu hỏi", description: "Quản lý dạng và format câu hỏi", href: "/question-formats", keywords: ["format", "question type", "dạng con"] },
+  { label: "Loại câu hỏi", description: "Quản lý loại câu hỏi dùng trên toàn hệ thống", href: "/question-formats", keywords: ["moodle", "question type", "loại câu hỏi"], adminOnly: true, managerAllowed: true },
+  { label: "Dạng câu hỏi", description: "Cấu hình dạng dùng chung hoặc theo môn học", href: "/question-configurations", keywords: ["question configuration", "configuration", "dạng câu hỏi"], adminOnly: true, managerAllowed: true },
+  { label: "Rubric chấm bài", description: "Quản lý tiêu chí chấm bài theo môn học", href: "/rubrics", keywords: ["rubric", "grading", "tiêu chí chấm"], adminOnly: true, managerAllowed: true },
   { label: "Kho câu hỏi", description: "Tìm và quản lý câu hỏi", href: "/questions", keywords: ["ngân hàng câu hỏi", "question bank", "câu hỏi"] },
   { label: "Bộ đề thi", description: "Tạo đề và quản lý vòng đời đề", href: "/exam-forms", keywords: ["đề thi", "exam", "form"] },
   { label: "CLO & Unit", description: "Quản lý chuẩn đầu ra và bài học", href: "/topics", keywords: ["topic", "unit", "chủ đề", "bài học"] },
@@ -37,7 +42,7 @@ export default function GlobalFeatureSearch({ role }: { role: Role }) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
 
-  const availableFeatures = useMemo(() => features.filter((feature) => !feature.adminOnly || role === "ADMIN"), [role]);
+  const availableFeatures = useMemo(() => features.filter((feature) => !feature.adminOnly || role === "ADMIN" || (role === "MANAGER" && feature.managerAllowed)), [role]);
   const matches = useMemo(() => {
     const needle = normalize(query);
     const filtered = needle
@@ -90,7 +95,9 @@ export default function GlobalFeatureSearch({ role }: { role: Role }) {
   }
 
   return (
-    <div className="global-search-wrap" ref={wrapperRef}>
+    <div className="global-header-controls">
+      <GlobalSemesterSelector />
+      <div className="global-search-wrap" ref={wrapperRef}>
       <label className={`global-search${open ? " global-search-open" : ""}`}>
         <Search size={15} aria-hidden="true" />
         <input
@@ -125,6 +132,7 @@ export default function GlobalFeatureSearch({ role }: { role: Role }) {
           <div className="global-search-footer"><span>Dùng ↑ ↓ để chọn</span><span>Enter để mở</span></div>
         </> : <div className="global-search-empty"><Search size={17} /><span>Không tìm thấy tính năng phù hợp.</span></div>}
       </div>}
+      </div>
     </div>
   );
 }

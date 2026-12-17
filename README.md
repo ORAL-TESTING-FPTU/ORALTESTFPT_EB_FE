@@ -23,6 +23,8 @@ QUICK_LOGIN_ADMIN_EMAIL=admin@oraltest.dev
 QUICK_LOGIN_ADMIN_PASSWORD=change-me-admin-password
 QUICK_LOGIN_MANAGER_EMAIL=
 QUICK_LOGIN_MANAGER_PASSWORD=
+QUICK_LOGIN_LECTURER_EMAIL=
+QUICK_LOGIN_LECTURER_PASSWORD=
 ```
 
 Đổi thông tin preset cho khớp các tài khoản đã seed/provision trong BE. Không dùng preset mẫu ở môi trường production.

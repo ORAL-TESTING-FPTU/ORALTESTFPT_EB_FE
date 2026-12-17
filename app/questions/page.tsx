@@ -63,7 +63,8 @@ import { useSubjectWorkspace } from "@/lib/subject-workspace";
 const difficultyText: Record<Difficulty, string> = {
   EASY: "Dễ",
   AVERAGE: "Trung bình",
-  CHALLENGING: "Nâng cao",
+  CHALLENGING: "Khó",
+  VERY_CHALLENGING: "Rất khó",
 };
 const typeOptions = [
   "Tất cả dạng",
@@ -118,7 +119,8 @@ function legacyTypeForFormat(format: QuestionFormatConfig | undefined): ItemType
 const difficultyOptions: DropdownOption[] = [
   { value: "EASY", label: "Dễ" },
   { value: "AVERAGE", label: "Trung bình" },
-  { value: "CHALLENGING", label: "Nâng cao" },
+  { value: "CHALLENGING", label: "Khó" },
+  { value: "VERY_CHALLENGING", label: "Rất khó" },
 ];
 const errorText = (e: unknown) =>
   e instanceof ApiError

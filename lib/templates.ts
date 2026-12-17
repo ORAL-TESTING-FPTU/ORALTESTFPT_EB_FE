@@ -55,6 +55,8 @@ export type ExamTemplate = {
   id: number;
   subjectId: number;
   subject: SubjectSummary;
+  semesterId: number | null;
+  semester: { id: number; code: string; name: string; academicYear: string; isActive: boolean } | null;
   code: string;
   name: string;
   description: string | null;

@@ -7,7 +7,9 @@ import { Eye, EyeOff, LockKeyhole, Mail, Sparkles } from "lucide-react";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { clearSessionAccount, getSessionAccount } from "@/lib/session";
 
-type QuickRole = "ADMIN" | "MANAGER";
+type QuickRole = "ADMIN" | "MANAGER" | "LECTURER";
+const quickRoles: QuickRole[] = ["ADMIN", "MANAGER", "LECTURER"];
+const quickRoleLabels: Record<QuickRole, string> = { ADMIN: "Quản trị viên", MANAGER: "Quản lý", LECTURER: "Giảng viên" };
 type GoogleCredentialResponse = { credential: string };
 
 declare global {
@@ -97,7 +99,7 @@ export default function LoginPage() {
         return response.json() as Promise<Record<QuickRole, boolean>>;
       })
       .then((availability) => { if (active) setQuickLoginAvailability(availability); })
-      .catch(() => { if (active) setQuickLoginAvailability({ ADMIN: false, MANAGER: false }); });
+      .catch(() => { if (active) setQuickLoginAvailability({ ADMIN: false, MANAGER: false, LECTURER: false }); });
     return () => { active = false; };
   }, [showQuickLogin]);
 
@@ -167,8 +169,8 @@ export default function LoginPage() {
         {showQuickLogin && <div className="quick-login">
           <span className="quick-login-label">Đăng nhập nhanh</span>
           <div className="quick-login-options">
-            {(["ADMIN", "MANAGER"] as const).map((role) => (
-              <button key={role} type="button" className="quick-role" onClick={() => void quickLogin(role)} disabled={quickLogging !== null || loading || quickLoginAvailability?.[role] !== true} title={quickLoginAvailability?.[role] === false ? `Chưa cấu hình tài khoản ${role} trong môi trường dev` : undefined}><span className={`quick-role-avatar ${role.toLowerCase()}`}>{role === "ADMIN" ? "A" : "M"}</span><span><b>{quickLogging === role ? "Đang đăng nhập..." : role === "ADMIN" ? "Quản trị viên" : "Quản lý"}</b><small>{quickLogging === role ? "Vui lòng đợi" : quickLoginAvailability?.[role] === false ? "Chưa cấu hình" : role}</small></span></button>
+            {quickRoles.map((role) => (
+              <button key={role} type="button" className="quick-role" onClick={() => void quickLogin(role)} disabled={quickLogging !== null || loading || quickLoginAvailability?.[role] !== true} title={quickLoginAvailability?.[role] === false ? `Chưa cấu hình tài khoản ${role} trong môi trường dev` : undefined}><span className={`quick-role-avatar ${role.toLowerCase()}`}>{role[0]}</span><span><b>{quickLogging === role ? "Đang đăng nhập..." : quickRoleLabels[role]}</b><small>{quickLogging === role ? "Vui lòng đợi" : quickLoginAvailability?.[role] === false ? "Chưa cấu hình" : role}</small></span></button>
             ))}
           </div>
           <p className="quick-login-hint">Preset chỉ dùng trong dev; role chưa cấu hình sẽ bị khóa. Backend vẫn xác thực tài khoản.</p>

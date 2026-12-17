@@ -25,7 +25,11 @@ import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { Subject } from "@/lib/subjects";
 import type { ExamTemplate } from "@/lib/templates";
+import { sortSemestersNewestFirst, type AcademicSemester } from "@/lib/semesters";
 import { useSubjectWorkspace } from "@/lib/subject-workspace";
+import { useGlobalSemesterSelection } from "@/lib/global-semester";
+
+const matchesSemesterFilter = (template: ExamTemplate, filter: string) => filter === "ALL" || (filter === "SHARED" ? template.semesterId == null : template.semesterId == null || String(template.semesterId) === filter);
 
 const messageFor = (error: unknown) =>
   error instanceof ApiError
@@ -47,6 +51,8 @@ export default function TemplatesPage({
   const workspaceReady = !workspace.loading && workspace.current !== null;
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [templates, setTemplates] = useState<ExamTemplate[]>([]);
+  const [semesters, setSemesters] = useState<AcademicSemester[]>([]);
+  const [globalSemesterId] = useGlobalSemesterSelection();
   const subjectId = String(currentSubjectId ?? "");
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<ExamTemplate | "new" | null>(null);
@@ -66,12 +72,15 @@ export default function TemplatesPage({
     setLoading(true);
     setError("");
     try {
-      const [subjectRows, rows] = await Promise.all([
+      const [subjectRows, rows, semesterRows] = await Promise.all([
         apiFetch<Subject[]>("/api/v1/subjects"),
         apiFetch<ExamTemplate[]>("/api/v1/templates"),
+        apiFetch<AcademicSemester[]>("/api/v1/academic-semesters"),
       ]);
       setSubjects(subjectRows);
       setTemplates(rows);
+      const orderedSemesters = sortSemestersNewestFirst(semesterRows);
+      setSemesters(orderedSemesters);
     } catch (e) {
       setError(messageFor(e));
     } finally {
@@ -92,29 +101,19 @@ export default function TemplatesPage({
   }, [initialSubjectId, activeSubjects, currentSubjectId, switchSubject, router, workspaceReady]);
   const visibleBySubject = useMemo(() => {
     const query = search.trim().toLowerCase();
+    const currentSemester = semesters.find((semester) => semester.isCurrent) ?? semesters[0];
+    const semesterFilter = globalSemesterId === "ALL" ? "ALL" : globalSemesterId && semesters.some((semester) => String(semester.id) === globalSemesterId) ? globalSemesterId : String(currentSemester?.id ?? "ALL");
     return subjects
       .filter((subject) => String(subject.id) === subjectId)
       .map((subject) => ({
         subject,
-        templates: templates.filter(
-          (template) =>
-            template.subjectId === subject.id &&
-            `${template.code} ${template.name} ${template.subject.code} ${template.subject.name}`
-              .toLowerCase()
-              .includes(query),
+        templates: templates.filter((template) =>
+          template.subjectId === subject.id && matchesSemesterFilter(template, semesterFilter) &&
+          `${template.code} ${template.name} ${template.subject.code} ${template.subject.name}`.toLowerCase().includes(query),
         ),
       }))
-      .filter(({ subject }) => {
-        if (!query) return true;
-        return templates.some(
-          (template) =>
-            template.subjectId === subject.id &&
-            `${template.code} ${template.name} ${template.subject.code} ${template.subject.name}`
-              .toLowerCase()
-              .includes(query),
-        );
-      });
-  }, [subjects, templates, subjectId, search]);
+      .filter(({ templates: subjectTemplates }) => !query && semesterFilter === "ALL" || subjectTemplates.length > 0);
+  }, [subjects, templates, subjectId, search, semesters, globalSemesterId]);
   const scopedTemplates = templates.filter((template) => String(template.subjectId) === subjectId);
   const totalParts = scopedTemplates.reduce((n, t) => n + t._count.parts, 0);
   const inUse = scopedTemplates.reduce((n, t) => n + t._count.examForms, 0);
@@ -138,15 +137,22 @@ export default function TemplatesPage({
       .filter((template) => template.subjectId === selectedSubjectId)
       .map((template) => ({
         value: String(template.id),
-        label: `${template.code} – ${template.name}`,
+        label: `${template.code} – ${template.name} · ${template.semester ? `${template.semester.name} (${template.semester.code})${template.semester.isActive ? "" : " (đã tắt)"}` : "Dùng chung"}`,
       }));
   }, [templates, subjectId]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    const currentSemester = semesters.find((semester) => semester.isCurrent) ?? semesters[0];
+    const selectedSemesterId = String(data.get("semesterId") ?? (editing === "new" ? (globalSemesterId && globalSemesterId !== "ALL" ? globalSemesterId : currentSemester?.id ?? "") : ""));
+    if (editing === "new" && !semesters.some((semester) => String(semester.id) === selectedSemesterId)) {
+      setError("Vui lòng chọn học kỳ cho Template mới.");
+      return;
+    }
     const body = {
       subjectId: Number(data.get("subjectId")),
+      semesterId: editing === "new" ? Number(selectedSemesterId) : editing ? (editing._count.examForms > 0 ? editing.semesterId : (selectedSemesterId ? Number(selectedSemesterId) : null)) : null,
       code: String(data.get("code")).trim().toUpperCase(),
       name: String(data.get("name")).trim(),
       description: String(data.get("description")).trim() || undefined,
@@ -173,6 +179,7 @@ export default function TemplatesPage({
           method: "PATCH",
           body: JSON.stringify({
             code: body.code,
+            semesterId: body.semesterId,
             name: body.name,
             description: body.description,
             totalMinutes: body.totalMinutes,
@@ -215,6 +222,8 @@ export default function TemplatesPage({
     }
   }
 
+  const currentSemester = semesters.find((semester) => semester.isCurrent) ?? semesters[0];
+  const createSemesterId = globalSemesterId && globalSemesterId !== "ALL" && semesters.some((semester) => String(semester.id) === globalSemesterId) ? globalSemesterId : String(currentSemester?.id ?? "");
   const templateToolbar = (
     <div className="management-toolbar template-management-toolbar">
       <span className="exam-code template-subject-chip">{workspace.current?.code} · {workspace.current?.name}</span>
@@ -357,6 +366,7 @@ export default function TemplatesPage({
                         <th>TÊN</th>
                         <th>PART</th>
                         <th>SECTION</th>
+                        <th>HỌC KỲ</th>
                         <th>BỘ ĐỀ</th>
                         <th>TRẠNG THÁI</th>
                         <th>THAO TÁC</th>
@@ -384,6 +394,7 @@ export default function TemplatesPage({
                           <td data-label="Tên"><b>{template.name}</b></td>
                           <td data-label="Part">{template._count.parts}</td>
                           <td data-label="Section">{template._count.sections}</td>
+                          <td data-label="Học kỳ">{template.semester ? `${template.semester.name} (${template.semester.code})` : "Dùng chung"}</td>
                           <td data-label="Bộ đề">{template._count.examForms}</td>
                           <td data-label="Trạng thái">
                             <span
@@ -465,6 +476,7 @@ export default function TemplatesPage({
                   </button>
                 </div>
                 <form onSubmit={(e) => void save(e)}>
+                  {editing === "new" && <input type="hidden" name="semesterId" value={createSemesterId} />}
                   <div className="form-grid">
                     <label className="form-full">
                       Môn học
@@ -477,6 +489,22 @@ export default function TemplatesPage({
                         />
                       )}
                     </label>
+                    {editing !== "new" && <label className="form-full">
+                      Học kỳ áp dụng
+                      <DropdownSelect
+                        className="dropdown-field"
+                        name="semesterId"
+                        ariaLabel="Học kỳ áp dụng cho Template"
+                        defaultValue={String(editing.semesterId ?? "")}
+                        options={[
+                          ...(editing.semesterId == null ? [{ value: "", label: "Dùng chung mọi học kỳ · cấu hình cũ" }] : []),
+                          ...semesters.map((semester, index) => ({ value: String(semester.id), label: `${semester.name} (${semester.code})${index === 0 ? " · Mới nhất" : ""}` })),
+                          ...(editing.semester && !editing.semester.isActive ? [{ value: String(editing.semester.id), label: `${editing.semester.name} (${editing.semester.code}) (đã tắt)` }] : []),
+                        ]}
+                        disabled={Boolean(editing._count.examForms)}
+                      />
+                      {editing._count.examForms > 0 && <small className="form-field-hint">Template đã được dùng để tạo Bộ đề nên không thể đổi học kỳ; hãy tạo bản sao nếu cần.</small>}
+                    </label>}
                     {editing === "new" && (
                       <label className="form-full">
                         Sao chép cấu trúc từ

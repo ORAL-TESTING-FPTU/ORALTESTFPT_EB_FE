@@ -46,6 +46,17 @@ const SORT_OPTIONS = [
 ];
 const PAGE_SIZES = [12, 24, 48];
 
+function safeWorkspaceDestination(value: string | null) {
+  if (!value?.startsWith("/") || value.startsWith("//")) return null;
+  try {
+    const requested = new URL(value, "http://workspace.local");
+    if (requested.origin !== "http://workspace.local" || ["/", "/workspace", "/login"].includes(requested.pathname)) return null;
+    return `${requested.pathname}${requested.search}${requested.hash}`;
+  } catch {
+    return null;
+  }
+}
+
 function parseSort(value: string | null): SortKey {
   return value === "name" || value === "recent" ? value : "code";
 }
@@ -81,6 +92,7 @@ function WorkspacePicker() {
   const router = useRouter();
   const params = useSearchParams();
   const next = params.get("next");
+  const nextDestination = safeWorkspaceDestination(next);
 
   const [account, setAccount] = useState<SessionAccount | null>(null);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -182,7 +194,7 @@ function WorkspacePicker() {
   // Keep the browsing state in the URL so a refresh lands on the same page.
   useEffect(() => {
     const query = new URLSearchParams();
-    if (next) query.set("next", next);
+    if (nextDestination) query.set("next", nextDestination);
     if (search.trim()) query.set("q", search.trim());
     if (activeCategoryId !== "all") query.set("category", activeCategoryId);
     if (sort !== "code") query.set("sort", sort);
@@ -193,7 +205,7 @@ function WorkspacePicker() {
     if (window.location.pathname + window.location.search !== target) {
       router.replace(target, { scroll: false });
     }
-  }, [next, search, activeCategoryId, sort, view, pageSize, currentPage, router]);
+  }, [nextDestination, search, activeCategoryId, sort, view, pageSize, currentPage, router]);
 
   function updateSearch(value: string) {
     setSearch(value);
@@ -217,7 +229,7 @@ function WorkspacePicker() {
 
   function chooseSubject(subject: Subject) {
     setSubjectWorkspaceCookie(subject.id);
-    router.replace("/overview");
+    router.replace(nextDestination ?? "/overview");
     router.refresh();
   }
 
@@ -278,7 +290,7 @@ function WorkspacePicker() {
           {renderMeta(subject)}
         </span>
       </button>
-      {account?.role === "ADMIN" && <button type="button" className="subject-browser-edit" onClick={() => setEditingSubject(subject)} aria-label={`Chỉnh sửa ${subject.name}`} title="Chỉnh sửa môn học"><Pencil size={14} /></button>}
+      {(account?.role === "ADMIN" || account?.role === "MANAGER") && <button type="button" className="subject-browser-edit" onClick={() => setEditingSubject(subject)} aria-label={`Chỉnh sửa ${subject.name}`} title="Chỉnh sửa môn học"><Pencil size={14} /></button>}
       </div>
     );
   }
@@ -306,7 +318,7 @@ function WorkspacePicker() {
           <ArrowRight className="subject-row-arrow" size={16} aria-hidden="true" />
         )}
       </button>
-      {account?.role === "ADMIN" && <button type="button" className="subject-browser-edit subject-browser-row-edit" onClick={() => setEditingSubject(subject)} aria-label={`Chỉnh sửa ${subject.name}`} title="Chỉnh sửa môn học"><Pencil size={14} /></button>}
+      {(account?.role === "ADMIN" || account?.role === "MANAGER") && <button type="button" className="subject-browser-edit subject-browser-row-edit" onClick={() => setEditingSubject(subject)} aria-label={`Chỉnh sửa ${subject.name}`} title="Chỉnh sửa môn học"><Pencil size={14} /></button>}
       </div>
     );
   }
@@ -361,12 +373,12 @@ function WorkspacePicker() {
 
   return (
     <div className="app-shell subject-browser-app-shell">
-      <WorkspaceSidebar
+      {account && account.role !== "LECTURER" && <WorkspaceSidebar
         account={account}
         active="overview"
         scope="system"
         onLogout={() => void logout()}
-      />
+      />}
       <main className="main-area">
       <header className="topbar">
         <div className="breadcrumbs"><span>Trung tâm ORAL</span><ChevronRight size={14} /><b>Chọn môn học</b></div>

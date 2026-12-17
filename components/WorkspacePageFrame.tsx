@@ -14,11 +14,12 @@ type Props = {
   active: WorkspaceSection;
   title: string;
   requireAdmin?: boolean;
+  allowManager?: boolean;
   scope?: "subject" | "system";
   children: (account: WorkspaceAccount) => ReactNode;
 };
 
-export default function WorkspacePageFrame({ active, title, requireAdmin = false, scope = "subject", children }: Props) {
+export default function WorkspacePageFrame({ active, title, requireAdmin = false, allowManager = false, scope = "subject", children }: Props) {
   const router = useRouter();
   const [account, setAccount] = useState<WorkspaceAccount | null>(() => getCachedSessionAccount());
   const [loading, setLoading] = useState(() => !getCachedSessionAccount());
@@ -49,7 +50,7 @@ export default function WorkspacePageFrame({ active, title, requireAdmin = false
   if (loading) return <main className="workspace-route-loading"><span className="connection-dot" />Đang xác thực phiên làm việc...</main>;
   if (error || !account) return <main className="workspace-route-loading"><div className="api-error">{error || "Không tải được tài khoản."}</div></main>;
 
-  const forbidden = requireAdmin && account.role !== "ADMIN";
+  const forbidden = requireAdmin && account.role !== "ADMIN" && !(allowManager && account.role === "MANAGER");
   return (
     <div className="app-shell">
       <WorkspaceSidebar account={account} active={active} scope={scope} onLogout={() => void logout()} />

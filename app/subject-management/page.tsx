@@ -95,5 +95,5 @@ function SubjectManagementContent() {
 }
 
 export default function SubjectManagementPage() {
-  return <WorkspacePageFrame active="subjects" title="Quản lý môn học" scope="system" requireAdmin>{() => <SubjectManagementContent />}</WorkspacePageFrame>;
+  return <WorkspacePageFrame active="subjects" title="Quản lý môn học" scope="system" requireAdmin allowManager>{() => <SubjectManagementContent />}</WorkspacePageFrame>;
 }

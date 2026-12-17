@@ -7,7 +7,11 @@ export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const token = request.cookies.get(sessionCookie)?.value;
 
-  const protectedRoute = pathname === "/" || ["/workspace", "/questions", "/exam-forms", "/subjects", "/templates", "/question-formats", "/topics", "/users", "/activity", "/settings", "/clients", "/usage"].some((route) => pathname === route || pathname.startsWith(`${route}/`));
+  if (pathname === "/question-tags") return NextResponse.redirect(new URL("/question-configurations", request.url));
+  if (/^\/subject-management\/\d+\/?$/.test(pathname)) return NextResponse.redirect(new URL("/subject-management", request.url));
+
+  const protectedRoute = pathname === "/" || ["/workspace", "/questions", "/exam-forms", "/subjects", "/templates", "/question-formats", "/question-configurations", "/question-tags", "/subject-management", "/semesters", "/lecturer-assignments", "/topics", "/users", "/activity", "/settings", "/clients", "/usage"].some((route) => pathname === route || pathname.startsWith(`${route}/`));
+  const systemRoute = ["/question-formats", "/question-configurations", "/question-tags", "/subject-management", "/semesters", "/lecturer-assignments", "/users", "/activity", "/settings", "/clients", "/usage"].some((route) => pathname === route || pathname.startsWith(`${route}/`));
   if (protectedRoute && !token) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
@@ -21,8 +25,8 @@ export function proxy(request: NextRequest) {
     return response;
   }
 
-  if (protectedRoute && pathname !== "/workspace" &&!request.cookies.get(subjectCookie)?.value) {
-    const destination = new URL("/workspace", request.url);
+  if (protectedRoute && !systemRoute && pathname !== "/" && pathname !== "/workspace" && !request.cookies.get(subjectCookie)?.value) {
+    const destination = new URL("/", request.url);
     destination.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(destination);
   }
@@ -39,4 +43,4 @@ export function proxy(request: NextRequest) {
   return NextResponse.next();
 }
 
-export const config = { matcher: ["/", "/workspace/:path*", "/questions/:path*", "/exam-forms/:path*", "/subjects/:path*", "/templates/:path*", "/question-formats/:path*", "/topics/:path*", "/users/:path*", "/activity/:path*", "/settings/:path*", "/clients/:path*", "/usage/:path*", "/api/v1/:path*"] };
+export const config = { matcher: ["/", "/workspace/:path*", "/questions/:path*", "/exam-forms/:path*", "/subjects/:path*", "/templates/:path*", "/question-formats/:path*", "/question-configurations/:path*", "/question-tags/:path*", "/subject-management/:path*", "/semesters/:path*", "/lecturer-assignments/:path*", "/topics/:path*", "/users/:path*", "/activity/:path*", "/settings/:path*", "/clients/:path*", "/usage/:path*", "/api/v1/:path*"] };

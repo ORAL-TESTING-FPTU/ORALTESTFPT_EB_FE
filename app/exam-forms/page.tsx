@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  ArrowUpRight, BookOpenCheck, ChevronLeft, ChevronRight, Clock3, Copy, Eye, FileText,
+  BookOpenCheck, ChevronLeft, ChevronRight, Clock3, Copy, Eye, FileText,
   Layers3, Plus, Search, Settings2, Sparkles, Trash2, Upload, X,
 } from "lucide-react";
 import WorkspaceSidebar, { type WorkspaceAccount } from "@/components/WorkspaceSidebar";
@@ -16,6 +16,8 @@ import GlobalFeatureSearch from "@/components/GlobalFeatureSearch";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { Subject } from "@/lib/subjects";
 import type { ExamTemplate } from "@/lib/templates";
+import { sortSemestersNewestFirst, type AcademicSemester } from "@/lib/semesters";
+import { useGlobalSemesterSelection } from "@/lib/global-semester";
 import { clearSubjectWorkspaceCookie } from "@/lib/subject-workspace";
 import { useSubjectWorkspace } from "@/lib/subject-workspace";
 import { clearSessionAccount, getCachedSessionAccount, getSessionAccount } from "@/lib/session";
@@ -34,7 +36,9 @@ type ExamForm = {
   totalPoints: number | string;
   _count?: { parts: number; rules: number };
   templateId?: number | null;
-  template?: { id: number; code: string; name: string } | null;
+  semesterId?: number | null;
+  semester?: { id: number; code: string; name: string; academicYear: string } | null;
+  template?: { id: number; code: string; name: string; semester?: { name: string; academicYear: string } | null } | null;
   status?: ExamStatus;
   approvedRevisionNo?: number | null;
 };
@@ -97,6 +101,15 @@ export default function ExamFormsPage() {
   const [forms, setForms] = useState<ExamForm[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [templates, setTemplates] = useState<ExamTemplate[]>([]);
+  const [semesters, setSemesters] = useState<AcademicSemester[]>([]);
+  const [globalSemesterId] = useGlobalSemesterSelection();
+  const currentSemester = semesters.find((semester) => semester.isCurrent) ?? semesters[0] ?? null;
+  const semesterFilter = globalSemesterId === "ALL"
+    ? "ALL"
+    : globalSemesterId && semesters.some((semester) => String(semester.id) === globalSemesterId)
+      ? globalSemesterId
+      : String(currentSemester?.id ?? "ALL");
+  const selectedSemesterId = semesterFilter === "ALL" ? String(currentSemester?.id ?? "") : semesterFilter;
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [selectedCourseCode, setSelectedCourseCode] = useState("");
   const [page, setPage] = useState(1);
@@ -125,6 +138,7 @@ export default function ExamFormsPage() {
     const timer = window.setTimeout(async () => {
       const formNo = "Form " + String(number).padStart(2, "0");
       const params = new URLSearchParams({ courseCode, formNo });
+      params.set("semesterId", editing === "new" ? selectedSemesterId || "null" : editing.semesterId ? String(editing.semesterId) : "null");
       if (editing !== "new") params.set("excludeId", String(editing.id));
       try {
         const result = await apiFetch<{ available: boolean }>("/api/v1/exam-forms/check-form-no?" + params);
@@ -138,7 +152,7 @@ export default function ExamFormsPage() {
       }
     }, 300);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [editing, formNumberInput, selectedCourseCode]);
+  }, [editing, formNumberInput, selectedCourseCode, selectedSemesterId]);
 
   const loadForms = useCallback(async (targetPage = 1) => {
     setLoading(true);
@@ -146,10 +160,11 @@ export default function ExamFormsPage() {
     try {
       const current = await getSessionAccount();
       setAccount(current);
-      const [firstPage, subjectList, templateRows] = await Promise.all([
+      const [firstPage, subjectList, templateRows, semesterRows] = await Promise.all([
         apiFetch<ExamFormList>("/api/v1/exam-forms?page=1&limit=20"),
         apiFetch<Subject[]>("/api/v1/subjects"),
         apiFetch<ExamTemplate[]>("/api/v1/templates"),
+        apiFetch<AcademicSemester[]>("/api/v1/academic-semesters"),
       ]);
       const remainingPages = await Promise.all(
         Array.from({ length: Math.max(firstPage.pagination.totalPages - 1, 0) }, (_, index) =>
@@ -157,12 +172,17 @@ export default function ExamFormsPage() {
         ),
       );
       const allForms = [firstPage, ...remainingPages].flatMap((result) => result.data);
-      const scopedForms = allForms.filter((form) => form.courseCode === workspaceSubjectCode);
+      const orderedSemesters = sortSemestersNewestFirst(semesterRows);
+      const selectedFilter = semesterFilter === "ALL" || orderedSemesters.some((semester) => String(semester.id) === semesterFilter)
+        ? semesterFilter
+        : String(orderedSemesters.find((semester) => semester.isCurrent)?.id ?? orderedSemesters[0]?.id ?? "ALL");
+      const scopedForms = allForms.filter((form) => form.courseCode === workspaceSubjectCode && (selectedFilter === "ALL" || String(form.semesterId ?? "") === selectedFilter));
       const scopedPageCount = Math.max(Math.ceil(scopedForms.length / 20), 1);
       const selectedPage = Math.min(targetPage, scopedPageCount);
       const pageForms = scopedForms.slice((selectedPage - 1) * 20, selectedPage * 20);
       setSubjects(subjectList);
       setTemplates(templateRows.filter((template) => template.subjectId === workspaceSubjectId));
+      setSemesters(orderedSemesters);
       setForms(pageForms);
       setPage(selectedPage);
       setTotalForms(scopedForms.length);
@@ -176,7 +196,7 @@ export default function ExamFormsPage() {
     } finally {
       setLoading(false);
     }
-  }, [router, workspaceSubjectId, workspaceSubjectCode]);
+  }, [router, workspaceSubjectId, workspaceSubjectCode, semesterFilter]);
 
   useEffect(() => {
     if (!workspaceReady) return;
@@ -227,6 +247,10 @@ export default function ExamFormsPage() {
   async function saveForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
+    if (editing === "new" && !semesters.some((semester) => String(semester.id) === selectedSemesterId)) {
+      setError("Vui lòng chọn học kỳ cho Bộ đề mới.");
+      return;
+    }
     const body = {
       formNo: `Form ${String(Number(formData.get("formNoNumber"))).padStart(2, "0")}`,
       title: String(formData.get("title")).trim(),
@@ -235,6 +259,7 @@ export default function ExamFormsPage() {
         ? {
             courseCode: selectedCourseCode,
             templateId: Number(selectedTemplateId),
+            semesterId: Number(selectedSemesterId),
           }
         : {}),
     };
@@ -244,6 +269,7 @@ export default function ExamFormsPage() {
       const courseCode = editing === "new" ? selectedCourseCode : editing?.courseCode;
       if (courseCode) {
         const params = new URLSearchParams({ courseCode, formNo: body.formNo });
+        params.set("semesterId", editing === "new" ? selectedSemesterId || "null" : editing?.semesterId ? String(editing.semesterId) : "null");
         if (editing !== "new" && editing) params.set("excludeId", String(editing.id));
         const availability = await apiFetch<{ available: boolean }>("/api/v1/exam-forms/check-form-no?" + params);
         if (!availability.available) {
@@ -308,7 +334,6 @@ export default function ExamFormsPage() {
             <div><div className="eyebrow"><span className="eyebrow-dot" />QUẢN LÝ BỘ ĐỀ</div><h1>Bộ đề thi</h1><p>Tạo bộ đề từ template và quản lý thông tin, câu hỏi cùng quy định thi.</p></div>
             <div className="heading-actions"><Link className="secondary-button" href="/exam-forms/import"><Upload size={16} />Nhập JSON</Link><button className="primary-button" onClick={() => { setSelectedCourseCode(workspace.current?.code ?? ""); setSelectedTemplateId(""); setFormNumberInput(""); setFormNoAvailability("idle"); setFormNoAvailabilityMessage(""); setEditing("new"); }} disabled={!workspace.current}><Plus size={17} />Tạo bộ đề</button></div>
           </div>
-          <div className="demo-banner"><div className="demo-badge"><Sparkles size={14} /> KẾT NỐI BACKEND</div><span>Dữ liệu bộ đề được tải trực tiếp từ API và PostgreSQL.</span><button onClick={() => void loadForms()}><span className={`connection-dot ${!loading && !error ? "online" : error ? "offline" : ""}`} />{loading ? "Đang tải" : error ? "Có lỗi" : "API đã kết nối"}<ArrowUpRight size={13} /></button></div>
           {error && <div className="api-error" role="alert">{error}</div>}
           {notice && <div className="management-notice"><Sparkles size={15} />{notice}<button onClick={() => setNotice("")} aria-label="Đóng thông báo"><X size={14} /></button></div>}
 
@@ -320,12 +345,12 @@ export default function ExamFormsPage() {
           </section>
 
           <section className="question-panel exam-panel">
-            <div className="panel-heading"><div><div className="panel-title-line"><h2>Danh sách bộ đề</h2><span className="count-pill">{filteredForms.length}</span></div><p>Xem cấu trúc, chỉnh sửa thông tin hoặc quản lý vòng đời của từng bộ đề.</p></div><div className="panel-tools"><label className="table-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm mã đề hoặc tiêu đề..." /></label></div></div>
-            <div className="table-scroll"><table className="mobile-card-table exam-table"><thead><tr><th>MÃ BỘ ĐỀ</th><th>TÊN BỘ ĐỀ</th><th>TEMPLATE</th><th>THỜI LƯỢNG</th><th>ĐIỂM</th><th>TRẠNG THÁI</th><th>CẤU TRÚC</th><th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>
-              {filteredForms.map((form) => <tr key={form.id}><td data-label="Mã bộ đề"><span className="exam-code">{form.formNo}</span><div className="exam-source-id"><span className="exam-source-id-label">Source ID</span><code title={form.sourceId}>{compactSourceId(form.sourceId)}</code><button type="button" aria-label={`Sao chép sourceId ${form.formNo}`} title="Sao chép sourceId" onClick={() => void copySourceId(form)}><Copy size={12} /></button></div></td><td data-label="Tên bộ đề"><button className="exam-title-link" onClick={() => router.push(`/exam-forms/${form.id}/configure`)} title="Cấu hình câu hỏi trong bộ đề">{form.title}</button></td><td data-label="Template">{form.template?<span className="exam-code">{form.template.code} · {form.template.name}</span>:<span className="management-muted">Không dùng</span>}</td><td data-label="Thời lượng"><div className="exam-cell-stack"><span>{form.totalMinutes} phút</span><small>{form.testingMinutes} phút làm bài</small></div></td><td data-label="Điểm"><div className="exam-cell-stack"><b>{Number(form.totalPoints).toLocaleString("vi-VN")}</b><small>điểm</small></div></td><td data-label="Trạng thái"><ExamStatusBadge status={form.status ?? "DRAFT"} approvedRevisionNo={form.approvedRevisionNo} /></td><td data-label="Cấu trúc"><div className="exam-structure-summary"><span className="exam-structure">{form._count?.parts ?? 0} phần</span><small>{form._count?.rules ?? 0} quy định</small></div></td><td data-label="Thao tác"><div className="row-actions exam-actions">{account && <ExamExportMenu compact examFormId={form.id} formNo={form.formNo} role={account.role} approvedRevisionNo={form.approvedRevisionNo} />}<button aria-label={`Cấu hình ${form.formNo}`} title="Cấu hình template đề" onClick={() => router.push(`/exam-forms/${form.id}/configure`)}><Settings2 size={15} /></button><button aria-label={`Xem ${form.formNo}`} title="Xem cấu trúc" onClick={() => void openDetail(form)}><Eye size={15} /></button><button aria-label={`Sửa ${form.formNo}`} title="Sửa thông tin" onClick={() => { setSelectedCourseCode(form.courseCode); setFormNumberInput(formNumberFromCode(form.formNo)); setFormNoAvailability("checking"); setFormNoAvailabilityMessage("Đang kiểm tra mã bộ đề..."); setEditing(form); }}><FileText size={15} /></button><button aria-label={`Xóa ${form.formNo}`} title="Xóa bộ đề" onClick={() => setConfirmDeleteForm(form)}><Trash2 size={15} /></button></div></td></tr>)}
+            <div className="panel-heading"><div><div className="panel-title-line"><h2>Danh sách bộ đề</h2><span className="count-pill">{filteredForms.length}</span></div><p>Xem cấu trúc, chỉnh sửa thông tin hoặc quản lý vòng đời của từng bộ đề.</p></div><div className="exam-form-list-tools"><label className="table-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm mã đề hoặc tiêu đề..." /></label></div></div>
+            <div className="table-scroll"><table className="mobile-card-table exam-table"><thead><tr><th>MÃ BỘ ĐỀ</th><th>TÊN BỘ ĐỀ</th><th>TEMPLATE</th><th>HỌC KỲ</th><th>THỜI LƯỢNG</th><th>ĐIỂM</th><th>TRẠNG THÁI</th><th>CẤU TRÚC</th><th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>
+              {filteredForms.map((form) => <tr key={form.id}><td data-label="Mã bộ đề"><span className="exam-code">{form.formNo}</span><div className="exam-source-id"><span className="exam-source-id-label">Source ID</span><code title={form.sourceId}>{compactSourceId(form.sourceId)}</code><button type="button" aria-label={`Sao chép sourceId ${form.formNo}`} title="Sao chép sourceId" onClick={() => void copySourceId(form)}><Copy size={12} /></button></div></td><td data-label="Tên bộ đề"><button className="exam-title-link" onClick={() => router.push(`/exam-forms/${form.id}/configure`)} title="Cấu hình câu hỏi trong bộ đề">{form.title}</button></td><td data-label="Template">{form.template?<span className="exam-code">{form.template.code} · {form.template.name}</span>:<span className="management-muted">Không dùng</span>}</td><td data-label="Học kỳ"><span>{form.semester ? `${form.semester.name} (${form.semester.code})` : "Chưa gắn học kỳ"}</span></td><td data-label="Thời lượng"><div className="exam-cell-stack"><span>{form.totalMinutes} phút</span><small>{form.testingMinutes} phút làm bài</small></div></td><td data-label="Điểm"><div className="exam-cell-stack"><b>{Number(form.totalPoints).toLocaleString("vi-VN")}</b><small>điểm</small></div></td><td data-label="Trạng thái"><ExamStatusBadge status={form.status ?? "DRAFT"} approvedRevisionNo={form.approvedRevisionNo} /></td><td data-label="Cấu trúc"><div className="exam-structure-summary"><span className="exam-structure">{form._count?.parts ?? 0} phần</span><small>{form._count?.rules ?? 0} quy định</small></div></td><td data-label="Thao tác"><div className="row-actions exam-actions">{account && <ExamExportMenu compact examFormId={form.id} formNo={form.formNo} role={account.role} approvedRevisionNo={form.approvedRevisionNo} />}<button aria-label={`Cấu hình ${form.formNo}`} title="Cấu hình template đề" onClick={() => router.push(`/exam-forms/${form.id}/configure`)}><Settings2 size={15} /></button><button aria-label={`Xem ${form.formNo}`} title="Xem cấu trúc" onClick={() => void openDetail(form)}><Eye size={15} /></button><button aria-label={`Sửa ${form.formNo}`} title="Sửa thông tin" onClick={() => { setSelectedCourseCode(form.courseCode); setFormNumberInput(formNumberFromCode(form.formNo)); setFormNoAvailability("checking"); setFormNoAvailabilityMessage("Đang kiểm tra mã bộ đề..."); setEditing(form); }}><FileText size={15} /></button><button aria-label={`Xóa ${form.formNo}`} title="Xóa bộ đề" onClick={() => setConfirmDeleteForm(form)}><Trash2 size={15} /></button></div></td></tr>)}
               {!loading && filteredForms.length === 0 && (
                 <tr>
-                  <td colSpan={8}>
+                  <td colSpan={9}>
                     <div className="empty-state">
                       <FileText size={20} />
                       <b>
@@ -346,7 +371,7 @@ export default function ExamFormsPage() {
                   </td>
                 </tr>
               )}
-              {loading && <tr><td colSpan={8}><div className="empty-state">Đang tải bộ đề từ backend...</div></td></tr>}
+              {loading && <tr><td colSpan={9}><div className="empty-state">Đang tải bộ đề từ backend...</div></td></tr>}
             </tbody></table></div>
             <div className="table-footer"><span>Trang <b>{page}</b> · Hiển thị <b>{filteredForms.length}</b> trong <b>{totalForms}</b> bộ đề</span><div className="pagination"><button aria-label="Trang trước" disabled={page <= 1 || loading} onClick={() => void loadForms(page - 1)}><ChevronLeft size={15} /></button><button className="page-current">{page}</button><button aria-label="Trang tiếp theo" disabled={page >= totalPages || loading} onClick={() => void loadForms(page + 1)}><ChevronRight size={15} /></button><button className="refresh-link" onClick={() => void loadForms()}>Tải lại</button></div></div>
           </section>
@@ -402,9 +427,17 @@ export default function ExamFormsPage() {
                 <div className="exam-form-number-control"><span>Form</span><input name="formNoNumber" type="number" min="1" max="99" step="1" required value={formNumberInput} onChange={(event) => { const value = event.currentTarget.value; setFormNumberInput(value); const validNumber = Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 99; setFormNoAvailability(validNumber ? "checking" : "idle"); setFormNoAvailabilityMessage(validNumber ? "Đang kiểm tra mã bộ đề..." : ""); }} placeholder="02" aria-label="Số thứ tự bộ đề" /></div>
                 <small className="form-field-hint" aria-live="polite">{formNoAvailabilityMessage || "Chọn số từ 01 đến 99. Mã được lưu theo dạng Form 02."}</small>
               </label>
+              {editing === "new" ? (
+                <input type="hidden" name="semesterId" value={selectedSemesterId} />
+              ) : (
+                <label className="form-full">
+                  Học kỳ của Bộ đề
+                  <input disabled value={editing.semester ? `${editing.semester.name} · ${editing.semester.academicYear}` : "Chưa gắn học kỳ"} />
+                </label>
+              )}
               {editing === "new" && (() => {
                 const subject = subjects.find((row) => row.code === selectedCourseCode);
-                const activeTemplates = templates.filter((row) => row.isActive && row.subjectId === subject?.id);
+                const activeTemplates = templates.filter((row) => row.isActive && row.subjectId === subject?.id && (row.semesterId == null || semesterFilter === "ALL" || String(row.semesterId) === semesterFilter));
                 return (
                   <div className="form-full">
                     <label>
@@ -413,7 +446,7 @@ export default function ExamFormsPage() {
                         value={selectedTemplateId}
                         options={activeTemplates.map((row) => ({
                           value: String(row.id),
-                          label: `${row.code} · ${row.name}`,
+                          label: `${row.code} · ${row.name} · ${row.semester ? `${row.semester.name} ${row.semester.academicYear}${row.semester.isActive ? "" : " (học kỳ đã tắt)"}` : "Dùng chung"}`,
                         }))}
                         onChange={setSelectedTemplateId}
                         ariaLabel="Template của bộ đề"

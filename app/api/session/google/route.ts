@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { apiErrorMessage, backendApiUrl, sessionCookieName, sessionCookieOptions } from "@/lib/server-auth";
 
-type LoginResponse = { token: string; expiresAt: string; account: { id: number; email: string; fullName: string; role: "ADMIN" | "MANAGER" } };
+type LoginResponse = { token: string; expiresAt: string; account: { id: number; email: string; fullName: string; role: "ADMIN" | "MANAGER" | "LECTURER" } };
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null) as { credential?: unknown } | null;
