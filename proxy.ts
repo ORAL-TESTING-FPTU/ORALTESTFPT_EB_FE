@@ -26,7 +26,8 @@ export function proxy(request: NextRequest) {
   }
 
   if (protectedRoute && !systemRoute && pathname !== "/" && pathname !== "/workspace" && !request.cookies.get(subjectCookie)?.value) {
-    const destination = new URL("/", request.url);
+    // Workspace resolves to the root subject picker; keep the requested route for after selection.
+    const destination = new URL("/workspace", request.url);
     destination.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(destination);
   }

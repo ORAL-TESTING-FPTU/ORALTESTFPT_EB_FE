@@ -35,6 +35,7 @@ import {
 } from "@/lib/subject-workspace";
 import { subjectCoverClass as coverClass } from "@/lib/subject-cover";
 import type { Subject, SubjectCategory } from "@/lib/subjects";
+import { normalizeInternalRedirectPath } from "@/lib/internal-navigation";
 
 type SortKey = "code" | "name" | "recent";
 type ViewMode = "card" | "list";
@@ -45,17 +46,6 @@ const SORT_OPTIONS = [
   { value: "recent", label: "Cập nhật gần đây" },
 ];
 const PAGE_SIZES = [12, 24, 48];
-
-function safeWorkspaceDestination(value: string | null) {
-  if (!value?.startsWith("/") || value.startsWith("//")) return null;
-  try {
-    const requested = new URL(value, "http://workspace.local");
-    if (requested.origin !== "http://workspace.local" || ["/", "/workspace", "/login"].includes(requested.pathname)) return null;
-    return `${requested.pathname}${requested.search}${requested.hash}`;
-  } catch {
-    return null;
-  }
-}
 
 function parseSort(value: string | null): SortKey {
   return value === "name" || value === "recent" ? value : "code";
@@ -91,8 +81,7 @@ function pageItems(current: number, total: number): Array<number | "gap"> {
 function WorkspacePicker() {
   const router = useRouter();
   const params = useSearchParams();
-  const next = params.get("next");
-  const nextDestination = safeWorkspaceDestination(next);
+  const next = normalizeInternalRedirectPath(params.get("next"));
 
   const [account, setAccount] = useState<SessionAccount | null>(null);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -194,7 +183,7 @@ function WorkspacePicker() {
   // Keep the browsing state in the URL so a refresh lands on the same page.
   useEffect(() => {
     const query = new URLSearchParams();
-    if (nextDestination) query.set("next", nextDestination);
+    if (next) query.set("next", next);
     if (search.trim()) query.set("q", search.trim());
     if (activeCategoryId !== "all") query.set("category", activeCategoryId);
     if (sort !== "code") query.set("sort", sort);
@@ -205,7 +194,7 @@ function WorkspacePicker() {
     if (window.location.pathname + window.location.search !== target) {
       router.replace(target, { scroll: false });
     }
-  }, [nextDestination, search, activeCategoryId, sort, view, pageSize, currentPage, router]);
+  }, [next, search, activeCategoryId, sort, view, pageSize, currentPage, router]);
 
   function updateSearch(value: string) {
     setSearch(value);
@@ -229,7 +218,7 @@ function WorkspacePicker() {
 
   function chooseSubject(subject: Subject) {
     setSubjectWorkspaceCookie(subject.id);
-    router.replace(nextDestination ?? "/overview");
+    router.replace(next ?? "/overview");
     router.refresh();
   }
 
