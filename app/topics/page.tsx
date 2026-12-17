@@ -2,7 +2,7 @@
 import Portal from "@/components/exam/Portal";
 
 import { Suspense, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { BookOpen, Boxes, ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { BookOpen, Boxes, ChevronLeft, ChevronRight, Pencil, Plus, Search, Trash2, X } from "@/lib/icons";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import { ApiError, apiFetch } from "@/lib/api";

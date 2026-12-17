@@ -18,7 +18,7 @@ import {
   Search,
   Trash2,
   X,
-} from "lucide-react";
+} from "@/lib/icons";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import DropdownSelect from "@/components/DropdownSelect";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
@@ -233,7 +233,7 @@ export default function TemplatesPage({
           className="template-search-input"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Tìm mã hoặc tên template..."
+          placeholder="Tìm kiếm"
         />
       </label>
     </div>
@@ -254,7 +254,7 @@ export default function TemplatesPage({
             <div>
               <div className="eyebrow">
                 <span className="eyebrow-dot" />
-                QUẢN LÝ CẤU TRÚC ĐỀ
+                Quản lý cấu trúc đề
               </div>
               <h1>Template đề thi</h1>
               <p>
@@ -459,13 +459,13 @@ export default function TemplatesPage({
               >
                 <div className="modal-header">
                   <div>
-                    <span className="modal-kicker">EXAM TEMPLATE</span>
+                    <span className="modal-kicker">Exam template</span>
                     <h2>
                       {editing === "new"
                         ? "Tạo template đề thi"
                         : "Chỉnh sửa template"}
                     </h2>
-                    <p>Mã template được lưu dưới dạng chữ in hoa.</p>
+                    <p>{editing === "new" ? "Sau khi tạo, bạn sẽ vào thẳng trình soạn để thiết lập cấu trúc template." : "Mã template được lưu dưới dạng chữ in hoa."}</p>
                   </div>
                   <button
                     className="icon-button"
@@ -593,7 +593,7 @@ export default function TemplatesPage({
                       Hủy
                     </button>
                     <button className="primary-button" disabled={busy}>
-                      {busy ? "Đang lưu..." : "Lưu template"}
+                      {busy ? "Đang lưu..." : editing === "new" ? "Tạo và soạn template" : "Lưu thay đổi"}
                     </button>
                   </div>
                 </form>

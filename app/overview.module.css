@@ -36,10 +36,10 @@
   border-radius: 12px;
   overflow: hidden;
 }
-.hero > .heroCover > span { position: relative; display: inline-flex; max-width: calc(100% - 12px); align-items: center; justify-content: center; padding: 5px 9px; border: 1px solid #ffffffa8; border-radius: 7px; background: #ffffffed; color: #273244; font-size: 11px; font-weight: 800; letter-spacing: 0.3px; overflow-wrap: anywhere; }
+.hero > .heroCover > span { position: relative; display: inline-flex; max-width: calc(100% - 12px); align-items: center; justify-content: center; padding: 5px 9px; border: 1px solid #ffffffa8; border-radius: 7px; background: #ffffffed; color: #273244; font-size: 11px; font-weight:600; letter-spacing: 0.3px; overflow-wrap: anywhere; }
 .heroCopy { min-width: 0; flex: 1; }
 .heroMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #758191; font-size: 12px; }
-.hero h1 { margin: 6px 0 3px; color: #1f2a3a; font: 750 24px/1.25 var(--font-display); letter-spacing: -0.5px; }
+.hero h1 { margin: 6px 0 3px; color: #1f2a3a; font: 600 24px/1.25 var(--font-display); letter-spacing:0; }
 .hero p { margin: 0; max-width: 80ch; color: #657181; font-size: 13px; line-height: 1.5; }
 .hero > button { flex: none; align-self: flex-start; }
 
@@ -63,12 +63,12 @@
 .kpi:nth-child(5) .kpiIcon { background: #edf7f8; color: #39818a; }
 .kpiContent { display: grid; min-width: 0; gap: 3px; }
 .kpiContent > span { overflow: hidden; color: #758191; font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.kpiContent b { color: #1f2a3a; font: 750 25px/1.05 var(--font-display); letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
+.kpiContent b { color: #1f2a3a; font: 600 25px/1.05 var(--font-display); letter-spacing:0; font-variant-numeric: tabular-nums; }
 
 /* Cards */
 .card { min-width: 0; margin-bottom: 16px; padding: 16px 18px 18px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
 .cardHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
-.cardHead h2 { margin: 0; color: #253141; font-size: 14px; font-weight: 700; }
+.cardHead h2 { margin: 0; color: #253141; font-size: 14px; font-weight:600; }
 .cardHead p { margin: 3px 0 0; color: #758191; font-size: 12px; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .grid > .card { margin-bottom: 0; }
@@ -107,7 +107,7 @@
 .warningList { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
 .warningList li { display: flex; align-items: center; gap: 8px; color: #72501b; font-size: 12px; }
 .warningList svg { flex: none; color: #ad711d; }
-.allReady { display: flex; align-items: center; gap: 8px; margin: 0; color: #26754a; font-size: 12px; font-weight: 650; }
+.allReady { display: flex; align-items: center; gap: 8px; margin: 0; color: #26754a; font-size: 12px; font-weight:600; }
 .allReady svg { flex: none; }
 .emptyWithAction { display: flex; min-height: 72px; align-items: center; justify-content: space-between; gap: 12px; color: #657181; font-size: 12px; }
 .emptyWithAction a, .checkDetails a { display: inline-flex; align-items: center; gap: 5px; color: #17675a; font-size: 11px; font-weight: 700; text-decoration: none; white-space: nowrap; }
@@ -120,7 +120,7 @@
 .checkText { display: flex; min-width: 0; align-items: center; gap: 9px; color: #3d4a5b; font-size: 12px; font-weight: 500; }
 .checkText svg { flex: none; color: var(--ok); }
 .checkWarn .checkText svg { color: var(--warn); }
-.checkComplete { color: #26754a; font-size: 11px; font-weight: 650; }
+.checkComplete { color: #26754a; font-size: 11px; font-weight:600; }
 .nextSteps { display: grid; gap: 4px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
 .nextSteps h2 { margin: 0 0 2px; color: #253141; font-size: 14px; }
 .nextSteps p { margin: 0 0 8px; color: #657181; font-size: 12px; line-height: 1.5; }
@@ -145,7 +145,7 @@
 }
 .heatRow:first-child { border-top: 0; }
 .heatTopic { display: grid; min-width: 0; gap: 2px; }
-.heatCode { color: #8a94a3; font-size: 10px; font-weight: 800; letter-spacing: 0.4px; }
+.heatCode { color: #8a94a3; font-size:12px; font-weight:600; letter-spacing: 0.4px; }
 .heatName { overflow: hidden; color: #2c3848; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .heatName em { color: #9aa4b0; font-style: normal; font-weight: 500; }
 .heatCells { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -159,7 +159,7 @@
   border-radius: 6px;
   color: #354a40;
   font-size: 11px;
-  font-weight: 700;
+  font-weight:600;
   font-variant-numeric: tabular-nums;
   cursor: default;
   outline: none;
@@ -207,7 +207,7 @@
 .barRow { display: grid; grid-template-columns: minmax(90px, 140px) minmax(0, 1fr); align-items: center; gap: 12px; outline: none; }
 .barRow:hover::before, .barRow:focus-visible::before { left: 70%; }
 .barLabel { display: grid; min-width: 0; gap: 1px; }
-.barLabel b { overflow: hidden; color: #2c3848; font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.barLabel b { overflow: hidden; color: #2c3848; font-size: 12px; font-weight:600; text-overflow: ellipsis; white-space: nowrap; }
 .barLabel small { overflow: hidden; color: #8a94a3; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .barTrack { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; min-width: 0; }
 .barRail { position: relative; display: block; height: 9px; min-width: 0; overflow: hidden; border-radius: 999px; background: #eef0f5; box-shadow: inset 0 1px 2px #202b3a0c; }
@@ -269,7 +269,7 @@
   .page { padding: 16px 12px 20px; }
   .hero { flex-wrap: wrap; gap: 12px; padding: 14px; }
   .hero > .heroCover { width: 56px; height: 56px; min-height: 56px; flex-basis: 56px; border-radius: 10px; }
-  .hero > .heroCover > span { padding: 4px 7px; font-size: 9px; }
+  .hero > .heroCover > span { padding: 4px 7px; font-size:11px; }
   .hero h1 { font-size: 20px; }
   .hero > button { width: 100%; justify-content: center; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
@@ -286,7 +286,7 @@
   .tabList { gap: 0; margin-bottom: 12px; }
   .tabIndicator { transition-duration: 180ms; }
   .tabButton { min-height: 42px; gap: 6px; padding: 0 10px; font-size: 11px; }
-  .tabBadge { min-width: 18px; height: 18px; padding: 0 5px; font-size: 9px; }
+  .tabBadge { min-width: 18px; height: 18px; padding: 0 5px; font-size:11px; }
   .emptyWithAction { align-items: flex-start; flex-direction: column; justify-content: center; }
   .checkDetails li { align-items: flex-start; flex-direction: column; justify-content: center; gap: 7px; padding: 10px 0; }
   .checkDetails a { margin-left: 26px; }

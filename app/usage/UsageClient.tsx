@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Activity, ChevronLeft, ChevronRight, Copy, FileJson, FileText, Info, X } from "lucide-react";
+import { Activity, ChevronLeft, ChevronRight, Copy, FileJson, FileText, Info, X } from "@/lib/icons";
 import DatePicker from "@/components/DatePicker";
 import DropdownSelect from "@/components/DropdownSelect";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
@@ -66,7 +66,7 @@ export default function UsageClient() {
         <button type="button" className="reset-filter" onClick={reset}>Xóa bộ lọc</button>
       </form>
       {filterError && <p className={styles.error} style={{ margin: "0 18px 12px" }} role="alert">{filterError}</p>}
-      <div className="table-scroll"><table className="mobile-card-table management-table"><thead><tr><th>THỜI GIAN</th><th>CLIENT</th><th>BỘ ĐỀ</th><th>ĐỊNH DẠNG</th><th>KẾT QUẢ</th><th>MATCHING KEY</th></tr></thead><tbody>
+      <div className="table-scroll"><table className="mobile-card-table management-table"><thead><tr><th>Thời gian</th><th>Client</th><th>Bộ đề</th><th>Định dạng</th><th>Kết quả</th><th>Matching key</th></tr></thead><tbody>
         {rows.map((row) => <tr key={row.id} onClick={() => setSelected(row)} style={{ cursor: "pointer" }}>
           <td data-label="Thời gian">{formatDateTime(row.createdAt)}</td>
           <td data-label="Client"><b>{row.clientCode}</b>{row.tokenPrefix && <small className={styles.hint}>{row.tokenPrefix}…</small>}</td>

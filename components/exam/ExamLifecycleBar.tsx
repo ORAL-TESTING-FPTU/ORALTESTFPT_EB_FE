@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { CheckCircle2, History, Lock, Power, RotateCcw, Send, XCircle } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { CheckCircle2, History, Lock, Power, RotateCcw, Send, XCircle } from "@/lib/icons";
 import { errorText } from "@/lib/api-code";
 import { actionMeta, allowedActions, isExamLocked, lockedMessage, lifecycleErrors, runLifecycleAction, type ExamStatus, type LifecycleAction, type Role } from "@/lib/exam-lifecycle";
 import ExamHistoryDialog from "./ExamHistoryDialog";
@@ -12,9 +12,10 @@ import styles from "./exam.module.css";
 const icons: Record<LifecycleAction, typeof Send> = { submit: Send, approve: CheckCircle2, reject: XCircle, deactivate: Power, reopen: RotateCcw };
 const successText: Record<LifecycleAction, string> = { submit: "Đã gửi bộ đề đi duyệt.", approve: "Đã duyệt bộ đề.", reject: "Đã từ chối bộ đề.", deactivate: "Đã ngừng sử dụng bộ đề.", reopen: "Đã mở lại bộ đề thành bản nháp." };
 
-export default function ExamLifecycleBar({ examFormId, status, approvedRevisionNo, role, onChanged }: {
+export default function ExamLifecycleBar({ examFormId, status, approvedRevisionNo, role, onChanged, toolbar = false, leadingContent, children, extraActions }: {
   examFormId: number; status: ExamStatus; approvedRevisionNo?: number | null; role: Role;
   onChanged: (next: { status: ExamStatus; approvedRevisionNo: number | null }, message: string) => void;
+  toolbar?: boolean; leadingContent?: ReactNode; children?: ReactNode; extraActions?: ReactNode;
 }) {
   const [busy, setBusy] = useState<LifecycleAction | null>(null);
   const [error, setError] = useState("");
@@ -40,9 +41,12 @@ export default function ExamLifecycleBar({ examFormId, status, approvedRevisionN
   }
 
   return <>
-    <div className={styles.bar} aria-label="Trạng thái duyệt bộ đề">
+    <div className={`${styles.bar} ${toolbar ? styles.toolbar : ""}`} aria-label="Trạng thái duyệt bộ đề">
+      {leadingContent}
       <ExamStatusBadge status={status} approvedRevisionNo={approvedRevisionNo} />
+      {children}
       <div className={styles.barActions}>
+        {extraActions}
         {actions.map((action) => { const Icon = icons[action]; return <button key={action} className={`${styles.btn} ${action === "approve" || action === "submit" ? styles.btnPrimary : ""} ${action === "reject" || action === "deactivate" ? styles.btnDanger : ""}`} disabled={busy !== null} onClick={() => start(action)}><Icon size={15} />{busy === action ? "Đang xử lý..." : actionMeta[action].label}</button>; })}
         <button className={styles.btn} onClick={() => setDialog("history")}><History size={15} />Lịch sử</button>
       </div>

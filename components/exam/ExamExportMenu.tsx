@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Download, FileJson, FileText, Loader2 } from "lucide-react";
+import { Download, FileJson, FileText, Loader2 } from "@/lib/icons";
 import { downloadExam, type ExportFormat, type ExportResult, type ExportSource } from "@/lib/exam-export";
 import type { ExamStatus, Role } from "@/lib/exam-lifecycle";
 import Portal from "./Portal";

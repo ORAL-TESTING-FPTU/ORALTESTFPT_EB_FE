@@ -1,13 +1,14 @@
 import { redirect } from "next/navigation";
+import { Suspense, type ReactNode } from "react";
 
 // This alias must read the request query before redirecting to the workspace.
 export const instant = false;
 
-export default async function WorkspaceAliasPage({
+async function WorkspaceAliasRedirect({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+}): Promise<ReactNode> {
   const values = await searchParams;
   const query = new URLSearchParams();
 
@@ -20,4 +21,10 @@ export default async function WorkspaceAliasPage({
   }
 
   redirect(query.size ? `/?${query.toString()}` : "/");
+}
+
+export default function WorkspaceAliasPage(props: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  return <Suspense fallback={<main className="workspace-route-loading">Đang chuyển trang...</main>}><WorkspaceAliasRedirect {...props} /></Suspense>;
 }

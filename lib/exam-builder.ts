@@ -62,7 +62,9 @@ export type BuilderSection = {
   timeLimitSec: number;
   maxPoints: number | string;
   dependsOnSectionId: number | null;
+  questionCount?: number;
   allowedQuestionFormats?: string[];
+  isPartQuestionSection?: boolean;
   stimuli: BuilderStimulus[];
   items: BuilderItem[];
   prompts: Array<{ id: number }>;
@@ -77,6 +79,8 @@ export type BuilderPart = {
   timeLimitSec: number;
   weightPct: number | string;
   rawPoints: number | string;
+  questionCount?: number;
+  allowedQuestionFormats?: string[];
   units: Array<{ unit: { id: number; unitNo: number; unitName: string } }>;
   sections: BuilderSection[];
 };

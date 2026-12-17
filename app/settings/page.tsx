@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { RotateCcw, Save, Settings2, ShieldCheck, X } from "lucide-react";
+import { RotateCcw, Save, Settings2, ShieldCheck, X } from "@/lib/icons";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import { ApiError, apiFetch } from "@/lib/api";
 

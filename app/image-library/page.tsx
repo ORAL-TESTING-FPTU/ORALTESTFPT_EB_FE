@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Archive, Check, ChevronLeft, ChevronRight, Clock3, Copy, Image as ImageIcon, LoaderCircle, RotateCcw, Search, Upload, X } from "lucide-react";
+import { Archive, Check, ChevronLeft, ChevronRight, Clock3, Copy, Image as ImageIcon, LoaderCircle, RotateCcw, Search, Upload, X } from "@/lib/icons";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import Portal from "@/components/exam/Portal";
 import { ApiError, apiFetch } from "@/lib/api";

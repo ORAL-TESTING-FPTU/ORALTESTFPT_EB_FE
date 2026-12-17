@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, BookOpenCheck, CheckCircle2, ClipboardList, FolderTree, Layers3, LayoutDashboard, Pencil, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ArrowRight, BookOpenCheck, CheckCircle2, ClipboardList, FolderTree, Layers3, LayoutDashboard, Pencil, ShieldCheck, TriangleAlert } from "@/lib/icons";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import SubjectFormModal from "@/components/SubjectFormModal";
 import type { WorkspaceAccount } from "@/components/WorkspaceSidebar";
@@ -540,7 +540,7 @@ export default function DashboardOverview({ account }: { account: WorkspaceAccou
           <div className={styles.examWorkspace}>
             <section className={styles.examActions} aria-label="Lối tắt quản lý đề thi">
               <div className={styles.examActionsCopy}>
-                <span className={styles.examEyebrow}>QUẢN LÝ ĐỀ THI</span>
+                <span className={styles.examEyebrow}>Quản lý đề thi</span>
                 <h2>Tiếp tục xây dựng ngân hàng đề</h2>
                 <p>Chọn một bước để cập nhật cấu trúc hoặc nội dung thi.</p>
               </div>

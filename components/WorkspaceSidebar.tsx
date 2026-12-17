@@ -9,6 +9,7 @@ import {
   ClipboardCheck, ClipboardList, FileQuestion, History, KeyRound, LayoutDashboard, LogOut, Settings2, UsersRound, UserRoundPlus, X, Music2, Images, FolderOpen,
   SlidersHorizontal,
 } from "lucide-react";
+import { NavigationIcon } from "@/components/icons/icon-system";
 import { useSubjectWorkspace } from "@/lib/subject-workspace";
 
 export type WorkspaceAccount = { id: number; email: string; fullName: string; role: "ADMIN" | "MANAGER" | "LECTURER" };
@@ -96,8 +97,8 @@ export default function WorkspaceSidebar({
         <Link className={`nav-item ${active === "topics" ? "active" : ""}`} href="/topics"><Boxes size={17} /><span>CLO & Unit</span></Link>
         <button className={`nav-item nav-group-trigger ${active === "audio" || active === "images" ? "active" : ""}`} type="button" aria-expanded={resourcesOpen} aria-controls="resources-subnav" onClick={() => setResourcesOpen((open) => !open)}><FolderOpen size={17} /><span>Tài nguyên</span><ChevronDown className="nav-group-chevron" size={15} /></button>
         {resourcesOpen && <div className="nav-subitems" id="resources-subnav">
-          <Link className={`nav-item nav-subitem ${active === "audio" ? "active" : ""}`} href="/audio-library"><Music2 size={16} /><span>Thư viện audio</span></Link>
-          <Link className={`nav-item nav-subitem ${active === "images" ? "active" : ""}`} href="/image-library"><Images size={16} /><span>Thư viện hình ảnh</span></Link>
+          <Link className={`nav-item nav-subitem ${active === "audio" ? "active" : ""}`} href="/audio-library"><NavigationIcon icon={Music2} active={active === "audio"} size="md" /><span>Thư viện audio</span></Link>
+          <Link className={`nav-item nav-subitem ${active === "images" ? "active" : ""}`} href="/image-library"><NavigationIcon icon={Images} active={active === "images"} size="md" /><span>Thư viện hình ảnh</span></Link>
         </div>}
         </> : <>
         <p className="nav-label">QUẢN LÝ ĐÀO TẠO</p>

@@ -3,24 +3,18 @@ import type { ApiQuestionItem, ExamFormSummary } from "@/lib/questions";
 import type { AnswerComponent, GradingConfiguration, MediaConfiguration, QuestionSkill, ValidationSchema } from "@/lib/question-formats";
 
 export type PartSkill =
-  | "READING"
-  | "LISTENING"
-  | "INTEGRATED"
-  | "VOCABULARY"
-  | "GRAMMAR"
-  | "WRITING"
-  | "SPEAKING";
+  | "VOCAB_GRAMMAR"
+  | "READ_LISTEN"
+  | "WRITE"
+  | "SPEAK";
 export const partSkillLabels: Record<PartSkill, string> = {
-  READING: "Đọc",
-  LISTENING: "Nghe",
-  INTEGRATED: "Tích hợp",
-  VOCABULARY: "Từ vựng",
-  GRAMMAR: "Ngữ pháp",
-  WRITING: "Viết",
-  SPEAKING: "Nói",
+  VOCAB_GRAMMAR: "Từ vựng & ngữ pháp",
+  READ_LISTEN: "Đọc & nghe",
+  WRITE: "Viết",
+  SPEAK: "Nói",
 };
 export type QuestionFormat = { code: string; label: string; groupCode: string; primarySkill?: QuestionSkill; responseMode?: "SPEAK_ALOUD" | "WRITE"; requiresImage: boolean; requiresAudio: boolean; isActive?: boolean; description?: string | null; applicableSkills?: QuestionSkill[]; componentSchema?: AnswerComponent[]; mediaConfig?: MediaConfiguration; gradingConfig?: GradingConfiguration; validationSchema?: ValidationSchema; version?: number; status?: "DRAFT" | "ACTIVE" | "INACTIVE" };
-export type QuestionFormatGroup = { code: string; label: string; formats: QuestionFormat[] };
+export type QuestionFormatGroup = { code: string; label: string; isActive?: boolean; formats: QuestionFormat[] };
 export type TemplateSection = {
   id: number;
   templatePartId: number;
@@ -31,6 +25,7 @@ export type TemplateSection = {
   prepTimeSec: number | null;
   timeLimitSec: number;
   maxPoints: number;
+  questionCount: number;
   allowedQuestionFormats?: string[];
 };
 export type TemplatePart = {
@@ -43,6 +38,8 @@ export type TemplatePart = {
   timeLimitSec: number;
   weightPct: number;
   rawPoints: number;
+  questionCount?: number;
+  allowedQuestionFormats?: string[];
   sections: TemplateSection[];
 };
 export type TemplatePartSaveResponse = TemplatePart & {

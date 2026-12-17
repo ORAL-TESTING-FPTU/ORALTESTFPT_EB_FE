@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Archive, ArrowDownUp, AudioLines, Check, ChevronLeft, ChevronRight, Clock3, Copy, FileAudio, Filter, LoaderCircle, MoreHorizontal, Music2, RotateCcw, Search, Upload } from "lucide-react";
+import { Archive, ArrowDownUp, AudioLines, Check, ChevronLeft, ChevronRight, Clock3, Copy, FileAudio, Filter, LoaderCircle, MoreHorizontal, Music2, RotateCcw, Search, Upload } from "@/lib/icons";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import DropdownSelect from "@/components/DropdownSelect";
 import { ApiError, apiFetch } from "@/lib/api";

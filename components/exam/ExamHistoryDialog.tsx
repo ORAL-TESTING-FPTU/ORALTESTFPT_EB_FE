@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Copy, X } from "lucide-react";
+import { Copy, X } from "@/lib/icons";
 import { copyText, errorText, formatDateTime } from "@/lib/api-code";
 import { fetchStatusHistory, fetchVersions, statusLabel, type HistoryEntry, type VersionInfo } from "@/lib/exam-lifecycle";
 import ExamStatusBadge from "./ExamStatusBadge";

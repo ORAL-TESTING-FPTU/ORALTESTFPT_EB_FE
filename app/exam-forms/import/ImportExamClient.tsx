@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useMemo, useRef, useState, type DragEvent } from "react";
-import { AlertTriangle, ArrowLeft, CheckCircle2, Copy, FileJson, Loader2, RefreshCw, UploadCloud } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, Copy, FileJson, Loader2, RefreshCw, UploadCloud } from "@/lib/icons";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import { copyText } from "@/lib/api-code";
 import { issueGroup, issueText, MAX_IMPORT_BYTES, previewImport, runImport, warningText, type ImportIssue, type ImportResult, type PreviewResult } from "@/lib/exam-import";
@@ -77,7 +77,7 @@ export default function ImportExamClient() {
 
   return <WorkspacePageFrame active="exams" title="Nhập bộ đề từ JSON">{() => <div className="content-wrap">
     <div className="page-heading">
-      <div><div className="eyebrow"><span className="eyebrow-dot" />BỘ ĐỀ THI <span className="eyebrow-separator">/</span> NHẬP JSON</div><h1>Nhập bộ đề từ file JSON</h1><p>Chọn file đã xuất từ hệ thống, xem trước lỗi theo từng trường rồi tạo bộ đề ở trạng thái nháp.</p></div>
+      <div><div className="eyebrow"><span className="eyebrow-dot" />Bộ đề thi <span className="eyebrow-separator">/</span> NHẬP JSON</div><h1>Nhập bộ đề từ file JSON</h1><p>Chọn file đã xuất từ hệ thống, xem trước lỗi theo từng trường rồi tạo bộ đề ở trạng thái nháp.</p></div>
       <div className="heading-actions"><Link className="secondary-button" href="/exam-forms"><ArrowLeft size={16} />Danh sách bộ đề</Link></div>
     </div>
 
