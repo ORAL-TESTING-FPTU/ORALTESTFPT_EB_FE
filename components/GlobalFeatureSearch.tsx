@@ -34,7 +34,7 @@ function normalize(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLocaleLowerCase("vi").trim();
 }
 
-export default function GlobalFeatureSearch({ role }: { role: Role }) {
+export default function GlobalFeatureSearch({ role, hideSemesterSelector = false }: { role: Role; hideSemesterSelector?: boolean }) {
   const router = useRouter();
   const wrapperRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -96,7 +96,7 @@ export default function GlobalFeatureSearch({ role }: { role: Role }) {
 
   return (
     <div className="global-header-controls">
-      <GlobalSemesterSelector />
+      {!hideSemesterSelector && <GlobalSemesterSelector />}
       <div className="global-search-wrap" ref={wrapperRef}>
       <label className={`global-search${open ? " global-search-open" : ""}`}>
         <Search size={15} aria-hidden="true" />

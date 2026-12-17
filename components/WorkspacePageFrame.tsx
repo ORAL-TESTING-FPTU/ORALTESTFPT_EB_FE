@@ -17,11 +17,12 @@ type Props = {
   allowManager?: boolean;
   hideSidebar?: boolean;
   hideTopbar?: boolean;
+  hideSemesterSelector?: boolean;
   scope?: "subject" | "system";
   children: (account: WorkspaceAccount) => ReactNode;
 };
 
-export default function WorkspacePageFrame({ active, title, requireAdmin = false, allowManager = false, hideSidebar = false, hideTopbar = false, scope = "subject", children }: Props) {
+export default function WorkspacePageFrame({ active, title, requireAdmin = false, allowManager = false, hideSidebar = false, hideTopbar = false, hideSemesterSelector = false, scope = "subject", children }: Props) {
   const router = useRouter();
   const [account, setAccount] = useState<WorkspaceAccount | null>(() => getCachedSessionAccount());
   const [loading, setLoading] = useState(() => !getCachedSessionAccount());
@@ -59,7 +60,7 @@ export default function WorkspacePageFrame({ active, title, requireAdmin = false
       <main className="main-area">
         {!hideTopbar && <header className="topbar">
           <div className="breadcrumbs"><span>{scope === "system" ? "Quản trị hệ thống" : "Workspace"}</span><ChevronRight size={14} /><b>{title}</b></div>
-          <div className="topbar-actions"><GlobalFeatureSearch role={account.role} /><NotificationBell role={account.role} email={account.email} /><div className="top-avatar" title={account.fullName}>{account.fullName.split(/\s+/).map((part) => part[0]).slice(-2).join("").toUpperCase() || "U"}</div></div>
+          <div className="topbar-actions"><GlobalFeatureSearch role={account.role} hideSemesterSelector={hideSemesterSelector} /><NotificationBell role={account.role} email={account.email} /><div className="top-avatar" title={account.fullName}>{account.fullName.split(/\s+/).map((part) => part[0]).slice(-2).join("").toUpperCase() || "U"}</div></div>
         </header>}
         {forbidden ? <div className="content-wrap"><section className="admin-restricted"><b>Khu vực dành cho quản trị viên</b><span>Tài khoản hiện tại không có quyền truy cập trang {title.toLowerCase()}.</span></section></div> : children(account)}
       </main>

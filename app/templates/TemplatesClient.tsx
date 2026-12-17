@@ -28,6 +28,7 @@ import type { ExamTemplate } from "@/lib/templates";
 import { sortSemestersNewestFirst, type AcademicSemester } from "@/lib/semesters";
 import { useSubjectWorkspace } from "@/lib/subject-workspace";
 import { useGlobalSemesterSelection } from "@/lib/global-semester";
+import { getSessionAccount } from "@/lib/session";
 
 const matchesSemesterFilter = (template: ExamTemplate, filter: string) => filter === "ALL" || (filter === "SHARED" ? template.semesterId == null : template.semesterId == null || String(template.semesterId) === filter);
 
@@ -68,25 +69,36 @@ export default function TemplatesPage({
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [canManageTemplates, setCanManageTemplates] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void getSessionAccount().then((account) => {
+      if (active) setCanManageTemplates(account.role === "ADMIN" || account.role === "MANAGER");
+    }).catch(() => { if (active) setCanManageTemplates(false); });
+    return () => { active = false; };
+  }, []);
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 15000);
     try {
       const [subjectRows, rows, semesterRows] = await Promise.all([
-        apiFetch<Subject[]>("/api/v1/subjects"),
-        apiFetch<ExamTemplate[]>("/api/v1/templates"),
-        apiFetch<AcademicSemester[]>("/api/v1/academic-semesters"),
+        apiFetch<Subject[]>("/api/v1/subjects", { signal: controller.signal }),
+        apiFetch<ExamTemplate[]>(`/api/v1/templates?subjectId=${currentSubjectId}`, { signal: controller.signal }),
+        apiFetch<AcademicSemester[]>("/api/v1/academic-semesters", { signal: controller.signal }),
       ]);
       setSubjects(subjectRows);
       setTemplates(rows);
       const orderedSemesters = sortSemestersNewestFirst(semesterRows);
       setSemesters(orderedSemesters);
     } catch (e) {
-      setError(messageFor(e));
+      setError(controller.signal.aborted ? "Kết nối máy chủ quá lâu. Kiểm tra API rồi thử tải lại." : messageFor(e));
     } finally {
+      window.clearTimeout(timeoutId);
       setLoading(false);
     }
-  }, []);
+  }, [currentSubjectId]);
   useEffect(() => {
     if (!workspaceReady) return;
     const timer = window.setTimeout(() => void load(), 0);
@@ -119,10 +131,20 @@ export default function TemplatesPage({
   const inUse = scopedTemplates.reduce((n, t) => n + t._count.examForms, 0);
 
   function startCreate(subject?: Subject, source?: ExamTemplate) {
+    const targetSubject = subject ?? workspace.current;
+    const subjectPrefix = targetSubject?.code.trim().toUpperCase() ?? "";
+    const usedIds = templates
+      .filter((template) => template.subjectId === targetSubject?.id)
+      .map((template) => template.code.toUpperCase())
+      .filter((code) => code.startsWith(`${subjectPrefix}-`))
+      .map((code) => Number(code.slice(subjectPrefix.length + 1)))
+      .filter(Number.isSafeInteger);
+    let nextId = Math.max(0, ...usedIds) + 1;
+    while (templates.some((template) => template.subjectId === targetSubject?.id && template.code.toUpperCase() === `${subjectPrefix}-${String(nextId).padStart(3, "0")}`)) nextId += 1;
     setCreateDefaults({
-      subjectId: String(subject?.id ?? ""),
+      subjectId: String(targetSubject?.id ?? ""),
       sourceTemplateId: String(source?.id ?? ""),
-      code: "",
+      code: String(nextId).padStart(3, "0"),
       name: source ? `${source.name} (bản sao)` : "",
       totalMinutes: String(source?.totalMinutes ?? 60),
       testingMinutes: String(source?.testingMinutes ?? 50),
@@ -153,7 +175,9 @@ export default function TemplatesPage({
     const body = {
       subjectId: Number(data.get("subjectId")),
       semesterId: editing === "new" ? Number(selectedSemesterId) : editing ? (editing._count.examForms > 0 ? editing.semesterId : (selectedSemesterId ? Number(selectedSemesterId) : null)) : null,
-      code: String(data.get("code")).trim().toUpperCase(),
+      code: editing === "new"
+        ? `${workspace.current?.code.trim().toUpperCase() ?? ""}-${String(data.get("templateId")).trim().replace(/\D/g, "").padStart(3, "0")}`
+        : String(data.get("code")).trim().toUpperCase(),
       name: String(data.get("name")).trim(),
       description: String(data.get("description")).trim() || undefined,
       totalMinutes: Number(data.get("totalMinutes")),
@@ -262,7 +286,7 @@ export default function TemplatesPage({
                 học.
               </p>
             </div>
-            <div className="heading-actions">
+            {canManageTemplates && <div className="heading-actions">
               <button
                 className="primary-button"
                 onClick={() =>
@@ -275,7 +299,7 @@ export default function TemplatesPage({
                 <Plus size={16} />
                 Tạo template
               </button>
-            </div>
+            </div>}
           </div>
           {error && (
             <div className="api-error" role="alert">
@@ -321,7 +345,7 @@ export default function TemplatesPage({
           {loading && (
             <section className="question-panel management-panel template-list-panel">
               {templateToolbar}
-              <div className="template-loading-state" role="status" aria-label="Đang tải template"><div className="template-loading-table" aria-hidden="true"><div className="template-loading-row template-loading-header"><i /><i /><i /><i /><i /><i /><i /></div>{[0, 1, 2].map((row) => <div className="template-loading-row" key={row}><i className="template-skeleton template-skeleton-code" /><i className="template-skeleton template-skeleton-name" /><i className="template-skeleton template-skeleton-count" /><i className="template-skeleton template-skeleton-count" /><i className="template-skeleton template-skeleton-count" /><i className="template-skeleton template-skeleton-status" /><i className="template-skeleton template-skeleton-actions" /></div>)}</div><span className="sr-only">Đang tải template...</span></div>
+              <div className="template-loading-state" role="status" aria-live="polite"><div className="template-loading-caption"><i aria-hidden="true" />Đang tải danh sách template...</div><div className="template-loading-table" aria-hidden="true"><div className="template-loading-row template-loading-header"><i /><i /><i /><i /><i /><i /><i /></div>{[0, 1, 2].map((row) => <div className="template-loading-row" key={row}><i className="template-skeleton template-skeleton-code" /><i className="template-skeleton template-skeleton-name" /><i className="template-skeleton template-skeleton-count" /><i className="template-skeleton template-skeleton-count" /><i className="template-skeleton template-skeleton-count" /><i className="template-skeleton template-skeleton-status" /><i className="template-skeleton template-skeleton-actions" /></div>)}</div></div>
             </section>
           )}
           {!loading && visibleBySubject.length === 0 && (
@@ -349,13 +373,13 @@ export default function TemplatesPage({
                   </div>
                 </div>
                 {templateToolbar}
-                <button
+                {canManageTemplates && <button
                   className="primary-button"
                   onClick={() => startCreate(subject)}
                 >
                   <Plus size={15} />
                   Tạo template
-                </button>
+                </button>}
               </div>
               {rows.length ? (
                 <div className="table-scroll">
@@ -369,7 +393,7 @@ export default function TemplatesPage({
                         <th>HỌC KỲ</th>
                         <th>BỘ ĐỀ</th>
                         <th>TRẠNG THÁI</th>
-                        <th>THAO TÁC</th>
+                        <th>{canManageTemplates ? "THAO TÁC" : "XEM"}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -407,7 +431,7 @@ export default function TemplatesPage({
                             data-label="Thao tác"
                             onClick={(event) => event.stopPropagation()}
                           >
-                            <div className="management-actions">
+                            {canManageTemplates ? <div className="management-actions">
                               <button
                                 title="Chỉnh sửa"
                                 aria-label={`Chỉnh sửa ${template.name}`}
@@ -433,7 +457,7 @@ export default function TemplatesPage({
                               >
                                 <Trash2 size={14} />
                               </button>
-                            </div>
+                            </div> : <span className="muted-text">Xem template</span>}
                           </td>
                         </tr>
                       ))}
@@ -532,20 +556,14 @@ export default function TemplatesPage({
                     )}
                     <label>
                       Mã template
-                      <input
-                        name="code"
-                        required
-                        maxLength={30}
-                        defaultValue={
-                          editing === "new" ? createDefaults.code : editing.code
-                        }
-                        onChange={(e) => {
-                          const p = e.currentTarget.selectionStart;
-                          e.currentTarget.value =
-                            e.currentTarget.value.toUpperCase();
-                          e.currentTarget.setSelectionRange(p, p);
-                        }}
-                      />
+                      {editing === "new" ? <>
+                        <div className="template-code-control"><span>{workspace.current?.code ?? "SUBJECT"}-</span><input aria-label="ID template" name="templateId" type="number" min="1" max="999999" step="1" required value={createDefaults.code} onChange={(event) => { const code = event.currentTarget.value; setCreateDefaults((current) => ({ ...current, code })); }} /></div>
+                        <small className="form-field-hint">Mã được tạo theo quy tắc MÃ MÔN-ID. Ví dụ: {workspace.current?.code ?? "PEN401"}-{createDefaults.code ? createDefaults.code.padStart(3, "0") : "001"}.</small>
+                      </> : <input name="code" required maxLength={30} defaultValue={editing.code} onChange={(e) => {
+                        const p = e.currentTarget.selectionStart;
+                        e.currentTarget.value = e.currentTarget.value.toUpperCase();
+                        e.currentTarget.setSelectionRange(p, p);
+                      }} />}
                     </label>
                     <label>
                       Tên template

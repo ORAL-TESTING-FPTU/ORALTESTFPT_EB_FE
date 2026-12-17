@@ -10,6 +10,7 @@ import {
   X, Eye, PanelLeftClose, PanelRightClose, PanelLeftOpen, PanelRightOpen, LayoutDashboard,
 } from "@/lib/icons";
 import { ApiError, apiFetch } from "@/lib/api";
+import { getSessionAccount } from "@/lib/session";
 import NumberInput from "@/components/NumberInput";
 import {
   partSkillLabels,
@@ -317,6 +318,7 @@ function Preview({ document, onClose }: {
 }
 
 export default function ExamTemplateBuilder({ templateId }: { templateId: number }) {
+  const [readOnly, setReadOnly] = useState<boolean | null>(null);
   const [template, setTemplate] = useState<TemplateDetail | null>(null);
   const templateRef = useRef<TemplateDetail | null>(null);
   const [questionMap, setQuestionMap] = useState<BuilderQuestionMap>({});
@@ -347,8 +349,16 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
 
   useEffect(() => { templateRef.current = template; }, [template]);
 
+  useEffect(() => {
+    let active = true;
+    void getSessionAccount().then((account) => {
+      if (active) setReadOnly(account.role === "LECTURER");
+    }).catch(() => { if (active) setReadOnly(true); });
+    return () => { active = false; };
+  }, []);
+
   const flushServerChanges = useCallback(async () => {
-    if (saving.current) return;
+    if (readOnly || saving.current) return;
     const current = templateRef.current;
     if (!current) return;
     const partIds = [...dirtyParts.current];
@@ -383,7 +393,7 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
     } finally {
       saving.current = false;
     }
-  }, []);
+  }, [readOnly]);
 
   useEffect(() => {
     if (!template || (!dirtyParts.current.size && !dirtySections.current.size && !metaDirty.current)) return;
@@ -393,6 +403,7 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
   }, [template, flushServerChanges]);
 
   useEffect(() => {
+    if (readOnly === null) return;
     let active = true;
     void apiFetch<TemplateDetail>(`/api/v1/templates/${templateId}`).then((detail) => {
       if (!active) return;
@@ -400,10 +411,10 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
         const legacyPartTitle = part.title.match(/^Part (\d+)(?:\s*[:·–-]\s*(.*))?$/u);
         const isGeneratedLegacyTitle = legacyPartTitle && Number(legacyPartTitle[1]) === part.partNo;
         const normalizedPartTitle = isGeneratedLegacyTitle ? legacyPartTitle[2]?.trim() || "New" : part.title;
-        if (normalizedPartTitle !== part.title) dirtyParts.current.add(part.id);
+        if (!readOnly && normalizedPartTitle !== part.title) dirtyParts.current.add(part.id);
         const sections = part.sections.map((section) => {
           const instructions = section.instructions.trim() === legacyAutoInstruction ? "" : section.instructions;
-          if (instructions !== section.instructions) dirtySections.current.add(section.id);
+          if (!readOnly && instructions !== section.instructions) dirtySections.current.add(section.id);
           return { ...section, instructions, questionCount: safeQuestionCount(section.questionCount), allowedQuestionFormats: section.allowedQuestionFormats ?? [] };
         });
         return {
@@ -438,7 +449,7 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
       if (active) { setError(errorMessage(cause)); setSaveState("error"); }
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [templateId]);
+  }, [templateId, readOnly]);
 
   useEffect(() => {
     if (!template || !draftLoaded.current) return;
@@ -830,7 +841,7 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
   const questionCount = orderedParts.reduce((sum, part) => sum + partQuestionCount(part), 0);
   const questionErrors = new Map<string, string[]>();
 
-  if (loading) return <div className={styles.builderLoading}><span className={styles.loadingMark} />Đang tải template và hướng dẫn biên soạn…</div>;
+  if (loading || readOnly === null) return <div className={styles.builderLoading}><span className={styles.loadingMark} />Đang tải template và hướng dẫn biên soạn…</div>;
   if (!template) return <div className={styles.builderError}><AlertCircle size={18} /><div><b>Không tải được template</b><p>{error || "Hãy thử tải lại trang."}</p><Link href="/templates">Quay lại danh sách template</Link></div></div>;
 
   return <div className={styles.builderPage}>
@@ -842,7 +853,7 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
       <div className={styles.builderTopActions}>
         <span className={`${styles.saveStatus} ${saveState === "error" ? styles.saveStatusError : ""}`}>{saveState === "saving" ? <><span className={styles.savingDot} />Đang lưu</> : saveState === "error" ? <><AlertCircle size={14} />Chưa lưu</> : <><Check size={13} />Đã lưu</>}</span>
         <button type="button" className={styles.secondaryButton} onClick={() => setPreview(true)}><Eye size={14} />Xem trước</button>
-        <button type="button" className={styles.primaryButton} onClick={() => void flushServerChanges()}><Save size={14} />Lưu</button>
+        {!readOnly && <button type="button" className={styles.primaryButton} onClick={() => void flushServerChanges()}><Save size={14} />Lưu</button>}
       </div>
     </header>
     {error && <div className={styles.inlineError} role="alert"><AlertCircle size={14} />{error}<button type="button" onClick={() => setError("")} aria-label="Đóng thông báo"><X size={13} /></button></div>}
@@ -856,49 +867,49 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
             <button type="button" className={styles.outlineTemplateSelect} onClick={() => setSelected({ kind: "template" })}><LayoutDashboard size={15} /><span>{template.name}</span>{examTimeWarning(template) ? <HoverTooltip content={examTimeWarning(template)}><span className={`${styles.templateStatusDot} ${styles.templateStatusDotError}`} aria-label={examTimeWarning(template)} /></HoverTooltip> : <span className={styles.templateStatusDot} />}</button>
           </div>
           {rootExpanded && <>
-          {template.parts.length === 0 && <button type="button" className={styles.sampleSeedButton} disabled={applyingSample} onClick={() => void applySampleStructure()}><BookOpen size={14} /><span>{applyingSample ? "Đang tạo cấu trúc…" : "Khởi tạo theo file PEN401 mẫu"}</span></button>}
+          {!readOnly && template.parts.length === 0 && <button type="button" className={styles.sampleSeedButton} disabled={applyingSample} onClick={() => void applySampleStructure()}><BookOpen size={14} /><span>{applyingSample ? "Đang tạo cấu trúc…" : "Khởi tạo theo file PEN401 mẫu"}</span></button>}
           {orderedParts.map((part) => {
             const isOpen = expanded[part.id] ?? true;
             const partQuestions = partQuestionCount(part);
-            return <div className={styles.outlinePart} key={part.id} draggable onDragStart={(event) => onDragStart({ kind: "part", id: part.id }, event)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => dropOnPart(part.id, event)}>
+            return <div className={styles.outlinePart} key={part.id} draggable={!readOnly} onDragStart={(event) => { if (!readOnly) onDragStart({ kind: "part", id: part.id }, event); }} onDragOver={(event) => { if (!readOnly) event.preventDefault(); }} onDrop={(event) => { if (!readOnly) dropOnPart(part.id, event); }}>
               <div className={`${styles.outlineRow} ${selected.kind === "part" && selected.partId === part.id ? styles.outlineSelected : ""}`}>
                 <button type="button" className={styles.disclosure} aria-label={isOpen ? "Thu gọn Part" : "Mở Part"} onClick={() => setExpanded((current) => ({ ...current, [part.id]: !isOpen }))}>{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button>
                 <span className={styles.outlinePartMark}>Part {part.partNo}</span>
                 <button type="button" className={styles.outlineName} onClick={() => setSelected({ kind: "part", partId: part.id })}><span>{part.title}</span><small>{secondsLabel(partTimeLimitSec(part))} · {Number(part.rawPoints)} pts. · {Number(part.weightPct)}% · {partQuestionCount(part)} câu</small></button>
                 <span className={styles.outlineCount}>{partQuestions}</span>
                 {partAllocationWarnings(part).length > 0 && <HoverTooltip content={partAllocationWarnings(part).join(" ")}><span className={styles.invalidIcon} aria-label={partAllocationWarnings(part).join(" ")}><AlertCircle size={13} /></span></HoverTooltip>}
-                <div className={styles.outlineRowActions}><button type="button" className={`${styles.outlineActionButton} ${styles.outlineDeleteAction}`} aria-label={`Xóa ${part.title}`} title="Xóa Part" onClick={() => void deletePart(part)}><Trash2 size={13} /></button></div>
+                {!readOnly && <div className={styles.outlineRowActions}><button type="button" className={`${styles.outlineActionButton} ${styles.outlineDeleteAction}`} aria-label={`Xóa ${part.title}`} title="Xóa Part" onClick={() => void deletePart(part)}><Trash2 size={13} /></button></div>}
               </div>
               {isOpen && <div className={styles.outlineNested}>
                 {sortSections(part.sections).map((section) => {
                   const sectionQuestionCount = safeQuestionCount(section.questionCount);
                   const invalid = sectionQuestionCount <= 0;
-                  return <div className={styles.outlineSection} key={section.id} draggable onDragStart={(event) => onDragStart({ kind: "section", id: section.id, partId: part.id }, event)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => dropOnSection(part.id, section.id, event)}>
+                  return <div className={styles.outlineSection} key={section.id} draggable={!readOnly} onDragStart={(event) => { if (!readOnly) onDragStart({ kind: "section", id: section.id, partId: part.id }, event); }} onDragOver={(event) => { if (!readOnly) event.preventDefault(); }} onDrop={(event) => { if (!readOnly) dropOnSection(part.id, section.id, event); }}>
                     <div className={`${styles.outlineRow} ${selected.kind === "section" && selected.sectionId === section.id ? styles.outlineSelected : ""}`}>
                       <span className={styles.sectionMark}><FileQuestion size={13} /></span>
                       <button type="button" className={styles.outlineName} onClick={() => setSelected({ kind: "section", partId: part.id, sectionId: section.id })}><span>{section.code}{sectionTitleSuffix(section.code, section.title) ? ` · ${sectionTitleSuffix(section.code, section.title)}` : ""}</span><small>{hasPartTimeOverride(part) ? "" : `${secondsLabel(section.timeLimitSec)} · `}{sectionQuestionCount} câu</small></button>
                       {invalid ? <span className={styles.invalidIcon} aria-label="Cần hoàn thiện câu hỏi"><AlertCircle size={13} /></span> : <span className={styles.validIcon} aria-label="Câu hỏi hợp lệ"><CheckCircle2 size={13} /></span>}
-                      <div className={styles.outlineRowActions}><button type="button" className={`${styles.outlineActionButton} ${styles.outlineDeleteAction}`} aria-label={`Xóa ${section.title}`} title="Xóa Section" onClick={() => void deleteSection(part, section)}><Trash2 size={13} /></button></div>
+                      {!readOnly && <div className={styles.outlineRowActions}><button type="button" className={`${styles.outlineActionButton} ${styles.outlineDeleteAction}`} aria-label={`Xóa ${section.title}`} title="Xóa Section" onClick={() => void deleteSection(part, section)}><Trash2 size={13} /></button></div>}
                     </div>
                   </div>;
                 })}
-                <button type="button" className={styles.addOutlineButton} onClick={() => void addSection(part)}><Plus size={13} />Thêm section</button>
+                {!readOnly && <button type="button" className={styles.addOutlineButton} onClick={() => void addSection(part)}><Plus size={13} />Thêm section</button>}
               </div>}
             </div>;
           })}
-          <button type="button" className={styles.addPartButton} onClick={() => void addPart()}><Plus size={14} />Thêm Part</button>
+          {!readOnly && <button type="button" className={styles.addPartButton} onClick={() => void addPart()}><Plus size={14} />Thêm Part</button>}
           </>}
         </div>
         <footer className={styles.outlineFooter}><button type="button" className={styles.validationButton} onClick={() => setShowIssues((current) => !current)}><span className={validationIssues.length ? styles.validationCountError : styles.validationCountOk}>{validationIssues.length}</span><span>{validationIssues.length ? "Cần hoàn thiện" : "Nội dung hợp lệ"}</span><ChevronRight size={13} /></button>{showIssues && <div className={styles.validationPopover}>{validationIssues.length ? validationIssues.map((issue) => <button type="button" key={issue.id} onClick={() => { if (issue.partId && issue.sectionId) setSelected({ kind: "section", partId: issue.partId, sectionId: issue.sectionId }); else if (issue.partId) setSelected({ kind: "part", partId: issue.partId }); else setSelected({ kind: "template" }); setShowIssues(false); }}><AlertCircle size={13} />{issue.label}</button>) : <p><CheckCircle2 size={14} />Cấu trúc và số câu hỏi đã sẵn sàng.</p>}</div>}</footer>
       </aside> : <button className={styles.reopenPanel} type="button" title="Mở cấu trúc đề thi" onClick={() => setLeftCollapsed(false)}><PanelLeftOpen size={15} /><span>Cấu trúc</span></button>}
 
       <section className={styles.documentPanel} aria-label="Tài liệu đề thi">
-        <RichTextEditor id={`exam-document-${template.id}`} value={documentHtml} onChange={syncDocumentText} onEntitySelect={selectDocumentEntity} documentMode placeholder="Bắt đầu soạn đề…" />
+        <RichTextEditor id={`exam-document-${template.id}`} value={documentHtml} onChange={syncDocumentText} onEntitySelect={selectDocumentEntity} documentMode editable={!readOnly} placeholder="Bắt đầu soạn đề…" />
       </section>
 
       {!rightCollapsed ? <aside className={styles.inspectorPanel} aria-label="Thuộc tính">
         <header className={styles.panelHeader}><div><Settings2 size={16} /><b>{selected.kind === "template" ? "Thuộc tính template" : selected.kind === "part" ? "Thuộc tính Part" : selected.kind === "section" ? "Thuộc tính Section" : "Thuộc tính câu hỏi"}</b></div><Button type="button" variant="ghost" size="icon-sm" aria-label="Thu gọn thuộc tính" title="Thu gọn thuộc tính" onClick={() => setRightCollapsed(true)}><PanelRightClose /></Button></header>
-        <div className={styles.inspectorScroll}>
+        <div className={styles.inspectorScroll} inert={readOnly}>
           {selected.kind === "template" && <>
             <InspectorGroup title="Thông tin"><Field label="Tên template"><Input className="h-9 rounded-md px-2.5 text-xs" value={template.name} onChange={(event) => updateTemplate({ name: event.target.value })} /></Field><Field label="Mô tả"><Textarea className="min-h-20 rounded-md px-2.5 py-2 text-xs" rows={3} value={template.description ?? ""} onChange={(event) => updateTemplate({ description: event.target.value })} placeholder="Mục đích và phạm vi của đề…" /></Field></InspectorGroup>
             <InspectorGroup title="Thời gian"><div className={styles.fieldGrid}><Field label="Khung giờ (phút)"><NumberInput min="1" value={template.totalMinutes} onValueChange={(value) => updateTemplate({ totalMinutes: Number(value) })} /></Field><Field label="Thời gian thi"><NumberInput min="1" value={template.testingMinutes} onValueChange={(value) => updateTemplate({ testingMinutes: Number(value) })} /></Field></div></InspectorGroup>

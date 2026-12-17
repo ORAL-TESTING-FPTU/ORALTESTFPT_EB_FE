@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   BookOpenCheck, ChevronLeft, ChevronRight, Clock3, Copy, Eye, FileText,
-  Layers3, Plus, Search, Settings2, Sparkles, Trash2, Upload, X, Info, ArrowUpRight,
+  Layers3, Plus, Search, Settings2, Sparkles, Trash2, Upload, X, Info,
 } from "lucide-react";
 import WorkspaceSidebar, { type WorkspaceAccount } from "@/components/WorkspaceSidebar";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
@@ -164,7 +164,7 @@ export default function ExamFormsPage() {
       const [firstPage, subjectList, templateRows, semesterRows] = await Promise.all([
         apiFetch<ExamFormList>("/api/v1/exam-forms?page=1&limit=20"),
         apiFetch<Subject[]>("/api/v1/subjects"),
-        apiFetch<ExamTemplate[]>("/api/v1/templates"),
+        apiFetch<ExamTemplate[]>(`/api/v1/templates?subjectId=${workspaceSubjectId}`),
         apiFetch<AcademicSemester[]>("/api/v1/academic-semesters"),
       ]);
       const remainingPages = await Promise.all(
@@ -337,7 +337,6 @@ export default function ExamFormsPage() {
             <div><div className="eyebrow"><span className="eyebrow-dot" />QUẢN LÝ BỘ ĐỀ</div><h1>Bộ đề thi</h1><p>Tạo bộ đề từ template và quản lý thông tin, câu hỏi cùng quy định thi.</p></div>
             <div className="heading-actions"><Link className="secondary-button" href="/exam-forms/import"><Upload size={16} />Nhập JSON</Link><button className="primary-button" onClick={() => { setSelectedCourseCode(workspace.current?.code ?? ""); setSelectedTemplateId(""); setFormNumberInput(""); setFormNoAvailability("idle"); setFormNoAvailabilityMessage(""); setEditing("new"); }} disabled={!workspace.current}><Plus size={17} />Tạo bộ đề</button></div>
           </div>
-          <div className="demo-banner"><div className="demo-badge"><Info size={14} /> Kết nối backend</div><span>Dữ liệu bộ đề được tải trực tiếp từ API và PostgreSQL.</span><button onClick={() => void loadForms()}><span className={`connection-dot ${!loading && !error ? "online" : error ? "offline" : ""}`} />{loading ? "Đang tải" : error ? "Có lỗi" : "API đã kết nối"}<ArrowUpRight size={13} /></button></div>
           {error && <div className="api-error" role="alert">{error}</div>}
           {notice && <div className="management-notice"><Info size={15} />{notice}<button onClick={() => setNotice("")} aria-label="Đóng thông báo"><X size={14} /></button></div>}
 

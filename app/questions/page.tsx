@@ -475,7 +475,7 @@ export function LegacyExamQuestionsPage() {
     setModalQuestion(question);
   }
   const loadTemplateList = useCallback(async () => {
-    const [list, catalog] = await Promise.all([apiFetch<ExamTemplate[]>("/api/v1/templates"), apiFetch<QuestionFormatGroup[]>(`/api/v1/question-formats?subjectId=${workspaceSubjectId}`)]);
+    const [list, catalog] = await Promise.all([apiFetch<ExamTemplate[]>(`/api/v1/templates?subjectId=${workspaceSubjectId}`), apiFetch<QuestionFormatGroup[]>(`/api/v1/question-formats?subjectId=${workspaceSubjectId}`)]);
     setFormatGroups(catalog);
     const active = list.filter((t) => t.isActive && t.subjectId === workspaceSubjectId);
     setTemplates(active);

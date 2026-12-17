@@ -53,7 +53,7 @@ async function loadOverview(subjectId: number): Promise<OverviewData> {
   const [detail, summary, templates] = await Promise.all([
     apiFetch<SubjectDetail>(`/api/v1/subjects/${subjectId}`),
     getDashboardSummary(subjectId),
-    apiFetch<ExamTemplate[]>("/api/v1/templates"),
+    apiFetch<ExamTemplate[]>(`/api/v1/templates?subjectId=${subjectId}`),
   ]);
   return { subjectId, detail, summary, templates: templates.filter((template) => template.subjectId === subjectId) };
 }

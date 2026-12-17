@@ -743,6 +743,7 @@ body.question-tag-drawer-open .sidebar,body.question-tag-drawer-open .topbar{z-i
   .question-bank-panel .template-question-part-heading small{color:#687588;font-size:10px;line-height:1.35}
 }
 .template-list-panel .template-management-toolbar{margin:0;padding:0 20px 14px;border-bottom:1px solid #edf0f3}
+.template-list-panel>.table-scroll{padding-top:8px}
 @media(max-width:700px){.template-list-panel .template-management-toolbar{padding:0 12px 12px}}
 .template-list-heading{display:grid;grid-template-columns:max-content minmax(0,1fr) auto;align-items:center;gap:16px}
 .template-list-heading>div:first-child{min-width:max-content}
@@ -788,6 +789,7 @@ body.question-tag-drawer-open .sidebar,body.question-tag-drawer-open .topbar{z-i
 .exam-form-number-control:focus-within{border-color:#b7d7cc;box-shadow:0 0 0 3px #17675a12}
 .exam-form-number-control>span{display:grid;align-self:stretch;place-items:center;padding:0 11px;border-right:1px solid #e8ebf0;background:#f8fafb;color:#637080;font-size:11px;font-weight:650}
 .form-grid .exam-form-number-control input{flex:1;width:100%;min-width:0;height:100%;margin:0;padding:0 10px;border:0!important;border-radius:0;background:transparent;box-shadow:none!important;color:#354252;font-size:12px}
+.template-code-control{display:flex;align-items:center;min-width:0;height:38px;border:1px solid #dfe5ee;border-radius:8px;background:#fff;color:#17675a;overflow:hidden}.template-code-control>span{display:flex;align-items:center;align-self:stretch;padding:0 11px;background:#f2f7f5;border-right:1px solid #e3ebe7;font:650 12px ui-monospace,SFMono-Regular,Consolas,monospace;white-space:nowrap}.question-modal .form-grid .template-code-control input{flex:1;width:100%;height:100%;min-width:0;padding:0 11px;border:0;border-radius:0;background:transparent;box-shadow:none;color:#354252;font:600 12px ui-monospace,SFMono-Regular,Consolas,monospace}.question-modal .form-grid .template-code-control input:focus{outline:0;border:0;box-shadow:inset 0 0 0 2px #17675a24}
 .form-grid .exam-form-number-control input:focus{outline:0;border:0!important;box-shadow:none!important}
 .question-modal .form-grid .question-media-required{margin-left:auto;padding:3px 7px;border-radius:99px;background:#fff4e8;color:#b56a13;font-size:9px;font-weight:700;line-height:1.2}
 .question-modal .form-grid .question-media-field input[type="file"]{width:100%;height:42px;padding:6px;border-color:#d9e0eb;background:#fff}
@@ -1603,3 +1605,16 @@ body.question-tag-drawer-open .sidebar,body.question-tag-drawer-open .topbar{z-i
 .semester-status{flex:none;color:#84918a;font-size:9px;white-space:nowrap}
 .semester-status.is-active{color:#257955}
 @media(max-width:600px){.semester-groups{padding:8px}.semester-cycle-row{flex-wrap:wrap}.semester-cycle-usage{margin-left:20px}.semester-status{margin-left:auto}}
+.template-loading-state{min-height:190px;padding-bottom:8px}
+.template-loading-caption{display:flex;align-items:center;gap:9px;min-height:42px;padding:8px 20px 5px;color:#637487;font-size:11px;font-weight:600}
+.template-loading-caption i{width:8px;height:8px;flex:none;border-radius:50%;background:#25876b;box-shadow:0 0 0 4px #e5f3ec;animation:template-loading-pulse 1.5s ease-in-out infinite}
+.template-loading-row i{background:#dfe6ea}
+.template-loading-row.template-loading-header i{background:#d5dde2}
+@keyframes template-loading-pulse{50%{opacity:.45;transform:scale(.85)}}
+@media(max-width:700px){.template-loading-caption{padding-inline:13px}}
+@media(prefers-reduced-motion:reduce){.template-loading-caption i{animation:none}}
+/* Improve readability of account data without changing other management tables. */
+.users-table td{font-size:12px;line-height:1.45}
+.users-table td b{font-size:12px}
+.users-table td small{font-size:11px}
+.users-table .role-pill,.users-table .status-pill{font-size:10px;padding:6px 8px}

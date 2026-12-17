@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { BookOpenCheck, CircleAlert, ClipboardCheck, LoaderCircle, Pencil, Plus, Trash2, X } from "lucide-react";
+import { BookOpenCheck, ChevronDown, CircleAlert, ClipboardCheck, LoaderCircle, Pencil, Plus, Trash2, X } from "lucide-react";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import DropdownSelect from "@/components/DropdownSelect";
 import { ApiError, apiFetch } from "@/lib/api";
@@ -30,6 +30,8 @@ function RubricsContent() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [draft, setDraft] = useState<RubricDraft | null>(null);
+  const [expandedRubricId, setExpandedRubricId] = useState<number | null>(null);
+  const rubricRequestId = useRef(0);
 
   const selectedSubject = useMemo(() => subjects.find((subject) => String(subject.id) === subjectId) ?? null, [subjects, subjectId]);
   const subjectOptions = useMemo(() => subjects.map((subject) => ({ value: String(subject.id), label: `${subject.code} · ${subject.name}${subject.isActive ? "" : " · Đã tắt"}` })), [subjects]);
@@ -46,10 +48,16 @@ function RubricsContent() {
 
   const loadRubrics = useCallback(async () => {
     if (!subjectId) return;
+    const requestId = ++rubricRequestId.current;
     setLoadingRubrics(true); setError("");
-    try { setRubrics(await apiFetch<Rubric[]>(`/api/v1/subjects/${subjectId}/rubrics`)); }
-    catch (cause) { setError(errorMessage(cause)); }
-    finally { setLoadingRubrics(false); }
+    try {
+      const rows = await apiFetch<Rubric[]>(`/api/v1/subjects/${subjectId}/rubrics`, { cache: "no-store" });
+      if (requestId === rubricRequestId.current) setRubrics(rows);
+    } catch (cause) {
+      if (requestId === rubricRequestId.current) setError(errorMessage(cause));
+    } finally {
+      if (requestId === rubricRequestId.current) setLoadingRubrics(false);
+    }
   }, [subjectId]);
 
   useEffect(() => { const timer = window.setTimeout(() => { void loadSubjects(); }, 0); return () => window.clearTimeout(timer); }, [loadSubjects]);
@@ -98,7 +106,7 @@ function RubricsContent() {
 
     <section className={styles.toolbar} aria-label="Chọn môn học">
       <div className={styles.subjectLabel}><BookOpenCheck size={17} /><span><b>Môn học</b><small>Rubric chỉ dùng trong môn đã chọn</small></span></div>
-      <div className={styles.subjectSelect}>{loadingSubjects ? <span className={styles.loading}><LoaderCircle className="spin" size={16} /> Đang tải môn học…</span> : <DropdownSelect ariaLabel="Chọn môn học quản lý rubric" value={subjectId} onChange={(value) => { setSubjectId(value); setRubrics([]); setDraft(null); setNotice(""); }} options={subjectOptions} placeholder="Chọn môn học" disabled={!subjects.length} matchTriggerWidth />}</div>
+      <div className={styles.subjectSelect}>{loadingSubjects ? <span className={styles.loading}><LoaderCircle className="spin" size={16} /> Đang tải môn học…</span> : <DropdownSelect ariaLabel="Chọn môn học quản lý rubric" value={subjectId} onChange={(value) => { if (value === subjectId) return; rubricRequestId.current += 1; setSubjectId(value); setRubrics([]); setDraft(null); setNotice(""); }} options={subjectOptions} placeholder="Chọn môn học" disabled={!subjects.length} matchTriggerWidth />}</div>
     </section>
 
     {error && !draft && <div className={styles.error} role="alert"><CircleAlert size={16} /><span>{error}</span><button type="button" onClick={() => { if (subjects.length) void loadRubrics(); else void loadSubjects(); }}>Thử lại</button></div>}
@@ -111,8 +119,16 @@ function RubricsContent() {
           {rubrics.map((rubric) => <article className={styles.rubricCard} key={rubric.id}>
             <div className={styles.rubricMain}><div className={styles.rubricTitle}><h3>{rubric.name}</h3><span>{rubric.criteria.length} tiêu chí</span></div><p>{rubric.description || "Chưa có mô tả."}</p><div className={styles.rubricMeta}><b>Tổng tối đa {totalRubricPoints(rubric.criteria)} điểm</b><span>Cập nhật {new Date(rubric.updatedAt).toLocaleDateString("vi-VN")}</span></div>
               <div className={styles.criterionPreview}>{rubric.criteria.slice(0, 4).map((criterion) => <span key={criterion.id}>{criterion.name}<b>{criterion.maxPoints}đ</b></span>)}{rubric.criteria.length > 4 && <small>+{rubric.criteria.length - 4} tiêu chí</small>}</div>
+              <button type="button" className={styles.detailToggle} aria-expanded={expandedRubricId === rubric.id} onClick={() => setExpandedRubricId((current) => current === rubric.id ? null : rubric.id)}><ChevronDown size={14} />{expandedRubricId === rubric.id ? "Thu gọn chi tiết" : "Xem chi tiết"}</button>
             </div>
             <div className={styles.actions}><button type="button" className="secondary-button" onClick={() => editRubric(rubric)}><Pencil size={14} />Sửa</button><button type="button" className={styles.deleteButton} onClick={() => void deleteRubric(rubric)} aria-label={`Xóa ${rubric.name}`} title="Xóa rubric"><Trash2 size={15} /></button></div>
+            {expandedRubricId === rubric.id && <div className={styles.detailPanel}>
+              {rubric.criteria.map((criterion, index) => <section className={styles.detailCriterion} key={criterion.id}>
+                <header><b>{String(index + 1).padStart(2, "0")} · {criterion.name}</b><span>Tối đa {criterion.maxPoints} điểm</span></header>
+                {criterion.description && <p>{criterion.description}</p>}
+                <div className={styles.detailLevels}>{criterion.levels.map((level) => <article key={level.id}><b>{level.label}</b><strong>{level.points}đ</strong><p>{level.description || "Chưa có mô tả."}</p></article>)}</div>
+              </section>)}
+            </div>}
           </article>)}
         </div>
       )}
