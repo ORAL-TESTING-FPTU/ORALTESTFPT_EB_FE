@@ -728,7 +728,7 @@ body.question-tag-drawer-open .sidebar,body.question-tag-drawer-open .topbar{z-i
 }
 /* Make question-bank parts easy to scan on mobile. */
 @media(max-width:600px){
-  .question-bank-panel>.panel-heading{border-bottom:0;border-radius:12px}
+  .question-bank-panel>.panel-heading{border-bottom:1px solid var(--line);border-radius:12px}
 }
 
 @media(max-width:600px){
@@ -742,7 +742,7 @@ body.question-tag-drawer-open .sidebar,body.question-tag-drawer-open .topbar{z-i
   .question-bank-panel .template-question-part-heading .template-part-index{display:inline-flex;align-items:center;padding:3px 7px;border-radius:6px;background:#eaf4f0;color:#17675a;font-size:9px;font-weight:800;letter-spacing:.03em;white-space:nowrap}
   .question-bank-panel .template-question-part-heading small{color:#687588;font-size:10px;line-height:1.35}
 }
-.template-list-panel .template-management-toolbar{margin:0;padding:0 20px 14px;border-bottom:1px solid #edf0f3}
+.template-list-panel .template-management-toolbar{margin:0;padding:0 20px 14px;border-bottom:0}
 .template-list-panel>.table-scroll{padding-top:8px}
 @media(max-width:700px){.template-list-panel .template-management-toolbar{padding:0 12px 12px}}
 .template-list-heading{display:grid;grid-template-columns:max-content minmax(0,1fr) auto;align-items:center;gap:16px}
