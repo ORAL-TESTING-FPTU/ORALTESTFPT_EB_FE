@@ -742,9 +742,9 @@ body.question-tag-drawer-open .sidebar,body.question-tag-drawer-open .topbar{z-i
   .question-bank-panel .template-question-part-heading .template-part-index{display:inline-flex;align-items:center;padding:3px 7px;border-radius:6px;background:#eaf4f0;color:#17675a;font-size:9px;font-weight:800;letter-spacing:.03em;white-space:nowrap}
   .question-bank-panel .template-question-part-heading small{color:#687588;font-size:10px;line-height:1.35}
 }
-.template-list-panel .template-management-toolbar{margin:0;padding:0 20px 14px;border-bottom:1px solid #edf0f3}
+.template-list-panel .template-management-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:0;padding:14px 20px;border-bottom:1px solid #edf0f3}
 .template-list-panel>.table-scroll{padding-top:8px}
-@media(max-width:700px){.template-list-panel .template-management-toolbar{padding:0 12px 12px}}
+@media(max-width:700px){.template-list-panel .template-management-toolbar{gap:8px;padding:12px}}
 .template-list-heading{display:grid;grid-template-columns:max-content minmax(0,1fr) auto;align-items:center;gap:16px}
 .template-list-heading>div:first-child{min-width:max-content}
 .template-list-heading .template-management-toolbar{width:100%;min-width:0;margin:0;padding:0;border:0}
@@ -1619,3 +1619,5 @@ body.question-tag-drawer-open .sidebar,body.question-tag-drawer-open .topbar{z-i
 .users-table td b{font-size:12px}
 .users-table td small{font-size:11px}
 .users-table .role-pill,.users-table .status-pill{font-size:10px;padding:6px 8px}
+.exam-review-tabs{gap:18px}.exam-review-tabs button{display:flex;align-items:center;gap:6px}.exam-review-count{min-width:17px;height:17px;padding:0 5px;border-radius:9px;background:#f0f3f5;color:#7e8a99;font-size:9px;line-height:17px;text-align:center}.exam-review-tabs button.tab-active .exam-review-count{background:#eaf4f0;color:#17675a}.exam-actions .exam-review-action{width:auto;min-width:max-content;height:29px;padding:0 8px;display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid #cfe2d8;border-radius:7px;background:#f4faf7;color:#17675a;font-size:9px;font-weight:700;opacity:1}.exam-actions .exam-review-action:hover{border-color:#9bc8b8;background:#eaf4f0;color:#10584d}.exam-actions .exam-review-action.is-review{background:#17675a;border-color:#17675a;color:#fff}.exam-actions .exam-review-action.is-review:hover{background:#10584d}.exam-actions .exam-review-action:disabled{cursor:wait;opacity:.65}.exam-review-spinner{animation:exam-review-spin .8s linear infinite}@keyframes exam-review-spin{to{transform:rotate(360deg)}}@media(max-width:700px){.exam-review-tabs{height:auto;min-height:43px;gap:15px;overflow-x:auto;overflow-y:hidden}.exam-review-tabs button{flex-shrink:0}.mobile-card-table .exam-actions .exam-review-action{width:auto;min-width:max-content;height:36px;padding:0 10px}}@media(prefers-reduced-motion:reduce){.exam-review-spinner{animation-duration:1.8s}}
+.exam-actions:has(.exam-review-action){opacity:1}
