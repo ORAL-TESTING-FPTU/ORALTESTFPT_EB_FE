@@ -937,8 +937,9 @@ body.question-tag-drawer-open .sidebar,body.question-tag-drawer-open .topbar{z-i
 .audio-library-more > div button:hover { background: #f1f8f4; color: #17675a; }
 .audio-library-progress { display: grid; grid-template-columns: auto minmax(0,1fr) minmax(100px,22%); align-items: center; gap: 10px; margin: -4px 0 12px; padding: 8px 12px; border: 1px solid #dcebe5; border-radius: 8px; background: #f7faf9; color: #52645f; font-size: 10px; }
 .audio-library-progress b { overflow: hidden; color: #35463f; text-overflow: ellipsis; white-space: nowrap; }
-.audio-library-progress-track { height: 4px; overflow: hidden; border-radius: 99px; background: #dce8e3; }
-.audio-library-progress-track i { display: block; height: 100%; border-radius: inherit; background: #16665b; transition: width .2s ease; }
+.audio-library-progress-track { width: 100%; min-width: 100px; }
+.audio-library-progress-track [data-slot="progress-track"] { height: 4px; background: #dce8e3; }
+.audio-library-progress-track [data-slot="progress-indicator"] { background: #16665b; }
 .audio-library-table-footer { min-height: 60px; padding: 10px 20px; font-size: 12px; }
 .audio-library-table-footer .pagination { gap: 7px; }
 .audio-library-table-footer .pagination button { width: 36px; height: 36px; }

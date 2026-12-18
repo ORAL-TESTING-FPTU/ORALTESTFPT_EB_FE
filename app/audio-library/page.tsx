@@ -6,6 +6,8 @@ import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import DropdownSelect from "@/components/DropdownSelect";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useSubjectWorkspace } from "@/lib/subject-workspace";
+import { Progress } from "@/components/ui/progress";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 type AudioAsset = { id: number; subjectId: number; url: string; fileName: string; contentType: string; byteSize: number; usageCount: number; archivedAt: string | null; createdAt: string };
 const MAX_BYTES = 30 * 1024 * 1024;
@@ -123,7 +125,7 @@ export default function AudioLibraryPage() {
                   <label className={`primary-button audio-library-upload-button${uploading ? " is-disabled" : ""}`}><input type="file" multiple accept="audio/mpeg,audio/wav,audio/ogg,audio/webm,audio/mp4" disabled={uploading} onChange={(event) => { if (event.currentTarget.files) void uploadFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />{uploading ? <LoaderCircle size={15} className="spin" /> : <Upload size={15} />}{uploading ? "Đang tải tệp…" : "Chọn audio"}</label>
                 </div>
               </section>
-              {uploadProgress && <div className="audio-library-progress" role="status"><span>Đang tải {uploadProgress.current}/{uploadProgress.total}</span><b title={uploadProgress.fileName}>{uploadProgress.fileName}</b><span className="audio-library-progress-track"><i style={{ width: `${Math.round(uploadProgress.current / uploadProgress.total * 100)}%` }} /></span></div>}
+              {uploadProgress && <div className="audio-library-progress" role="status"><span>Đang tải {uploadProgress.current}/{uploadProgress.total}</span><b title={uploadProgress.fileName}>{uploadProgress.fileName}</b><Progress aria-label={`Đang tải ${uploadProgress.fileName}`} value={Math.round(uploadProgress.current / uploadProgress.total * 100)} className="audio-library-progress-track" /></div>}
               {notice && <div className="audio-library-notice" role="status">{notice}</div>}
               {error && <div className="api-error audio-library-error" role="alert">{error}</div>}
               <section className="question-panel audio-library-panel">
@@ -144,24 +146,24 @@ export default function AudioLibraryPage() {
                 ) : visibleItems.length ? (
                   <>
                   <div className="audio-library-table-wrap">
-                    <table className="audio-library-table">
-                      <thead><tr><th scope="col">Tệp audio</th><th scope="col">Ngày tải</th><th scope="col">Dung lượng</th><th scope="col">Định dạng</th><th scope="col">Lượt dùng</th><th scope="col">Nghe thử</th><th scope="col">Trạng thái</th><th scope="col"><span className="sr-only">Thao tác</span></th></tr></thead>
-                      <tbody>{pageItems.map((item) => (
-                        <tr className={item.archivedAt ? "is-archived" : ""} key={item.id}>
-                          <td><div className="audio-library-table-file"><span className="audio-library-row-icon"><AudioLines size={19} /></span><b className="audio-library-row-name" title={item.fileName}>{item.fileName}</b></div></td>
-                          <td className="audio-library-table-muted"><Clock3 size={13} />{formatRelativeTime(item.createdAt)}</td>
-                          <td className="audio-library-table-muted"><FileAudio size={13} />{formatSize(item.byteSize)}</td>
-                          <td><span className="audio-library-format-pill">{formatLabel(item.contentType)}</span></td>
-                          <td>{item.usageCount} câu hỏi</td>
-                          <td><audio controls preload="none" src={item.url || undefined} aria-label={`Nghe thử ${item.fileName}`} /></td>
-                          <td>{item.archivedAt ? <span className="audio-library-state-pill"><Check size={12} />Đã lưu trữ</span> : <span className="audio-library-live-state">Sẵn sàng</span>}</td>
-                          <td><div className="audio-library-row-actions">
+                    <Table className="audio-library-table">
+                      <TableHeader><TableRow><TableHead scope="col">Tệp audio</TableHead><TableHead scope="col">Ngày tải</TableHead><TableHead scope="col">Dung lượng</TableHead><TableHead scope="col">Định dạng</TableHead><TableHead scope="col">Lượt dùng</TableHead><TableHead scope="col">Nghe thử</TableHead><TableHead scope="col">Trạng thái</TableHead><TableHead scope="col"><span className="sr-only">Thao tác</span></TableHead></TableRow></TableHeader>
+                      <TableBody>{pageItems.map((item) => (
+                        <TableRow className={item.archivedAt ? "is-archived" : ""} key={item.id}>
+                          <TableCell><div className="audio-library-table-file"><span className="audio-library-row-icon"><AudioLines size={19} /></span><b className="audio-library-row-name" title={item.fileName}>{item.fileName}</b></div></TableCell>
+                          <TableCell className="audio-library-table-muted"><Clock3 size={13} />{formatRelativeTime(item.createdAt)}</TableCell>
+                          <TableCell className="audio-library-table-muted"><FileAudio size={13} />{formatSize(item.byteSize)}</TableCell>
+                          <TableCell><span className="audio-library-format-pill">{formatLabel(item.contentType)}</span></TableCell>
+                          <TableCell>{item.usageCount} câu hỏi</TableCell>
+                          <TableCell><audio controls preload="none" src={item.url || undefined} aria-label={`Nghe thử ${item.fileName}`} /></TableCell>
+                          <TableCell>{item.archivedAt ? <span className="audio-library-state-pill"><Check size={12} />Đã lưu trữ</span> : <span className="audio-library-live-state">Sẵn sàng</span>}</TableCell>
+                          <TableCell><div className="audio-library-row-actions">
                             {account.role !== "LECTURER" && <button type="button" className="icon-button audio-library-action" title={item.archivedAt ? "Khôi phục" : "Lưu trữ"} aria-label={`${item.archivedAt ? "Khôi phục" : "Lưu trữ"} ${item.fileName}`} onClick={() => void setArchived(item, Boolean(item.archivedAt))}>{item.archivedAt ? <RotateCcw size={16} /> : <Archive size={16} />}</button>}
                             <details className="audio-library-more"><summary aria-label={`Thao tác khác với ${item.fileName}`} title="Thao tác khác"><MoreHorizontal size={17} /></summary><div><button type="button" onClick={(event) => { void copyAudioLink(item); event.currentTarget.closest("details")?.removeAttribute("open"); }}><Copy size={14} />Sao chép liên kết</button></div></details>
-                          </div></td>
-                        </tr>
-                      ))}</tbody>
-                    </table>
+                          </div></TableCell>
+                        </TableRow>
+                      ))}</TableBody>
+                    </Table>
                   </div>
                   {visibleItems.length > 0 && <div className="table-footer audio-library-table-footer"><span>Hiển thị <b>{firstVisible}–{lastVisible}</b> trên <b>{visibleItems.length}</b> audio</span><div className="pagination"><button type="button" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))} aria-label="Trang trước"><ChevronLeft size={14} /></button><button type="button" className="page-current" aria-current="page" aria-label={`Trang ${page} trên ${pageCount}`}>{page}</button><button type="button" disabled={page >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))} aria-label="Trang sau"><ChevronRight size={14} /></button><span>{page}/{pageCount}</span></div></div>}
                   </>
