@@ -18,7 +18,7 @@ Mở `http://localhost:3001` rồi đăng nhập bằng tài khoản BE.
 Sao chép `.env.example` thành `.env.local`. Nút đăng nhập nhanh gọi BE ngay bằng các tài khoản dev được cấu hình server-side; mật khẩu không được gửi từ trình duyệt. Route này chỉ hoạt động với `next dev`, không hoạt động trong production. Các tài khoản phải tồn tại ở BE; manager cần được provision trước.
 
 ```dotenv
-API_PROXY_TARGET=http://localhost:3000
+API_PROXY_TARGET=http://127.0.0.1:3000
 QUICK_LOGIN_ADMIN_EMAIL=admin@oraltest.dev
 QUICK_LOGIN_ADMIN_PASSWORD=change-me-admin-password
 QUICK_LOGIN_MANAGER_EMAIL=
