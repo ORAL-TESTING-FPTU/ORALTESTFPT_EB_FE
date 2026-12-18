@@ -5,8 +5,8 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  BookOpenCheck, ChevronLeft, ChevronRight, Clock3, Copy, Eye, FileText,
-  Layers3, Plus, Search, Settings2, Sparkles, Trash2, Upload, X, Info,
+  BookOpenCheck, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Copy, Eye, FileText,
+  Layers3, Plus, Search, Send, Settings2, Trash2, Upload, X, Info,
 } from "lucide-react";
 import WorkspaceSidebar, { type WorkspaceAccount } from "@/components/WorkspaceSidebar";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
@@ -24,7 +24,7 @@ import modalStyles from "./exam-form-modal.module.css";
 import { clearSessionAccount, getCachedSessionAccount, getSessionAccount } from "@/lib/session";
 import ExamExportMenu from "@/components/exam/ExamExportMenu";
 import ExamStatusBadge from "@/components/exam/ExamStatusBadge";
-import type { ExamStatus } from "@/lib/exam-lifecycle";
+import { runLifecycleAction, type ExamStatus } from "@/lib/exam-lifecycle";
 
 type ExamForm = {
   id: number;
@@ -43,6 +43,17 @@ type ExamForm = {
   status?: ExamStatus;
   approvedRevisionNo?: number | null;
 };
+
+type FormStatusFilter = ExamStatus | "ALL";
+const STATUS_FILTERS: { value: FormStatusFilter; label: string }[] = [
+  { value: "ALL", label: "Tất cả" },
+  { value: "DRAFT", label: "Nháp" },
+  { value: "SUBMITTED", label: "Chờ duyệt" },
+  { value: "APPROVED", label: "Đã duyệt" },
+  { value: "REJECTED", label: "Bị từ chối" },
+  { value: "INACTIVE", label: "Ngừng sử dụng" },
+];
+const EMPTY_STATUS_COUNTS: Record<ExamStatus, number> = { DRAFT: 0, SUBMITTED: 0, APPROVED: 0, REJECTED: 0, INACTIVE: 0 };
 
 type ExamRule = { id: number; orderNo: number; ruleText: string };
 type ExamFormDetail = ExamForm & {
@@ -116,6 +127,9 @@ export default function ExamFormsPage() {
   const [page, setPage] = useState(1);
   const [totalForms, setTotalForms] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
+  const [statusFilter, setStatusFilter] = useState<FormStatusFilter | null>(null);
+  const [statusCounts, setStatusCounts] = useState(EMPTY_STATUS_COUNTS);
+  const [transitioningFormId, setTransitioningFormId] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -178,15 +192,20 @@ export default function ExamFormsPage() {
         ? semesterFilter
         : String(orderedSemesters.find((semester) => semester.isCurrent)?.id ?? orderedSemesters[0]?.id ?? "ALL");
       const scopedForms = allForms.filter((form) => form.courseCode === workspaceSubjectCode && (selectedFilter === "ALL" || String(form.semesterId ?? "") === selectedFilter));
-      const scopedPageCount = Math.max(Math.ceil(scopedForms.length / 20), 1);
+      const counts = { ...EMPTY_STATUS_COUNTS };
+      for (const form of scopedForms) counts[form.status ?? "DRAFT"] += 1;
+      setStatusCounts(counts);
+      const selectedStatus = statusFilter ?? (current.role === "MANAGER" || current.role === "ADMIN" ? "SUBMITTED" : "ALL");
+      const visibleForms = selectedStatus === "ALL" ? scopedForms : scopedForms.filter((form) => (form.status ?? "DRAFT") === selectedStatus);
+      const scopedPageCount = Math.max(Math.ceil(visibleForms.length / 20), 1);
       const selectedPage = Math.min(targetPage, scopedPageCount);
-      const pageForms = scopedForms.slice((selectedPage - 1) * 20, selectedPage * 20);
+      const pageForms = visibleForms.slice((selectedPage - 1) * 20, selectedPage * 20);
       setSubjects(subjectList);
       setTemplates(templateRows.filter((template) => template.subjectId === workspaceSubjectId));
       setSemesters(orderedSemesters);
       setForms(pageForms);
       setPage(selectedPage);
-      setTotalForms(scopedForms.length);
+      setTotalForms(visibleForms.length);
       setTotalPages(scopedPageCount);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) {
@@ -197,7 +216,7 @@ export default function ExamFormsPage() {
     } finally {
       setLoading(false);
     }
-  }, [router, workspaceSubjectId, workspaceSubjectCode, semesterFilter]);
+  }, [router, workspaceSubjectId, workspaceSubjectCode, semesterFilter, statusFilter]);
 
   useEffect(() => {
     if (!workspaceReady) return;
@@ -215,6 +234,26 @@ export default function ExamFormsPage() {
   ), [forms, query]);
   const totalParts = forms.reduce((sum, form) => sum + (form._count?.parts ?? 0), 0);
   const totalRules = forms.reduce((sum, form) => sum + (form._count?.rules ?? 0), 0);
+  const canReview = account?.role === "MANAGER" || account?.role === "ADMIN";
+  const visibleStatusFilters = canReview
+    ? STATUS_FILTERS.filter(({ value }) => value === "SUBMITTED" || value === "APPROVED" || value === "REJECTED" || value === "ALL")
+    : STATUS_FILTERS.filter(({ value }) => value !== "INACTIVE");
+  const activeStatusFilter = statusFilter ?? (canReview ? "SUBMITTED" : "ALL");
+
+  async function sendForReview(form: ExamForm) {
+    setTransitioningFormId(form.id);
+    setError("");
+    setNotice("");
+    try {
+      await runLifecycleAction(form.id, "submit");
+      setNotice(`${form.formNo} đã được gửi cho quản lý duyệt.`);
+      await loadForms(page);
+    } catch (cause) {
+      setError(messageFor(cause));
+    } finally {
+      setTransitioningFormId(null);
+    }
+  }
   async function copySourceId(form: ExamForm) {
     setError("");
     try {
@@ -341,16 +380,22 @@ export default function ExamFormsPage() {
           {notice && <div className="management-notice"><Info size={15} />{notice}<button onClick={() => setNotice("")} aria-label="Đóng thông báo"><X size={14} /></button></div>}
 
           <section className="stats-grid exam-stats" aria-label="Thống kê bộ đề">
-            <article className="stat-card"><div className="stat-top"><span>Tổng bộ đề</span><span className="stat-icon violet"><FileText size={17} /></span></div><div className="stat-value">{totalForms}<span className="stat-unit">đề</span></div><div className="stat-foot">Tổng số bộ đề trong ngân hàng</div></article>
+            <article className="stat-card"><div className="stat-top"><span>{canReview && activeStatusFilter === "SUBMITTED" ? "Bộ đề chờ duyệt" : "Bộ đề trong danh sách"}</span><span className="stat-icon violet"><FileText size={17} /></span></div><div className="stat-value">{totalForms}<span className="stat-unit">đề</span></div><div className="stat-foot">Theo học kỳ và trạng thái đang lọc</div></article>
             <article className="stat-card"><div className="stat-top"><span>Phần thi · trang này</span><span className="stat-icon blue"><Layers3 size={17} /></span></div><div className="stat-value">{totalParts}<span className="stat-unit">phần</span></div><div className="stat-foot">Cấu trúc của các đề đang hiển thị</div></article>
             <article className="stat-card"><div className="stat-top"><span>Quy định · trang này</span><span className="stat-icon mint"><BookOpenCheck size={17} /></span></div><div className="stat-value">{totalRules}<span className="stat-unit">mục</span></div><div className="stat-foot">Quy định trong danh sách hiện tại</div></article>
             <article className="stat-card"><div className="stat-top"><span>Template có sẵn</span><span className="stat-icon amber"><Clock3 size={17} /></span></div><div className="stat-value">{templates.filter((template) => template.isActive).length}<span className="stat-unit">template</span></div><div className="stat-foot">Trong không gian hiện tại</div></article>
           </section>
 
           <section className="question-panel exam-panel">
-            <div className="panel-heading"><div><div className="panel-title-line"><h2>Danh sách bộ đề</h2><span className="count-pill">{filteredForms.length}</span></div><p>Xem cấu trúc, chỉnh sửa thông tin hoặc quản lý vòng đời của từng bộ đề.</p></div><div className="exam-form-list-tools"><label className="table-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm mã đề hoặc tiêu đề..." /></label></div></div>
+            <div className="panel-heading"><div><div className="panel-title-line"><h2>{canReview ? "Bộ đề cần quản lý" : "Bộ đề của tôi"}</h2><span className="count-pill">{filteredForms.length}</span></div><p>{canReview ? "Xem bộ đề đã gửi trong các môn được phân công; duyệt để cấp phiên bản cho hệ thống thi." : "Theo dõi bộ đề theo học kỳ và gửi bản nháp cho quản lý duyệt khi đã hoàn tất."}</p></div><div className="exam-form-list-tools"><label className="table-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm mã đề hoặc tiêu đề..." /></label></div></div>
+            <div className="section-tabs exam-review-tabs" aria-label="Lọc trạng thái bộ đề">
+              {visibleStatusFilters.map(({ value, label }) => {
+                const count = value === "ALL" ? Object.values(statusCounts).reduce((sum, total) => sum + total, 0) : statusCounts[value];
+                return <button key={value} type="button" aria-pressed={activeStatusFilter === value} className={activeStatusFilter === value ? "tab-active" : ""} onClick={() => { setStatusFilter(value); setPage(1); }}>{label}<span className="exam-review-count">{count}</span></button>;
+              })}
+            </div>
             <div className="table-scroll"><table className="mobile-card-table exam-table"><thead><tr><th>MÃ BỘ ĐỀ</th><th>TÊN BỘ ĐỀ</th><th>TEMPLATE</th><th>HỌC KỲ</th><th>THỜI LƯỢNG</th><th>ĐIỂM</th><th>TRẠNG THÁI</th><th>CẤU TRÚC</th><th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>
-              {filteredForms.map((form) => <tr key={form.id}><td data-label="Mã bộ đề"><span className="exam-code">{form.formNo}</span><div className="exam-source-id"><span className="exam-source-id-label">Source ID</span><code title={form.sourceId}>{compactSourceId(form.sourceId)}</code><button type="button" aria-label={`Sao chép sourceId ${form.formNo}`} title="Sao chép sourceId" onClick={() => void copySourceId(form)}><Copy size={12} /></button></div></td><td data-label="Tên bộ đề"><button className="exam-title-link" onClick={() => router.push(`/exam-forms/${form.id}/configure`)} title="Cấu hình câu hỏi trong bộ đề">{form.title}</button></td><td data-label="Template">{form.template?<span className="exam-code">{form.template.code} · {form.template.name}</span>:<span className="management-muted">Không dùng</span>}</td><td data-label="Học kỳ"><span>{form.semester ? `${form.semester.name} (${form.semester.code})` : "Chưa gắn học kỳ"}</span></td><td data-label="Thời lượng"><div className="exam-cell-stack"><span>{form.totalMinutes} phút</span><small>{form.testingMinutes} phút làm bài</small></div></td><td data-label="Điểm"><div className="exam-cell-stack"><b>{Number(form.totalPoints).toLocaleString("vi-VN")}</b><small>điểm</small></div></td><td data-label="Trạng thái"><ExamStatusBadge status={form.status ?? "DRAFT"} approvedRevisionNo={form.approvedRevisionNo} /></td><td data-label="Cấu trúc"><div className="exam-structure-summary"><span className="exam-structure">{form._count?.parts ?? 0} phần</span><small>{form._count?.rules ?? 0} quy định</small></div></td><td data-label="Thao tác"><div className="row-actions exam-actions">{account && <ExamExportMenu compact examFormId={form.id} formNo={form.formNo} role={account.role} approvedRevisionNo={form.approvedRevisionNo} />}<button aria-label={`Cấu hình ${form.formNo}`} title="Cấu hình template đề" onClick={() => router.push(`/exam-forms/${form.id}/configure`)}><Settings2 size={15} /></button><button aria-label={`Xem ${form.formNo}`} title="Xem cấu trúc" onClick={() => void openDetail(form)}><Eye size={15} /></button><button aria-label={`Sửa ${form.formNo}`} title="Sửa thông tin" onClick={() => { setSelectedCourseCode(form.courseCode); setFormNumberInput(formNumberFromCode(form.formNo)); setFormNoAvailability("checking"); setFormNoAvailabilityMessage("Đang kiểm tra mã bộ đề..."); setEditing(form); }}><FileText size={15} /></button><button aria-label={`Xóa ${form.formNo}`} title="Xóa bộ đề" onClick={() => setConfirmDeleteForm(form)}><Trash2 size={15} /></button></div></td></tr>)}
+              {filteredForms.map((form) => <tr key={form.id}><td data-label="Mã bộ đề"><span className="exam-code">{form.formNo}</span><div className="exam-source-id"><span className="exam-source-id-label">Source ID</span><code title={form.sourceId}>{compactSourceId(form.sourceId)}</code><button type="button" aria-label={`Sao chép sourceId ${form.formNo}`} title="Sao chép sourceId" onClick={() => void copySourceId(form)}><Copy size={12} /></button></div></td><td data-label="Tên bộ đề"><button className="exam-title-link" onClick={() => router.push(`/exam-forms/${form.id}/configure`)} title="Cấu hình câu hỏi trong bộ đề">{form.title}</button></td><td data-label="Template">{form.template?<span className="exam-code">{form.template.code} · {form.template.name}</span>:<span className="management-muted">Không dùng</span>}</td><td data-label="Học kỳ"><span>{form.semester ? `${form.semester.name} (${form.semester.code})` : "Chưa gắn học kỳ"}</span></td><td data-label="Thời lượng"><div className="exam-cell-stack"><span>{form.totalMinutes} phút</span><small>{form.testingMinutes} phút làm bài</small></div></td><td data-label="Điểm"><div className="exam-cell-stack"><b>{Number(form.totalPoints).toLocaleString("vi-VN")}</b><small>điểm</small></div></td><td data-label="Trạng thái"><ExamStatusBadge status={form.status ?? "DRAFT"} approvedRevisionNo={form.approvedRevisionNo} /></td><td data-label="Cấu trúc"><div className="exam-structure-summary"><span className="exam-structure">{form._count?.parts ?? 0} phần</span><small>{form._count?.rules ?? 0} quy định</small></div></td><td data-label="Thao tác"><div className="row-actions exam-actions">{account?.role === "LECTURER" && (form.status ?? "DRAFT") === "DRAFT" && <button type="button" className="exam-review-action" disabled={transitioningFormId === form.id} onClick={() => void sendForReview(form)} title="Gửi bộ đề cho quản lý duyệt">{transitioningFormId === form.id ? <Clock3 size={14} className="exam-review-spinner" /> : <Send size={14} />}{transitioningFormId === form.id ? "Đang gửi" : "Gửi quản lý"}</button>}{canReview && (form.status ?? "DRAFT") === "SUBMITTED" && <button type="button" className="exam-review-action is-review" onClick={() => router.push(`/exam-forms/${form.id}/configure`)} title="Mở bộ đề để duyệt hoặc từ chối"><CheckCircle2 size={14} />Xem xét</button>}{account && <ExamExportMenu compact examFormId={form.id} formNo={form.formNo} role={account.role} approvedRevisionNo={form.approvedRevisionNo} />}<button aria-label={`Cấu hình ${form.formNo}`} title="Cấu hình template đề" onClick={() => router.push(`/exam-forms/${form.id}/configure`)}><Settings2 size={15} /></button><button aria-label={`Xem ${form.formNo}`} title="Xem cấu trúc" onClick={() => void openDetail(form)}><Eye size={15} /></button><button aria-label={`Sửa ${form.formNo}`} title="Sửa thông tin" onClick={() => { setSelectedCourseCode(form.courseCode); setFormNumberInput(formNumberFromCode(form.formNo)); setFormNoAvailability("checking"); setFormNoAvailabilityMessage("Đang kiểm tra mã bộ đề..."); setEditing(form); }}><FileText size={15} /></button><button aria-label={`Xóa ${form.formNo}`} title="Xóa bộ đề" onClick={() => setConfirmDeleteForm(form)}><Trash2 size={15} /></button></div></td></tr>)}
               {!loading && filteredForms.length === 0 && (
                 <tr>
                   <td colSpan={9}>
@@ -360,14 +405,14 @@ export default function ExamFormsPage() {
                         {error
                           ? "Không tải được danh sách bộ đề"
                           : forms.length === 0
-                            ? "Chưa có bộ đề thi"
+                            ? canReview && activeStatusFilter === "SUBMITTED" ? "Chưa có bộ đề chờ duyệt" : "Chưa có bộ đề thi"
                             : "Không tìm thấy bộ đề phù hợp"}
                       </b>
                       <span>
                         {error
                           ? "Kiểm tra BE, phiên đăng nhập và API_PROXY_TARGET."
                           : forms.length === 0
-                            ? "Tạo bộ đề đầu tiên từ một template đang hoạt động."
+                            ? canReview && activeStatusFilter === "SUBMITTED" ? "Bộ đề giảng viên gửi trong học kỳ này sẽ hiển thị tại đây." : canReview ? "Chưa có bộ đề ở trạng thái này trong học kỳ đã chọn." : "Tạo bộ đề đầu tiên từ một template đang hoạt động."
                             : "Thử từ khóa tìm kiếm khác."}
                       </span>
                     </div>

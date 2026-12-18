@@ -79,6 +79,14 @@
   gap: 9px;
 }
 
+.lecturerViewModes { display: flex; align-items: center; gap: 12px; padding: 9px 20px; border-bottom: 1px solid #edf0f4; background: #fff; }
+.lecturerViewLabel { flex: none; color: #8692a2; font-size: 9px; font-weight: 700; letter-spacing: .045em; text-transform: uppercase; }
+.lecturerViewSwitch { display: inline-flex; align-items: center; gap: 3px; padding: 3px; border: 1px solid #e6ebf0; border-radius: 9px; background: #f7f9fb; }
+.lecturerViewSwitch button { min-height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 11px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #677589; font-size: 10px; font-weight: 650; white-space: nowrap; }
+.lecturerViewSwitch button:hover { color: #17675a; }
+.lecturerViewSwitch .lecturerViewActive { border-color: #dce9e4; background: #fff; color: #17675a; box-shadow: 0 1px 2px #1623380a; }
+.lecturerViewSwitch small { color: #84978e; font-size: 9px; font-weight: 550; }
+
 .reviewQueueButton {
   min-height: 28px;
   display: inline-flex;
@@ -141,6 +149,7 @@
 }
 
 .filtersWithArchive { grid-template-columns: repeat(2, minmax(145px, 220px)) minmax(170px, 480px); }
+.filtersSingleSearch { grid-template-columns: minmax(170px, 480px); }
 
 .search {
   width: 100%;
@@ -805,6 +814,9 @@
   .panelHeading { grid-template-columns: 1fr; gap: 12px; padding: 14px 13px 12px; }
   .filters, .filtersWithArchive { grid-template-columns: 1fr; gap: 8px; }
   .search { grid-column: auto; }
+  .lecturerViewModes { align-items: flex-start; flex-direction: column; gap: 7px; padding: 10px 13px; }
+  .lecturerViewSwitch { width: 100%; }
+  .lecturerViewSwitch button { flex: 1; padding-inline: 8px; }
   .semesterTabs { padding-inline: 13px; }
   .questionTypeTabs { gap: 5px; padding: 9px 13px; }
   .subtypeTabs { gap: 5px; padding: 8px 13px; }
