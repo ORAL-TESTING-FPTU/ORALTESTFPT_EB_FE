@@ -728,7 +728,7 @@ body.question-tag-drawer-open .sidebar,body.question-tag-drawer-open .topbar{z-i
 }
 /* Make question-bank parts easy to scan on mobile. */
 @media(max-width:600px){
-  .question-bank-panel>.panel-heading{border-bottom:1px solid var(--line);border-radius:12px}
+  .question-bank-panel>.panel-heading{border-bottom:0;border-radius:12px}
 }
 
 @media(max-width:600px){
