@@ -55,8 +55,8 @@ export type SectionContentMap = Record<string, string>;
 
 export type TemplateSnapshot = Pick<TemplateDetail, "id" | "code" | "name" | "description" | "totalMinutes" | "testingMinutes"> & {
   subject: { code: string; name: string };
-  parts: Array<Pick<TemplatePart, "id" | "partNo" | "title" | "skill" | "description" | "timeLimitSec" | "weightPct" | "rawPoints" | "questionCount"> & {
-    sections: Array<Pick<TemplateSection, "id" | "code" | "orderNo" | "title" | "instructions" | "prepTimeSec" | "timeLimitSec" | "maxPoints" | "questionCount"> & {
+  parts: Array<Pick<TemplatePart, "id" | "partNo" | "title" | "skill" | "description" | "prepTimeSec" | "timeLimitSec" | "weightPct" | "rawPoints" | "questionCount" | "questionTimeLimitsSec"> & {
+    sections: Array<Pick<TemplateSection, "id" | "code" | "orderNo" | "title" | "instructions" | "prepTimeSec" | "timeLimitSec" | "maxPoints" | "questionCount" | "questionTimeLimitsSec"> & {
       content: string;
       questions: BuilderQuestion[];
     }>;
@@ -126,11 +126,13 @@ export function buildTemplateSnapshot(
       title: part.title,
       skill: part.skill,
       description: part.description,
+      prepTimeSec: part.prepTimeSec,
       // Preserve the configured Part duration. The view derives the fallback from Sections when this is 0.
       timeLimitSec: Math.max(0, Number(part.timeLimitSec) || 0),
       weightPct: part.weightPct,
       rawPoints: part.rawPoints,
       questionCount: part.questionCount ?? 0,
+      questionTimeLimitsSec: part.questionTimeLimitsSec ?? [],
       sections: part.sections.map((section) => ({
         id: section.id,
         code: section.code,
@@ -141,6 +143,7 @@ export function buildTemplateSnapshot(
         timeLimitSec: section.timeLimitSec,
         maxPoints: section.maxPoints,
         questionCount: section.questionCount,
+        questionTimeLimitsSec: section.questionTimeLimitsSec ?? [],
         content: contentBySection[sectionDraftKey(section.id)] ?? "",
         questions: [],
       })),

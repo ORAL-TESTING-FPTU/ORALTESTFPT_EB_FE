@@ -24,6 +24,7 @@ export type BuilderAnswerKey = {
 
 export type BuilderItem = {
   id: number;
+  sourceId?: number | null;
   sectionId: number;
   hostStimulusId: number | null;
   unitId: number | null;
@@ -76,6 +77,7 @@ export type BuilderPart = {
   title: string;
   skill: string;
   description: string | null;
+  prepTimeSec: number | null;
   timeLimitSec: number;
   weightPct: number | string;
   rawPoints: number | string;

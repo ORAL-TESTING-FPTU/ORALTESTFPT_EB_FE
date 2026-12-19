@@ -1,17 +1,17 @@
 import { apiRequest } from "@/lib/api-code";
 
 export const ALL_SCOPES = [
-  { value: "exam:read", label: "exam:read", help: "Đọc thông tin chung. Chưa đủ để tải file đề." },
-  { value: "exam:export:json", label: "exam:export:json", help: "Tải bộ đề đã duyệt ở dạng JSON." },
-  { value: "exam:export:pdf", label: "exam:export:pdf", help: "Tải bộ đề đã duyệt ở dạng PDF." },
+  { value: "course:read", label: "course:read", help: "Xem danh sách môn học được cấp." },
+  { value: "exam:read", label: "exam:read", help: "Xem danh sách đề đã duyệt trong môn học được cấp." },
+  { value: "exam:export:json", label: "exam:export:json", help: "Tải nội dung đầy đủ của đề đã duyệt dưới dạng JSON." },
 ] as const;
 
 export type TokenStatus = "ACTIVE" | "REVOKED" | "EXPIRED";
 export type ClientToken = { id: number; clientId: number; prefix: string; status: TokenStatus; createdById: number | null; createdAt: string; expiresAt: string | null; revokedAt: string | null; lastUsedAt: string | null; rotatedFromId: number | null };
-export type ApiClient = { id: number; code: string; name: string; matchingKey: string; contactEmail: string | null; isActive: boolean; scopes: string[]; createdById: number | null; createdAt: string; updatedAt: string; tokenCount?: { total: number; active: number }; tokens?: ClientToken[] };
+export type ApiClient = { id: number; code: string; name: string; matchingKey: string; contactEmail: string | null; isActive: boolean; scopes: string[]; subjectIds: number[]; createdById: number | null; createdAt: string; updatedAt: string; tokenCount?: { total: number; active: number }; tokens?: ClientToken[] };
 export type ClientList = { data: ApiClient[]; pagination: { page: number; limit: number; total: number; totalPages: number } };
 export type IssuedToken = ClientToken & { token: string };
-export type ClientInput = { code?: string; name: string; contactEmail: string | null; matchingKey?: string; scopes: string[]; isActive?: boolean };
+export type ClientInput = { code?: string; name: string; contactEmail: string | null; matchingKey?: string; scopes: string[]; subjectIds: number[]; isActive?: boolean };
 
 export const clientErrors: Record<string, string> = {
   CONFLICT: "Mã client hoặc matching key đã tồn tại.",

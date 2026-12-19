@@ -27,6 +27,7 @@ export type TemplateSection = {
   maxPoints: number;
   questionCount: number;
   allowedQuestionFormats?: string[];
+  questionTimeLimitsSec?: number[];
 };
 export type TemplatePart = {
   id: number;
@@ -35,11 +36,13 @@ export type TemplatePart = {
   title: string;
   skill: PartSkill;
   description?: string | null;
+  prepTimeSec: number | null;
   timeLimitSec: number;
   weightPct: number;
   rawPoints: number;
   questionCount?: number;
   allowedQuestionFormats?: string[];
+  questionTimeLimitsSec?: number[];
   sections: TemplateSection[];
 };
 export type TemplatePartSaveResponse = TemplatePart & {

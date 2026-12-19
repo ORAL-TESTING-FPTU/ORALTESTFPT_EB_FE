@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, Copy, Eye, EyeOff, KeyRound, Pencil, Plus, R
 import layout from "./clients.module.css";
 import DropdownSelect from "@/components/DropdownSelect";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
-import { copyText, errorText, formatDateTime, relativeTime } from "@/lib/api-code";
+import { apiRequest, copyText, errorText, formatDateTime, relativeTime } from "@/lib/api-code";
 import { ALL_SCOPES, clientErrors, codePattern, createClient, createToken, getClient, listClients, revokeToken, rotateToken, updateClient, type ApiClient, type ClientToken, type IssuedToken } from "@/lib/clients";
 import Drawer from "@/components/exam/Drawer";
 import Portal from "@/components/exam/Portal";
@@ -53,7 +53,7 @@ export default function ClientsClient() {
   return <WorkspacePageFrame active="clients" title="Client tích hợp" requireAdmin scope="system">{() => <div className="content-wrap">
     <div className="page-heading">
       <div><div className="eyebrow"><span className="eyebrow-dot" />Tích hợp <span className="eyebrow-separator">/</span> CLIENT</div><h1>Client tích hợp</h1><p>Cấp quyền cho hệ thống bên ngoài tải bộ đề đã duyệt mà không dùng tài khoản quản trị cá nhân.</p></div>
-      <div className="heading-actions"><button className="primary-button" onClick={() => setForm("new")}><Plus size={17} />Thêm client</button></div>
+      <div className="heading-actions"><a className="secondary-button" href="/client-api-docs" target="_blank" rel="noreferrer">Hướng dẫn API bên thứ ba</a><button className="primary-button" onClick={() => setForm("new")}><Plus size={17} />Thêm client</button></div>
     </div>
     {error && <div className="api-error" role="alert">{error}</div>}
     {notice && <div className="management-notice"><ShieldCheck size={15} />{notice}<button onClick={() => setNotice("")} aria-label="Đóng thông báo"><X size={14} /></button></div>}
@@ -94,10 +94,14 @@ export default function ClientsClient() {
 }
 
 function ClientForm({ client, onClose, onSaved }: { client: ApiClient | null; onClose: () => void; onSaved: (message: string) => Promise<void> }) {
-  const [scopes, setScopes] = useState<string[]>(client?.scopes ?? ["exam:read"]);
+  const [scopes, setScopes] = useState<string[]>(client?.scopes.filter((scope) => ALL_SCOPES.some((known) => known.value === scope)) ?? ALL_SCOPES.map((scope) => scope.value));
+  const [subjectIds, setSubjectIds] = useState<number[]>(client?.subjectIds ?? []);
+  const [subjects, setSubjects] = useState<Array<{ id: number; code: string; name: string }>>([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [codeError, setCodeError] = useState("");
+
+  useEffect(() => { void apiRequest<Array<{ id: number; code: string; name: string; isActive?: boolean }>>("/api/v1/subjects").then((rows) => setSubjects(rows.filter((row) => row.isActive !== false))).catch((cause) => setError(errorText(cause))); }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -106,7 +110,7 @@ function ClientForm({ client, onClose, onSaved }: { client: ApiClient | null; on
     const code = text("code");
     if (!client && (code.length < 1 || code.length > 50 || !codePattern.test(code))) { setCodeError("Mã gồm 1–50 ký tự chữ/số, có thể chứa _ . -, bắt đầu bằng chữ hoặc số."); return; }
     setCodeError(""); setSaving(true); setError("");
-    const body = { name: text("name"), contactEmail: text("contactEmail") || null, scopes };
+    const body = { name: text("name"), contactEmail: text("contactEmail") || null, scopes, subjectIds };
     try {
       if (client) { await updateClient(client.id, { ...body, isActive: client.isActive }); await onSaved("Đã cập nhật client."); }
       else { await createClient({ ...body, code, ...(text("matchingKey") ? { matchingKey: text("matchingKey") } : {}) }); await onSaved("Đã tạo client. Hãy mở mục Token để cấp token đầu tiên."); }
@@ -121,6 +125,7 @@ function ClientForm({ client, onClose, onSaved }: { client: ApiClient | null; on
     <label className={styles.field}>Mã client<input name="code" defaultValue={client?.code ?? ""} disabled={Boolean(client)} maxLength={50} placeholder="Ví dụ: research-lab-a" autoFocus={!client} />{codeError && <span className={styles.error} style={{ margin: 0 }}>{codeError}</span>}</label>
     <label className={styles.field}>Tên client<input name="name" defaultValue={client?.name ?? ""} required maxLength={150} /></label>
     <label className={styles.field}>Email liên hệ<input name="contactEmail" type="email" defaultValue={client?.contactEmail ?? ""} maxLength={255} /></label>
+    <fieldset className={styles.scopeList} style={{ margin: 0 }}><legend>Môn học được cấp quyền</legend><p className={styles.hint}>Client chỉ đọc và tải đề đã duyệt trong những môn được chọn.</p>{subjects.length ? subjects.map((subject) => <label key={subject.id} className={styles.scopeItem}><input type="checkbox" checked={subjectIds.includes(subject.id)} onChange={() => setSubjectIds((current) => current.includes(subject.id) ? current.filter((id) => id !== subject.id) : [...current, subject.id])} /><span><b>{subject.code}</b><small>{subject.name}</small></span></label>) : <small className={styles.hint}>Đang tải danh sách môn học hoặc chưa có môn học hoạt động.</small>}</fieldset>
     {!client && <label className={styles.field}>Matching key (để trống để tự sinh)<input name="matchingKey" maxLength={64} /><small className={styles.hint}>Mã đối chiếu công khai; file xuất kèm mã/tên client và matching key. Token chỉ dùng để xác thực.</small></label>}
     <div className={styles.scopeList} role="group" aria-label="Quyền">{ALL_SCOPES.map((scope) => <label key={scope.value} className={styles.scopeItem}><input type="checkbox" checked={scopes.includes(scope.value)} onChange={() => toggle(scope.value)} /><span><b className={styles.mono}>{scope.label}</b><small>{scope.help}</small></span></label>)}</div>
     <div className={styles.dialogFoot}><button type="button" className={styles.btn} onClick={onClose}>Hủy</button><button className={`${styles.btn} ${styles.btnPrimary}`} disabled={saving || scopes.length === 0}>{saving ? "Đang lưu..." : client ? "Lưu thay đổi" : "Tạo client"}</button></div>
