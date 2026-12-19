@@ -9,11 +9,13 @@ import { copyText, errorText, formatDateTime } from "@/lib/api-code";
 import { emptyFilters, errorExplanation, listUsage, rangeError, type UsageFilters, type UsageRow } from "@/lib/exam-usage";
 import Drawer from "@/components/exam/Drawer";
 import styles from "@/components/exam/exam.module.css";
+import ClientApiLogsTab from "./ClientApiLogsTab";
 
 const formatOptions = [{ value: "", label: "Mọi định dạng" }, { value: "JSON_EXPORT", label: "JSON" }, { value: "PDF_EXPORT", label: "PDF" }];
 const outcomeOptions = [{ value: "", label: "Mọi kết quả" }, { value: "SUCCESS", label: "Thành công" }, { value: "FAILURE", label: "Thất bại" }];
 
 export default function UsageClient() {
+  const [activeTab, setActiveTab] = useState<"exports" | "requests">("exports");
   const [filters, setFilters] = useState<UsageFilters>(emptyFilters);
   const [applied, setApplied] = useState<UsageFilters>(emptyFilters);
   const [rows, setRows] = useState<UsageRow[]>([]);
@@ -40,17 +42,23 @@ export default function UsageClient() {
   async function copy(value: string) { if (await copyText(value)) { setCopied(value); window.setTimeout(() => setCopied(""), 1500); } }
 
   const success = rows.filter((row) => row.outcome === "SUCCESS").length;
-  const pdf = rows.filter((row) => row.format === "PDF_EXPORT").length;
 
   return <WorkspacePageFrame active="usage" title="Lịch sử cấp đề" requireAdmin scope="system">{() => <div className="content-wrap">
     <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-dot" />TÍCH HỢP <span className="eyebrow-separator">/</span> LỊCH SỬ CẤP ĐỀ</div><h1>Lịch sử cấp đề</h1><p>Mỗi lần hệ thống bên ngoài gọi API lấy bộ đề đều được ghi lại: client nào, bộ đề và phiên bản nào, kết quả ra sao.</p></div></div>
-    <p className={styles.note}><Info size={14} style={{ verticalAlign: "-2px" }} /> Đây là lịch sử <b>lượt gọi API</b>. Nó không chứng minh bộ đề đã thực sự được dùng để tổ chức kỳ thi; việc đó cần client xác nhận riêng.</p>
+    <p className={styles.note}><Info size={14} style={{ verticalAlign: "-2px" }} /> Lịch sử ghi nhận lượt export đề và metadata request API; không lưu token hoặc nội dung request.</p>
     {error && <div className="api-error" role="alert">{error}</div>}
+
+    <div role="tablist" aria-label="Lịch sử tích hợp" style={{ display: "flex", gap: 8, margin: "0 0 14px", borderBottom: "1px solid #e7ebef" }}>
+      <button role="tab" aria-selected={activeTab === "exports"} onClick={() => setActiveTab("exports")} style={{ padding: "9px 12px", border: 0, borderBottom: activeTab === "exports" ? "2px solid #17675a" : "2px solid transparent", background: "transparent", color: activeTab === "exports" ? "#17675a" : "#748091", fontSize: 11, fontWeight: 650 }}>Lượt export đề</button>
+      <button role="tab" aria-selected={activeTab === "requests"} onClick={() => setActiveTab("requests")} style={{ padding: "9px 12px", border: 0, borderBottom: activeTab === "requests" ? "2px solid #17675a" : "2px solid transparent", background: "transparent", color: activeTab === "requests" ? "#17675a" : "#748091", fontSize: 11, fontWeight: 650 }}>Request API · 90 ngày</button>
+    </div>
+
+    {activeTab === "requests" ? <ClientApiLogsTab /> : <>
 
     <section className={`stats-grid ${styles.usageStats}`} aria-label="Thống kê">
       <article className="stat-card"><div className="stat-top"><span>Tổng lượt (theo bộ lọc)</span><span className="stat-icon violet"><Activity size={17} /></span></div><div className="stat-value">{total}</div></article>
       <article className="stat-card"><div className="stat-top"><span>Thành công · trang này</span><span className="stat-icon mint"><FileJson size={17} /></span></div><div className="stat-value">{success}<span className="stat-unit">/{rows.length}</span></div></article>
-      <article className="stat-card"><div className="stat-top"><span>PDF · trang này</span><span className="stat-icon blue"><FileText size={17} /></span></div><div className="stat-value">{pdf}<span className="stat-unit">/{rows.length}</span></div></article>
+      <article className="stat-card"><div className="stat-top"><span>JSON · trang này</span><span className="stat-icon blue"><FileText size={17} /></span></div><div className="stat-value">{rows.filter((row) => row.format === "JSON_EXPORT").length}<span className="stat-unit">/{rows.length}</span></div></article>
     </section>
 
     <section className="question-panel management-panel usage-panel">
@@ -97,5 +105,6 @@ export default function UsageClient() {
         <dt>Request ID</dt><dd><span className={styles.mono}>{selected.requestId}</span> <button className={styles.copy} onClick={() => void copy(selected.requestId)}><Copy size={12} />{copied === selected.requestId ? "Đã sao chép" : "Sao chép"}</button></dd>
       </dl>
     </Drawer>}
+    </>}
   </div>}</WorkspacePageFrame>;
 }
