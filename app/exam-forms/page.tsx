@@ -78,6 +78,32 @@ function compactSourceId(sourceId: string) {
   return sourceId.length > 18 ? `${sourceId.slice(0, 8)}…${sourceId.slice(-6)}` : sourceId;
 }
 
+function readableLegacyFormCode(form: ExamForm) {
+  if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(form.sourceId)) return null;
+  const courseCode = form.courseCode.trim().toUpperCase();
+  const semesterCode = form.semester?.code.trim().toUpperCase();
+  const formNumber = /^Form (0[1-9]|[1-9][0-9])$/.exec(form.formNo.trim())?.[1];
+  if (!formNumber || !/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(courseCode)) return null;
+  if ((form.semesterId != null || form.semester) && !semesterCode) return null;
+  if (semesterCode && !/^[A-Z0-9][A-Z0-9-]{0,39}$/.test(semesterCode)) return null;
+  return `${courseCode}${semesterCode ? `-${semesterCode}` : ""}-F${formNumber}`;
+}
+
+function ExamFormSourceId({ form, onCopy }: { form: ExamForm; onCopy: (form: ExamForm) => void }) {
+  const readableCode = readableLegacyFormCode(form);
+  return <>
+    {readableCode && <div className="exam-source-id">
+      <span className="exam-source-id-label">Mã chuẩn</span>
+      <code>{readableCode}</code>
+    </div>}
+    <div className="exam-source-id">
+      <span className="exam-source-id-label">{readableCode ? "Source ID API" : "Source ID"}</span>
+      <code title={form.sourceId}>{readableCode ? compactSourceId(form.sourceId) : form.sourceId}</code>
+      <button type="button" aria-label={`Sao chép Source ID ${form.formNo}`} title="Sao chép Source ID" onClick={() => onCopy(form)}><Copy size={12} /></button>
+    </div>
+  </>;
+}
+
 function formNumberFromCode(formNo: string) {
   return /^Form ([0-9]{2})$/.exec(formNo)?.[1] ?? "";
 }
@@ -275,7 +301,7 @@ export default function ExamFormsPage() {
       }
       setNotice(`Source ID của ${form.formNo} đã được sao chép.`);
     } catch {
-      setError("Không thể sao chép Source ID. Hãy chọn và sao chép mã hiển thị bên cạnh.");
+      setError("Không thể sao chép Source ID. Vui lòng thử lại.");
     }
   }
 
@@ -402,7 +428,7 @@ export default function ExamFormsPage() {
               })}
             </div>
             <div className="table-scroll"><table className="mobile-card-table exam-table"><thead><tr><th>MÃ BỘ ĐỀ</th><th>TÊN BỘ ĐỀ</th><th>TEMPLATE</th><th>HỌC KỲ</th><th>THỜI LƯỢNG</th><th>ĐIỂM</th><th>TRẠNG THÁI</th><th>CẤU TRÚC</th><th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>
-              {filteredForms.map((form) => <tr key={form.id}><td data-label="Mã bộ đề"><span className="exam-code">{form.formNo}</span><div className="exam-source-id"><span className="exam-source-id-label">Source ID</span><code title={form.sourceId}>{compactSourceId(form.sourceId)}</code><button type="button" aria-label={`Sao chép sourceId ${form.formNo}`} title="Sao chép sourceId" onClick={() => void copySourceId(form)}><Copy size={12} /></button></div></td><td data-label="Tên bộ đề"><button className="exam-title-link" onClick={() => router.push(`/exam-forms/${form.id}/configure`)} title="Cấu hình câu hỏi trong bộ đề">{form.title}</button></td><td data-label="Template">{form.template?<span className="exam-code">{form.template.code} · {form.template.name}</span>:<span className="management-muted">Không dùng</span>}</td><td data-label="Học kỳ"><span>{form.semester ? `${form.semester.name} (${form.semester.code})` : "Chưa gắn học kỳ"}</span></td><td data-label="Thời lượng"><div className="exam-cell-stack"><span>{form.totalMinutes} phút</span><small>{form.testingMinutes} phút làm bài</small></div></td><td data-label="Điểm"><div className="exam-cell-stack"><b>{Number(form.totalPoints).toLocaleString("vi-VN")}</b><small>điểm</small></div></td><td data-label="Trạng thái"><ExamStatusBadge status={form.status ?? "DRAFT"} approvedRevisionNo={form.approvedRevisionNo} /></td><td data-label="Cấu trúc"><div className="exam-structure-summary"><span className="exam-structure">{form._count?.parts ?? 0} phần</span><small>{form._count?.rules ?? 0} quy định</small></div></td><td data-label="Thao tác"><div className="row-actions exam-actions">{account?.role === "LECTURER" && (form.status ?? "DRAFT") === "DRAFT" && <button type="button" className="exam-review-action" disabled={transitioningFormId === form.id} onClick={() => void sendForReview(form)} title="Gửi bộ đề cho quản lý duyệt">{transitioningFormId === form.id ? <Clock3 size={14} className="exam-review-spinner" /> : <Send size={14} />}{transitioningFormId === form.id ? "Đang gửi" : "Gửi quản lý"}</button>}{canReview && (form.status ?? "DRAFT") === "SUBMITTED" && <button type="button" className="exam-review-action is-review" onClick={() => router.push(`/exam-forms/${form.id}/configure`)} title="Mở bộ đề để duyệt hoặc từ chối"><CheckCircle2 size={14} />Xem xét</button>}{account && <ExamExportMenu compact examFormId={form.id} formNo={form.formNo} role={account.role} approvedRevisionNo={form.approvedRevisionNo} />}<button aria-label={`Cấu hình ${form.formNo}`} title="Cấu hình template đề" onClick={() => router.push(`/exam-forms/${form.id}/configure`)}><Settings2 size={15} /></button><button aria-label={`Xem ${form.formNo}`} title="Xem cấu trúc" onClick={() => void openDetail(form)}><Eye size={15} /></button><button aria-label={`Sửa ${form.formNo}`} title="Sửa thông tin" onClick={() => { setSelectedCourseCode(form.courseCode); setFormNumberInput(formNumberFromCode(form.formNo)); setFormNoAvailability("checking"); setFormNoAvailabilityMessage("Đang kiểm tra mã bộ đề..."); setEditing(form); }}><FileText size={15} /></button><button aria-label={`Xóa ${form.formNo}`} title="Xóa bộ đề" onClick={() => setConfirmDeleteForm(form)}><Trash2 size={15} /></button></div></td></tr>)}
+              {filteredForms.map((form) => <tr key={form.id}><td data-label="Mã bộ đề"><span className="exam-code">{form.formNo}</span><ExamFormSourceId form={form} onCopy={(row) => void copySourceId(row)} /></td><td data-label="Tên bộ đề"><button className="exam-title-link" onClick={() => router.push(`/exam-forms/${form.id}/configure`)} title="Cấu hình câu hỏi trong bộ đề">{form.title}</button></td><td data-label="Template">{form.template?<span className="exam-code">{form.template.code} · {form.template.name}</span>:<span className="management-muted">Không dùng</span>}</td><td data-label="Học kỳ"><span>{form.semester ? `${form.semester.name} (${form.semester.code})` : "Chưa gắn học kỳ"}</span></td><td data-label="Thời lượng"><div className="exam-cell-stack"><span>{form.totalMinutes} phút</span><small>{form.testingMinutes} phút làm bài</small></div></td><td data-label="Điểm"><div className="exam-cell-stack"><b>{Number(form.totalPoints).toLocaleString("vi-VN")}</b><small>điểm</small></div></td><td data-label="Trạng thái"><ExamStatusBadge status={form.status ?? "DRAFT"} approvedRevisionNo={form.approvedRevisionNo} /></td><td data-label="Cấu trúc"><div className="exam-structure-summary"><span className="exam-structure">{form._count?.parts ?? 0} phần</span><small>{form._count?.rules ?? 0} quy định</small></div></td><td data-label="Thao tác"><div className="row-actions exam-actions">{account?.role === "LECTURER" && (form.status ?? "DRAFT") === "DRAFT" && <button type="button" className="exam-review-action" disabled={transitioningFormId === form.id} onClick={() => void sendForReview(form)} title="Gửi bộ đề cho quản lý duyệt">{transitioningFormId === form.id ? <Clock3 size={14} className="exam-review-spinner" /> : <Send size={14} />}{transitioningFormId === form.id ? "Đang gửi" : "Gửi quản lý"}</button>}{canReview && (form.status ?? "DRAFT") === "SUBMITTED" && <button type="button" className="exam-review-action is-review" onClick={() => router.push(`/exam-forms/${form.id}/configure`)} title="Mở bộ đề để duyệt hoặc từ chối"><CheckCircle2 size={14} />Xem xét</button>}{account && <ExamExportMenu compact examFormId={form.id} formNo={form.formNo} role={account.role} approvedRevisionNo={form.approvedRevisionNo} />}<button aria-label={`Cấu hình ${form.formNo}`} title="Cấu hình template đề" onClick={() => router.push(`/exam-forms/${form.id}/configure`)}><Settings2 size={15} /></button><button aria-label={`Xem ${form.formNo}`} title="Xem cấu trúc" onClick={() => void openDetail(form)}><Eye size={15} /></button><button aria-label={`Sửa ${form.formNo}`} title="Sửa thông tin" onClick={() => { setSelectedCourseCode(form.courseCode); setFormNumberInput(formNumberFromCode(form.formNo)); setFormNoAvailability("checking"); setFormNoAvailabilityMessage("Đang kiểm tra mã bộ đề..."); setEditing(form); }}><FileText size={15} /></button><button aria-label={`Xóa ${form.formNo}`} title="Xóa bộ đề" onClick={() => setConfirmDeleteForm(form)}><Trash2 size={15} /></button></div></td></tr>)}
               {!loading && filteredForms.length === 0 && (
                 <tr>
                   <td colSpan={9}>
