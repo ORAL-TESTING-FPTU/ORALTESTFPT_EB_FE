@@ -53,10 +53,8 @@ import type {
   ExamTemplate,
   TemplateQuestion,
   TemplateQuestions,
-  QuestionFormat,
-  QuestionFormatGroup,
 } from "@/lib/templates";
-import type { QuestionFormatSnapshot, QuestionSkill } from "@/lib/question-formats";
+import type { QuestionFormat, QuestionFormatGroup, QuestionFormatSnapshot, QuestionSkill } from "@/lib/question-formats";
 import { partSkillLabels } from "@/lib/templates";
 import { useSubjectWorkspace } from "@/lib/subject-workspace";
 
@@ -93,7 +91,7 @@ const responseOptions: DropdownOption[] = [
   { value: "WRITE", label: "Viết" },
   { value: "SPEAK_ALOUD", label: "Nói" },
 ];
-type QuestionFormatConfig = QuestionFormat | QuestionFormatSnapshot;
+type QuestionFormatConfig = (QuestionFormat & { groupCode?: string }) | QuestionFormatSnapshot;
 function configuredSkill(format: QuestionFormatConfig | undefined, fallback: SkillTag): SkillTag {
   const skill = format?.primarySkill ?? format?.applicableSkills?.find((entry): entry is QuestionSkill => ["READING", "LISTENING", "WRITING", "SPEAKING"].includes(entry));
   if (skill === "READING" || skill === "LISTENING" || skill === "WRITING" || skill === "SPEAKING") return skill;
@@ -349,13 +347,15 @@ export function LegacyExamQuestionsPage() {
   const selectedQuestionFormatGroup = formatGroups.find((group) => group.code === questionFormatGroupCode);
   const modalSectionId = modalQuestion === "new" ? newTemplateSection : String(modalQuestion !== null ? rows.find((row) => row.question.id === modalQuestion.id)?.templateSectionId ?? "" : "");
   const modalSection = data?.parts.flatMap((part) => part.sections).find((section) => String(section.id) === modalSectionId);
-  const allowedFormatCodes = modalSection?.allowedQuestionFormats ?? [];
+  const allowedFormatCodes = modalSection?.allowedQuestionTypeCodes ?? [];
   const activeFormatOptions = formatGroups.flatMap((group) => group.formats
     .filter((format) => format.isActive !== false && format.status !== "DRAFT")
     .map((format) => ({ value: format.code, label: `${group.label} · ${format.label}`, groupCode: group.code, groupLabel: group.label }))
   ).filter((format) => !allowedFormatCodes.length || allowedFormatCodes.includes(format.value));
   if (selectedQuestionFormat && !activeFormatOptions.some((format) => format.value === selectedQuestionFormat.code)) {
-    activeFormatOptions.push({ value: selectedQuestionFormat.code, label: `${selectedQuestionFormatGroup?.label ?? selectedQuestionFormat.groupCode} · ${selectedQuestionFormat.label}`, groupCode: selectedQuestionFormat.groupCode, groupLabel: selectedQuestionFormatGroup?.label ?? selectedQuestionFormat.groupCode });
+    const groupCode = selectedQuestionFormat.groupCode ?? "QUESTION_TYPE";
+    const groupLabel = selectedQuestionFormatGroup?.label ?? groupCode;
+    activeFormatOptions.push({ value: selectedQuestionFormat.code, label: `${groupLabel} · ${selectedQuestionFormat.label}`, groupCode, groupLabel });
   }
   const availableGroupOptions = formatGroups
     .filter((group) => activeFormatOptions.some((format) => format.groupCode === group.code))
@@ -454,7 +454,7 @@ export function LegacyExamQuestionsPage() {
     setQuestionFormatCode(code);
     const catalogFormat = formatGroups.flatMap((group) => group.formats).find((format) => format.code === code);
     const savedFormat = modalQuestion !== null && modalQuestion !== "new" && modalQuestion.questionFormatSnapshot?.code === code ? modalQuestion.questionFormatSnapshot : undefined;
-    const format = savedFormat ?? catalogFormat;
+    const format: QuestionFormatConfig | undefined = savedFormat ?? catalogFormat;
     setQuestionFormatGroupCode(format?.groupCode ?? "");
     setQuestionSkill(configuredSkill(format, "READING"));
     setQuestionResponseMode(format?.responseMode ?? "WRITE");
@@ -467,7 +467,7 @@ export function LegacyExamQuestionsPage() {
   }
   function openExistingQuestion(question: Question) {
     const catalogFormat = formatGroups.flatMap((group) => group.formats).find((format) => format.code === question.questionFormatCode);
-    const format = question.questionFormatSnapshot?.code === question.questionFormatCode ? question.questionFormatSnapshot : catalogFormat;
+    const format: QuestionFormatConfig | undefined = question.questionFormatSnapshot?.code === question.questionFormatCode ? question.questionFormatSnapshot : catalogFormat;
     setQuestionFormatCode(question.questionFormatCode ?? "");
     setQuestionFormatGroupCode(format?.groupCode ?? "");
     setQuestionSkill(questionSkillForForm(question.skill, format));
@@ -987,7 +987,7 @@ export function LegacyExamQuestionsPage() {
                   const firstSectionId = String(sectionOptions[0]?.value ?? "");
                   setNewTemplateSection(firstSectionId);
                   const firstSection = data?.parts.flatMap((p) => p.sections).find((section) => String(section.id) === firstSectionId);
-                  selectQuestionFormat(firstSection?.allowedQuestionFormats?.[0] ?? "");
+                  selectQuestionFormat(firstSection?.allowedQuestionTypeCodes?.[0] ?? "");
                   setModalQuestion("new");
                 }}
                 disabled={!forms.length || apiState === "loading"}
@@ -1418,7 +1418,7 @@ export function LegacyExamQuestionsPage() {
                           onChange={(value) => {
                             setNewTemplateSection(value);
                             const section = data?.parts.flatMap((p) => p.sections).find((entry) => String(entry.id) === value);
-                            selectQuestionFormat(section?.allowedQuestionFormats?.[0] ?? "");
+                            selectQuestionFormat(section?.allowedQuestionTypeCodes?.[0] ?? "");
                           }}
                         />
                       </label>

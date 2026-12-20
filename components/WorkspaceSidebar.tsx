@@ -111,7 +111,6 @@ export default function WorkspaceSidebar({
         {canManageQuestionCatalog && <>
         <p className="nav-label nav-spaced">QUẢN LÝ CÂU HỎI</p>
         <Link className={`nav-item ${active === "question-formats" ? "active" : ""}`} href="/question-formats"><FileQuestion size={17} /><span>Loại câu hỏi</span></Link>
-        <Link className={`nav-item ${active === "question-configurations" ? "active" : ""}`} href="/question-configurations"><SlidersHorizontal size={17} /><span>Dạng câu hỏi</span></Link>
         <Link className={`nav-item ${active === "rubrics" ? "active" : ""}`} href="/rubrics"><ClipboardCheck size={17} /><span>Rubric chấm bài</span></Link>
         </>}
         {isAdmin && <>

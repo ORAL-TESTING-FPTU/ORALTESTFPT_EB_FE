@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { Check, CircleAlert, FileQuestion, LoaderCircle, Search, ShieldCheck, ToggleLeft, ToggleRight, Wrench } from "lucide-react";
+import { Check, CircleAlert, FileQuestion, LoaderCircle, Search, ShieldCheck, Wrench } from "lucide-react";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import DropdownSelect, { type DropdownOption } from "@/components/DropdownSelect";
+import Portal from "@/components/exam/Portal";
 import { ApiError, apiFetch } from "@/lib/api";
 import styles from "./MoodleQuestionTypes.module.css";
 
@@ -35,6 +36,7 @@ export default function QuestionTypeManagementPage() {
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const [pendingDisable, setPendingDisable] = useState<CatalogRow | null>(null);
 
   const loadCatalog = useCallback(async () => {
     setLoading(true);
@@ -54,6 +56,15 @@ export default function QuestionTypeManagementPage() {
     return () => window.clearTimeout(timer);
   }, [loadCatalog]);
 
+  useEffect(() => {
+    if (!pendingDisable) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && savingId !== pendingDisable.id) setPendingDisable(null);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [pendingDisable, savingId]);
+
   const visibleRows = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase();
     return catalog.filter((row) => {
@@ -67,10 +78,7 @@ export default function QuestionTypeManagementPage() {
   const supportedCount = catalog.filter((row) => row.runtimeSupported).length;
   const inUseCount = catalog.filter((row) => row.usageCount > 0).length;
 
-  async function toggleStatus(row: CatalogRow) {
-    const nextStatus = row.status === "ACTIVE" ? "DISABLED" : "ACTIVE";
-    if (nextStatus === "ACTIVE" && !row.runtimeSupported) return;
-    if (nextStatus === "DISABLED" && row.usageCount > 0 && !window.confirm(`${row.name} đang được dùng trong ${row.usageCount} cấu hình. Tắt loại câu hỏi này sẽ ngăn tạo cấu hình mới; dữ liệu cũ vẫn được giữ. Tiếp tục?`)) return;
+  async function updateStatus(row: CatalogRow, nextStatus: CatalogRow["status"]) {
     setSavingId(row.id);
     setError("");
     try {
@@ -84,6 +92,23 @@ export default function QuestionTypeManagementPage() {
     } finally {
       setSavingId(null);
     }
+  }
+
+  async function toggleStatus(row: CatalogRow) {
+    const nextStatus = row.status === "ACTIVE" ? "DISABLED" : "ACTIVE";
+    if (nextStatus === "ACTIVE" && !row.runtimeSupported) return;
+    if (nextStatus === "DISABLED" && row.usageCount > 0) {
+      setPendingDisable(row);
+      return;
+    }
+    await updateStatus(row, nextStatus);
+  }
+
+  async function confirmDisable() {
+    if (!pendingDisable) return;
+    const row = pendingDisable;
+    setPendingDisable(null);
+    await updateStatus(row, "DISABLED");
   }
 
   return <WorkspacePageFrame active="question-formats" title="Loại câu hỏi" scope="system" requireAdmin allowManager>{() => <div className={`content-wrap ${styles.page}`}>
@@ -113,21 +138,30 @@ export default function QuestionTypeManagementPage() {
       {loading ? <div className={styles.state}><LoaderCircle className={styles.spin} size={20} /><span>Đang tải danh mục...</span></div>
         : visibleRows.length === 0 ? <div className={styles.state}><FileQuestion size={24} /><b>{catalog.length ? "Không tìm thấy loại câu hỏi phù hợp" : "Danh mục hiện chưa có dữ liệu"}</b><span>{catalog.length ? "Thử đổi từ khóa hoặc bộ lọc." : "Kiểm tra seed Question Type Moodle trên máy chủ."}</span></div>
           : <div className={styles.tableWrap}><table className={styles.table}>
-            <thead><tr><th>Dạng câu hỏi</th><th>Mã</th><th>Bộ máy xử lý</th><th>Đang dùng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+            <thead><tr><th>Dạng câu hỏi</th><th>Bộ máy xử lý</th><th>Đang dùng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
             <tbody>{visibleRows.map((row) => <tr key={row.id}>
               <td><div className={styles.nameCell}><span className={styles.typeIcon}><FileQuestion size={16} /></span><div><b>{row.name}</b><small>{row.description || "Dạng câu hỏi trong bộ chuẩn Moodle."}</small></div></div></td>
-              <td><code>{row.code}</code></td>
-              <td>{row.runtimeSupported ? <span className={styles.runtime}><Wrench size={13} />{row.implementationKey}</span> : <span className={styles.unsupported}>Chưa được hỗ trợ</span>}</td>
+              <td>{row.runtimeSupported
+                ? <span className={`${styles.status} ${styles.active} ${styles.runtime}`} title={row.implementationKey ?? undefined}><i /><Wrench size={12} />{row.implementationKey ?? "Đã hỗ trợ"}</span>
+                : <span className={`${styles.status} ${styles.disabled}`}><i />Chưa được hỗ trợ</span>}</td>
               <td><span className={styles.usage}>{row.usageCount}</span></td>
               <td><span className={`${styles.status} ${row.status === "ACTIVE" ? styles.active : styles.disabled}`}><i />{row.status === "ACTIVE" ? "Đang hoạt động" : "Đã tắt"}</span></td>
-              <td><button className={styles.toggle} type="button" disabled={savingId === row.id || (!row.runtimeSupported && row.status !== "ACTIVE")} onClick={() => void toggleStatus(row)} title={!row.runtimeSupported && row.status !== "ACTIVE" ? "Bộ máy xử lý chưa hỗ trợ loại này" : undefined} aria-label={`${row.status === "ACTIVE" ? "Tắt" : "Bật"} ${row.name}`}>
-                {savingId === row.id ? <LoaderCircle className={styles.spin} size={15} /> : row.status === "ACTIVE" ? <ToggleRight size={18} /> : <ToggleLeft size={18} />}
-                {row.status === "ACTIVE" ? "Tắt" : "Bật"}
+              <td><button className={styles.toggle} type="button" role="switch" aria-checked={row.status === "ACTIVE"} disabled={savingId === row.id || (!row.runtimeSupported && row.status !== "ACTIVE")} onClick={() => void toggleStatus(row)} title={!row.runtimeSupported && row.status !== "ACTIVE" ? "Bộ máy xử lý chưa hỗ trợ loại này" : undefined} aria-label={`${row.name}: ${row.status === "ACTIVE" ? "Đang bật" : "Đang tắt"}`}>
+                <span className={`${styles.switchTrack} ${row.status === "ACTIVE" ? styles.switchOn : styles.switchOff}`} aria-hidden="true">
+                  {savingId === row.id ? <LoaderCircle className={`${styles.spin} ${styles.switchSpinner}`} size={13} /> : <span className={styles.switchThumb} />}
+                </span>
               </button></td>
             </tr>)}</tbody>
           </table></div>}
       <footer className={styles.footer}>Hiển thị {visibleRows.length} / {catalog.length} loại câu hỏi</footer>
     </section>
+    {pendingDisable && <Portal><div className={styles.confirmBackdrop} onMouseDown={(event) => { if (event.target === event.currentTarget) setPendingDisable(null); }}>
+      <section className={styles.confirmDialog} role="alertdialog" aria-modal="true" aria-labelledby="disable-question-type-title" aria-describedby="disable-question-type-description">
+        <div className={styles.confirmHeading}><span className={styles.confirmIcon}><CircleAlert size={20} /></span><div><span className={styles.confirmKicker}>XÁC NHẬN TẮT</span><h2 id="disable-question-type-title">Tắt loại câu hỏi này?</h2></div></div>
+        <p className={styles.confirmDescription} id="disable-question-type-description"><b>{pendingDisable.name}</b> đang được dùng trong <b>{pendingDisable.usageCount} cấu hình</b>. Tắt sẽ ngăn tạo cấu hình mới; dữ liệu hiện có vẫn được giữ.</p>
+        <div className={styles.confirmActions}><button className={styles.cancelButton} type="button" onClick={() => setPendingDisable(null)} autoFocus>Hủy</button><button className={styles.disableButton} type="button" disabled={savingId === pendingDisable.id} onClick={() => void confirmDisable()}>{savingId === pendingDisable.id ? <><LoaderCircle className={styles.spin} size={14} /> Đang tắt...</> : "Tắt loại câu hỏi"}</button></div>
+      </section>
+    </div></Portal>}
   </div>}</WorkspacePageFrame>;
 }
 

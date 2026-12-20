@@ -21,8 +21,7 @@ import type { BuilderAnswerKey, BuilderItem, BuilderSection, BuilderStimulus, Ex
 import type { AcademicSemester } from "@/lib/semesters";
 
 type SourceQuestion = { item: BuilderItem; section: BuilderSection; partId: number; partNo: number; partTitle: string; formTitle: string };
-type BankQuestion = { id: number; semesterId: number | null; semester: Pick<AcademicSemester, "id" | "code" | "name" | "academicYear"> | null; questionFormatCode: string; promptText: string | null; skillTag: BuilderItem["skillTag"]; status: "ACTIVE" | "INACTIVE"; workflowStatus?: "DRAFT" | "SUBMITTED" | "APPROVED" | "REJECTED"; data: { question?: Partial<BuilderItem> } };
-type ActiveQuestionConfiguration = { code: string; status: string; questionType: { status?: string; runtimeSupported?: boolean; implementationKey?: string | null } };
+type BankQuestion = { id: number; semesterId: number | null; semester: Pick<AcademicSemester, "id" | "code" | "name" | "academicYear"> | null; questionTypeCode?: string | null; questionTypeVersionId?: string | null; questionFormatCode: string; promptText: string | null; skillTag: BuilderItem["skillTag"]; status: "ACTIVE" | "INACTIVE"; workflowStatus?: "DRAFT" | "SUBMITTED" | "APPROVED" | "REJECTED"; data: { question?: Partial<BuilderItem> } };
 
 function belongsToSemester(question: BankQuestion, semesterId: number | null | undefined) {
   return semesterId ? question.semesterId === semesterId || question.semesterId === null : question.semesterId === null;
@@ -196,15 +195,18 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
   const pickerAtLimit = pickerSection ? isSectionAtLimit(pickerSection) : false;
   const sourceFormOptions: DropdownOption[] = sourceForms.map((form) => ({ value: String(form.id), label: `${form.courseCode} · ${form.formNo} — ${form.title}` }));
   const sourcePartOptions: DropdownOption[] = [{ value: "", label: "Tất cả phần thi" }, ...(sourceTemplate?.parts ?? []).map((part) => ({ value: String(part.id), label: `Phần ${String(part.partNo).padStart(2, "0")} · ${part.title}` }))];
+  const bankQuestionTypeCode = (question: Pick<BankQuestion, "questionTypeCode" | "questionFormatCode">) => question.questionTypeCode || question.questionFormatCode;
+  const examItemQuestionTypeCode = (item: Pick<BuilderItem, "questionTypeCode" | "questionFormatCode">) => item.questionTypeCode || item.questionFormatCode || "";
   const visibleBankQuestions = useMemo(() => bankQuestions.filter((question) => {
-    const allowed = pickerSection?.allowedQuestionFormats ?? [];
-    return (!allowed.length || allowed.includes(question.questionFormatCode)) &&
-      `${question.promptText ?? ""} ${question.questionFormatCode} ${skillNames[question.skillTag]}`.toLowerCase().includes(pickerQuery.trim().toLowerCase());
+    const typeCode = bankQuestionTypeCode(question);
+    const allowed = pickerSection?.allowedQuestionTypeCodes ?? [];
+    return (!allowed.length || allowed.includes(typeCode)) &&
+      `${question.promptText ?? ""} ${typeCode} ${skillNames[question.skillTag]}`.toLowerCase().includes(pickerQuery.trim().toLowerCase());
   }), [bankQuestions, pickerSection, pickerQuery]);
   const sourceQuestions = useMemo(() => sourceTemplate && pickerSection
     ? sectionItems(sourceTemplate).filter(({ item, section, partId }) => section.id !== pickerSection.id &&
       (!sourcePartId || String(partId) === sourcePartId) &&
-      (!(pickerSection.allowedQuestionFormats?.length) || Boolean(item.questionFormatCode && pickerSection.allowedQuestionFormats.includes(item.questionFormatCode))) &&
+      (!(pickerSection.allowedQuestionTypeCodes?.length) || Boolean(examItemQuestionTypeCode(item) && pickerSection.allowedQuestionTypeCodes.includes(examItemQuestionTypeCode(item)))) &&
       `${item.promptText ?? ""} ${item.itemNo} ${skillNames[item.skillTag]} ${typeNames[item.type]} ${section.code}`.toLowerCase().includes(pickerQuery.trim().toLowerCase()))
     : [], [sourceTemplate, pickerSection, sourcePartId, pickerQuery]);
 
@@ -228,7 +230,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
     if (existing) return existing;
     try {
       const created = await apiFetch<BuilderSection>(`/api/v1/parts/${partId}/question-section`, { method: "POST" });
-      const target: BuilderSection = { ...created, isPartQuestionSection: true, questionCount: Number(created.questionCount ?? part.questionCount ?? 0), allowedQuestionFormats: created.allowedQuestionFormats ?? part.allowedQuestionFormats ?? [], stimuli: created.stimuli ?? [], items: created.items ?? [], prompts: created.prompts ?? [] };
+      const target: BuilderSection = { ...created, isPartQuestionSection: true, questionCount: Number(created.questionCount ?? part.questionCount ?? 0), allowedQuestionTypeCodes: created.allowedQuestionTypeCodes ?? part.allowedQuestionTypeCodes ?? [], stimuli: created.stimuli ?? [], items: created.items ?? [], prompts: created.prompts ?? [] };
       setTemplate((current) => current ? { ...current, parts: current.parts.map((entry) => entry.id === partId && !entry.sections.some((section) => section.id === target.id) ? { ...entry, sections: [...entry.sections, target] } : entry) } : current);
       return target;
     } catch (cause) {
@@ -283,16 +285,16 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
       const subjects = await apiFetch<Array<{ id: number; code: string }>>("/api/v1/subjects");
       const subject = subjects.find((entry) => entry.code.toUpperCase() === template.courseCode.toUpperCase());
       if (!subject) throw new Error("Không tìm thấy môn học của bộ đề để mở kho câu hỏi.");
-      const allowed = target.allowedQuestionFormats ?? [];
+      const allowed = target.allowedQuestionTypeCodes ?? [];
       const codes = allowed.length ? allowed : [""];
-      const resultSets = await Promise.all(codes.map(async (formatCode) => {
+      const resultSets = await Promise.all(codes.map(async (questionTypeCode) => {
         const all: BankQuestion[] = [];
         let page = 1;
         let total = 0;
         do {
           const params = new URLSearchParams({ subjectId: String(subject.id), status: "ACTIVE", approvedOnly: "true", page: String(page), limit: "100" });
           if (template.semesterId) params.set("semesterId", String(template.semesterId));
-          if (formatCode) params.set("formatCode", formatCode);
+          if (questionTypeCode) params.set("questionTypeCode", questionTypeCode);
           const result = await apiFetch<{ data: BankQuestion[]; total: number; page: number; limit: number }>(`/api/v1/question-bank?${params.toString()}`);
           all.push(...result.data); total = result.total; page += 1;
         } while (all.length < total);
@@ -364,10 +366,11 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
       const subjects = await apiFetch<Array<{ id: number; code: string }>>("/api/v1/subjects");
       const subject = subjects.find((entry) => entry.code.toUpperCase() === template.courseCode.toUpperCase());
       if (!subject) throw new Error("Không tìm thấy môn học của bộ đề.");
-      const configurationResult = await apiFetch<{ data: ActiveQuestionConfiguration[] }>("/api/v1/question-configurations?subjectId=" + subject.id);
-      const activeCodes = new Set((configurationResult.data ?? [])
-        .filter((configuration) => configuration.status === "ACTIVE" && configuration.questionType.status === "ACTIVE" && configuration.questionType.runtimeSupported === true && Boolean(configuration.questionType.implementationKey))
-        .map((configuration) => configuration.code));
+      const typeResult = await apiFetch<{ data: Array<{ code: string; status?: string; implementationKey?: string | null }>; implementations: Array<{ key: string }> }>("/api/v1/question-type-definitions");
+      const supportedImplementations = new Set((typeResult.implementations ?? []).map(({ key }) => key));
+      const activeCodes = new Set((typeResult.data ?? [])
+        .filter((type) => type.status === "ACTIVE" && Boolean(type.implementationKey && supportedImplementations.has(type.implementationKey)))
+        .map((type) => type.code));
       const sections = sectionIds.map((id) => sectionOverrides.find((section) => section.id === id) ?? template.parts.flatMap((part) => part.sections).find((section) => section.id === id)).filter((section): section is BuilderSection => Boolean(section));
       const alreadyFilled = sections.filter((section) => section.items.length > 0).length;
       const sectionsToFill = sections.filter((section) => section.items.length < Math.max(0, Number(section.questionCount) || 0));
@@ -376,14 +379,14 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
         setSelectionProgress(`Đang tìm câu phù hợp · ${section.code} · ${sectionIndex + 1}/${sectionsToFill.length}`);
         const remaining = Math.max(0, Number(section.questionCount) - section.items.length);
         if (!remaining) continue;
-        const allowed = section.allowedQuestionFormats ?? [];
+        const allowed = section.allowedQuestionTypeCodes ?? [];
         const codes = (allowed.length ? allowed : [...activeCodes]).filter((code) => activeCodes.has(code));
-        const resultSets = await Promise.all(codes.map(async (formatCode) => {
+        const resultSets = await Promise.all(codes.map(async (questionTypeCode) => {
           const questions: BankQuestion[] = [];
           let page = 1;
           let total = 0;
           do {
-            const params = new URLSearchParams({ subjectId: String(subject.id), status: "ACTIVE", approvedOnly: "true", formatCode, page: String(page), limit: "100" });
+            const params = new URLSearchParams({ subjectId: String(subject.id), status: "ACTIVE", approvedOnly: "true", questionTypeCode, page: String(page), limit: "100" });
             if (template.semesterId) params.set("semesterId", String(template.semesterId));
             const result = await apiFetch<{ data: BankQuestion[]; total: number; page: number; limit: number }>("/api/v1/question-bank?" + params.toString());
             questions.push(...result.data);
@@ -491,6 +494,8 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
           type: source.item.type,
           skillTag: source.item.skillTag,
           questionType: source.item.questionType,
+          questionTypeCode: source.item.questionTypeCode ?? null,
+          questionTypeVersionId: source.item.questionTypeVersionId ?? null,
           questionFormatCode: source.item.questionFormatCode,
           responseMode: source.item.responseMode,
           promptText: source.item.promptText,
