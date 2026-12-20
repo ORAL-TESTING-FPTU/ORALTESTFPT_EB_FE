@@ -180,6 +180,7 @@
 }
 
 .document :global(.exam-document-section.is-selected) {
+  padding-right: 10px;
   padding-left: 10px;
   background: #f5f9f7;
   box-shadow: inset 2px 0 #83ad99;
@@ -191,7 +192,7 @@
 
 .document :global(.exam-document-section-actions) {
   margin: 7px 0 5px;
-  padding: 5px 0;
+  padding: 5px 10px;
   border-color: #f0f2f2;
 }
 

@@ -10,18 +10,17 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import {
+  Archive,
   BookOpen,
   Copy,
   Layers3,
   Pencil,
   Plus,
   Search,
-  Trash2,
   X,
 } from "@/lib/icons";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import DropdownSelect from "@/components/DropdownSelect";
-import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { Subject } from "@/lib/subjects";
 import type { ExamTemplate } from "@/lib/templates";
@@ -65,7 +64,7 @@ export default function TemplatesPage({
     totalMinutes: "60",
     testingMinutes: "50",
   });
-  const [deleting, setDeleting] = useState<ExamTemplate | null>(null);
+  const [cloning, setCloning] = useState<ExamTemplate | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -152,6 +151,44 @@ export default function TemplatesPage({
     setEditing("new");
   }
 
+  async function cloneTemplate() {
+    if (!cloning) return;
+    const subjectPrefix = cloning.subject.code.trim().toUpperCase();
+    const usedIds = templates
+      .filter((template) => template.subjectId === cloning.subjectId)
+      .map((template) => template.code.toUpperCase())
+      .filter((code) => code.startsWith(`${subjectPrefix}-`))
+      .map((code) => Number(code.slice(subjectPrefix.length + 1)))
+      .filter(Number.isSafeInteger);
+    let nextId = Math.max(0, ...usedIds) + 1;
+    while (templates.some((template) => template.subjectId === cloning.subjectId && template.code.toUpperCase() === `${subjectPrefix}-${String(nextId).padStart(3, "0")}`)) nextId += 1;
+
+    setBusy(true);
+    setError("");
+    try {
+      const created = await apiFetch<{ id: number }>("/api/v1/templates", {
+        method: "POST",
+        body: JSON.stringify({
+          subjectId: cloning.subjectId,
+          semesterId: cloning.semesterId ?? createSemesterId,
+          code: `${subjectPrefix}-${String(nextId).padStart(3, "0")}`,
+          name: cloning.name,
+          description: cloning.description ?? undefined,
+          totalMinutes: cloning.totalMinutes,
+          testingMinutes: cloning.testingMinutes,
+          isActive: cloning.isActive,
+          sourceTemplateId: cloning.id,
+        }),
+      });
+      setCloning(null);
+      router.push(`/templates/${created.id}`);
+    } catch (e) {
+      setError(messageFor(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const copyTemplateOptions = useMemo(() => {
     const selectedSubjectId = Number(subjectId);
     return [...templates]
@@ -231,21 +268,6 @@ export default function TemplatesPage({
       setError(messageFor(e));
     }
   }
-  async function remove() {
-    if (!deleting) return;
-    setBusy(true);
-    setError("");
-    try {
-      await apiFetch(`/api/v1/templates/${deleting.id}`, { method: "DELETE" });
-      setDeleting(null);
-      await load();
-    } catch (e) {
-      setError(messageFor(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   const currentSemester = semesters.find((semester) => semester.isCurrent) ?? semesters[0];
   const createSemesterId = globalSemesterId && globalSemesterId !== "ALL" && semesters.some((semester) => String(semester.id) === globalSemesterId) ? globalSemesterId : String(currentSemester?.id ?? "");
   const templateToolbar = (
@@ -442,20 +464,17 @@ export default function TemplatesPage({
                               <button
                                 title="Nhân bản"
                                 aria-label={`Nhân bản ${template.name}`}
-                                onClick={() => startCreate(subject, template)}
+                                onClick={() => setCloning(template)}
                               >
                                 <Copy size={14} />
                                 Nhân bản
                               </button>
-                              <button onClick={() => void toggle(template)}>
-                                {template.isActive ? "Tắt" : "Bật"}
-                              </button>
                               <button
-                                title="Xóa"
-                                aria-label={`Xóa ${template.name}`}
-                                onClick={() => setDeleting(template)}
+                                title={template.isActive ? "Lưu trữ" : "Khôi phục"}
+                                aria-label={`${template.isActive ? "Lưu trữ" : "Khôi phục"} ${template.name}`}
+                                onClick={() => void toggle(template)}
                               >
-                                <Trash2 size={14} />
+                                <Archive size={14} />
                               </button>
                             </div> : <span className="muted-text">Xem template</span>}
                           </td>
@@ -618,18 +637,25 @@ export default function TemplatesPage({
               </section>
             </div></Portal>
           )}
-          {deleting && (
-            <ConfirmDeleteDialog
-              title="Xóa template?"
-              subject={`${deleting.subject.code} · ${deleting.code}`}
-              detail={deleting.name}
-              description="Template sẽ bị xóa khỏi danh mục."
-              warning="Không thể xóa template đang được bộ đề sử dụng. Nếu API trả về 409, bộ đề liên kết sẽ được giữ nguyên."
-              confirmLabel="Xóa template"
-              busy={busy}
-              onCancel={() => setDeleting(null)}
-              onConfirm={() => void remove()}
-            />
+          {cloning && (
+            <Portal>
+              <div className="modal-backdrop delete-confirm-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setCloning(null); }}>
+                <section className="question-modal delete-confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="clone-template-title" aria-describedby="clone-template-description">
+                  <div className="delete-confirm-heading">
+                    <span className="delete-confirm-icon"><Copy size={20} /></span>
+                    <div><span className="modal-kicker">Xác nhận nhân bản</span><h2 id="clone-template-title">Nhân bản template này?</h2></div>
+                    <button type="button" className="icon-button" onClick={() => setCloning(null)} disabled={busy} aria-label="Đóng"><X size={18} /></button>
+                  </div>
+                  <p className="delete-confirm-copy" id="clone-template-description">Tạo một bản sao giữ nguyên tên, môn học, học kỳ, trạng thái, thời lượng và toàn bộ cấu trúc Part/Section.</p>
+                  <div className="delete-confirm-summary"><span>{cloning.subject.code} · {cloning.code}</span><small>{cloning.name}</small></div>
+                  <div className="delete-confirm-warning"><b>Mã template mới sẽ được cấp tự động để tránh trùng. Bản gốc không thay đổi.</b></div>
+                  <div className="delete-confirm-actions">
+                    <button type="button" className="secondary-button" onClick={() => setCloning(null)} disabled={busy}>Hủy</button>
+                    <button type="button" className="primary-button" onClick={() => void cloneTemplate()} disabled={busy}><Copy size={15} />{busy ? "Đang nhân bản..." : "Nhân bản"}</button>
+                  </div>
+                </section>
+              </div>
+            </Portal>
           )}
         </div>
       )}

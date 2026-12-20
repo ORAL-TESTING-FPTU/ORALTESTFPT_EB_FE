@@ -25,6 +25,10 @@ export type BuilderAnswerKey = {
 export type BuilderItem = {
   id: number;
   sourceId?: number | null;
+  originType?: "LEGACY" | "FORM" | "QUESTION_BANK";
+  sourceExamFormId?: number | null;
+  sourceQuestionBankId?: number | null;
+  questionWorkflowStatus?: "DRAFT" | "SUBMITTED" | "APPROVED" | "REJECTED" | null;
   sectionId: number;
   hostStimulusId: number | null;
   unitId: number | null;
