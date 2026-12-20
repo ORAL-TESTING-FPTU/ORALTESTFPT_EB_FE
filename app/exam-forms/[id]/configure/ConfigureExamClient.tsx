@@ -43,13 +43,13 @@ function errorMessage(error: unknown) {
 
 function itemOriginLabel(item: BuilderItem) {
   if (item.originType === "QUESTION_BANK") return "Kho câu hỏi";
-  if (item.originType === "FORM") return item.questionWorkflowStatus === "APPROVED" ? "Câu từ đề · Đã duyệt" : item.questionWorkflowStatus === "SUBMITTED" ? "Câu từ đề · Chờ duyệt" : "Câu từ đề · Nháp";
+  if (item.originType === "FORM" || item.isFromExam) return item.questionWorkflowStatus === "APPROVED" ? "Câu từ đề · Đã duyệt" : item.questionWorkflowStatus === "SUBMITTED" ? "Câu từ đề · Chờ duyệt" : "Câu từ đề · Nháp";
   return "Câu cũ";
 }
 
 function sectionItems(template: ExamBuilderTemplate): SourceQuestion[] {
   return template.parts.flatMap((part) => part.sections.flatMap((section) =>
-    section.items.map((item) => ({ item, section, partId: part.id, partNo: part.partNo, partTitle: part.title, formTitle: `${template.courseCode} · ${template.formNo}` })),
+    section.items.filter((item) => !item.isFromExam).map((item) => ({ item, section, partId: part.id, partNo: part.partNo, partTitle: part.title, formTitle: `${template.courseCode} · ${template.formNo}` })),
   ));
 }
 
@@ -167,8 +167,15 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
     }
   }, [formId, router]);
 
+  const canApproveExamQuestion = (item: BuilderItem) =>
+    (account?.role === "ADMIN" || account?.role === "MANAGER")
+    && (item.originType === "FORM" || item.isFromExam)
+    && (item.questionWorkflowStatus === "SUBMITTED" || (item.isFromExam && item.questionWorkflowStatus === "DRAFT"))
+    && item.createdById !== account.id && item.questionSubmittedById !== account.id
+    && template?.status !== "INACTIVE";
+
   const approveExamQuestion = async (item: BuilderItem) => {
-    if (item.questionWorkflowStatus !== "SUBMITTED" || item.originType !== "FORM") return;
+    if (!canApproveExamQuestion(item)) return;
     setBusy(true);
     setError("");
     try {
@@ -212,6 +219,20 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
 
   const selectedSection = template?.parts.flatMap((part) => part.sections).find((section) => section.id === selectedSectionId) ?? null;
   const pickerSection = template?.parts.flatMap((part) => part.sections).find((section) => section.id === pickerSectionId) ?? selectedSection;
+  const previewSection = previewQuestion
+    ? template?.parts.flatMap((part) => part.sections).find((section) => section.id === previewQuestion.sectionId)
+    : undefined;
+  const previewHostStimulus = previewSection?.stimuli.find((stimulus) => stimulus.id === previewQuestion?.hostStimulusId);
+  const previewPassage = previewQuestion?.questionFormatCode === "PEN401_FA26_READ_ALOUD_COMPLETION"
+    && previewHostStimulus?.type === "TEXT" && previewHostStimulus.content?.trim()
+    ? previewHostStimulus
+    : undefined;
+  const previewStimuli = [
+    ...(previewHostStimulus && !previewPassage ? [previewHostStimulus] : []),
+    ...(previewQuestion?.stimuli ?? [])
+      .filter(({ stimulusId }) => stimulusId !== previewHostStimulus?.id)
+      .map(({ stimulus }) => stimulus),
+  ];
   const questionCount = template?.parts.reduce((sum, part) => sum + part.sections.reduce((sectionSum, section) => sectionSum + section.items.length, 0), 0) ?? 0;
   const addedBankQuestionIds = useMemo(() => new Set((template?.parts.flatMap((part) => part.sections.flatMap((section) => section.items)) ?? []).map((item) => item.sourceId).filter((id): id is number => typeof id === "number")), [template]);
   const isBankQuestionAdded = (questionId: number) => addedBankQuestionIds.has(questionId);
@@ -740,6 +761,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
         key={`exam-authoring-${authoringSectionId}`}
         examSectionId={authoringSectionId}
         examSemesterId={template.semesterId}
+        standaloneAuthoringHref={`/exam-forms/${formId}/configure/questions/${authoringSectionId}/new`}
         onExamDialogClose={() => setAuthoringSectionId(null)}
         onExamQuestionCreated={() => {
           setAuthoringSectionId(null);
@@ -750,14 +772,27 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
       {previewQuestion && <Portal><div className="modal-backdrop builder-preview-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreviewQuestion(null); }}><section className="question-modal builder-question-detail" role="dialog" aria-modal="true" aria-labelledby="builder-question-detail-title">
         <header className="modal-header"><div><span className="modal-kicker">CHI TIẾT CÂU HỎI · {itemOriginLabel(previewQuestion)}</span><h2 id="builder-question-detail-title">Câu {String(previewQuestion.itemNo).padStart(2, "0")}</h2><p>{previewQuestion.questionFormatCode ?? previewQuestion.questionType ?? typeNames[previewQuestion.type]}</p></div><button type="button" className="icon-button" aria-label="Đóng chi tiết câu hỏi" onClick={() => setPreviewQuestion(null)}><X size={18} /></button></header>
         <div className="builder-question-detail-scroll">
-          <div className="builder-question-detail-meta"><span>{typeNames[previewQuestion.type]}</span><span>{skillNames[previewQuestion.skillTag]}</span><span>{previewQuestion.responseMode === "SPEAK_ALOUD" ? "Trả lời bằng lời nói" : "Trả lời bằng văn bản"}</span><span>{Number(previewQuestion.maxPoints).toLocaleString("vi-VN")} điểm</span>{previewQuestion.unit && <span>Unit {previewQuestion.unit.unitNo} · {previewQuestion.unit.unitName}</span>}{previewQuestion.difficulty && <span>{previewQuestion.difficulty === "EASY" ? "Dễ" : previewQuestion.difficulty === "AVERAGE" ? "Trung bình" : "Nâng cao"}</span>}</div>
-          <section className="builder-question-detail-section"><h3>Nội dung câu hỏi</h3><p className="builder-question-detail-prompt">{previewQuestion.promptText || "Chưa có nội dung câu hỏi."}</p>{previewQuestion.target && <p className="builder-question-detail-note"><b>Mục tiêu:</b> {previewQuestion.target}</p>}{(previewQuestion.blankPrefix || previewQuestion.blankLength !== null) && <p className="builder-question-detail-note"><b>Gợi ý điền từ:</b> {previewQuestion.blankPrefix || "—"}{previewQuestion.blankLength !== null ? ` · ${previewQuestion.blankLength} ký tự` : ""}</p>}</section>
+          <section className="builder-question-detail-section">
+            <h3>Nội dung câu hỏi</h3>
+            {previewPassage?.title && <p className="builder-question-detail-note"><b>{previewPassage.title}</b></p>}
+            <p className="builder-question-detail-prompt">{previewPassage?.content ?? (previewQuestion.promptText || "Chưa có nội dung câu hỏi.")}</p>
+            {previewQuestion.target && <p className="builder-question-detail-note"><b>Mục tiêu:</b> {previewQuestion.target}</p>}
+            {(previewQuestion.blankPrefix || previewQuestion.blankLength !== null) && <p className="builder-question-detail-note"><b>Gợi ý điền từ:</b> {previewQuestion.blankPrefix || "—"}{previewQuestion.blankLength !== null ? ` · ${previewQuestion.blankLength} ký tự` : ""}</p>}
+          </section>
           {previewQuestion.imageUrl && <section className="builder-question-detail-section"><h3>Hình ảnh</h3><img className="builder-question-detail-image" src={previewQuestion.imageUrl} alt="Hình ảnh câu hỏi" /></section>}
           {previewQuestion.audioUrl && <section className="builder-question-detail-section"><h3>Audio</h3><audio className="builder-question-detail-audio" controls preload="metadata" src={previewQuestion.audioUrl}>Trình duyệt không hỗ trợ audio.</audio></section>}
-          {previewQuestion.stimuli.length > 0 && <section className="builder-question-detail-section"><h3>Tư liệu đi kèm</h3>{previewQuestion.stimuli.map(({ stimulusId, stimulus }) => <article className="builder-question-detail-stimulus" key={stimulusId}><b>{stimulus.title || stimulus.type}</b>{stimulus.content && <p>{stimulus.content}</p>}{stimulus.audioUrl && <audio controls preload="metadata" src={stimulus.audioUrl}>Trình duyệt không hỗ trợ audio.</audio>}{stimulus.audioScript && <details><summary>Kịch bản audio</summary><p>{stimulus.audioScript}</p></details>}</article>)}</section>}
+          {previewStimuli.length > 0 && <section className="builder-question-detail-section">
+            <h3>Tư liệu đi kèm</h3>
+            {previewStimuli.map((stimulus) => <article className="builder-question-detail-stimulus" key={stimulus.id}>
+              <b>{stimulus.title || stimulus.type}</b>
+              {stimulus.content && <p>{stimulus.content}</p>}
+              {stimulus.audioUrl && <audio controls preload="metadata" src={stimulus.audioUrl}>Trình duyệt không hỗ trợ audio.</audio>}
+              {stimulus.audioScript && <details><summary>Kịch bản audio</summary><p>{stimulus.audioScript}</p></details>}
+            </article>)}
+          </section>}
           <section className="builder-question-detail-section"><h3>Đáp án và hướng dẫn chấm</h3>{previewQuestion.answerKeys.length ? previewQuestion.answerKeys.map((answer, index) => <article className="builder-question-detail-answer" key={answer.id}><b>{index === 0 ? "Đáp án đầy đủ" : `Đáp án ${index + 1}`}</b><p>{answer.fullMarkAnswer}</p>{answer.acceptedVariants.length > 0 && <small>Chấp nhận thêm: {answer.acceptedVariants.join(" · ")}</small>}{answer.partialAnswer && <small>Đáp án một phần: {answer.partialAnswer}{answer.partialPoints !== null ? ` · ${Number(answer.partialPoints)} điểm` : ""}</small>}{answer.notes && <small>{answer.notes}</small>}</article>) : <p className="builder-question-detail-empty">Chưa có đáp án mẫu.</p>}</section>
         </div>
-        <footer className="builder-question-detail-footer"><span>{previewQuestion.questionWorkflowStatus === "APPROVED" ? "Câu đã được đưa vào kho và nội dung bị khóa." : "Thông tin này chỉ được xem trong màn hình cấu hình đề."}</span><div>{(account?.role === "ADMIN" || account?.role === "MANAGER") && previewQuestion.originType === "FORM" && previewQuestion.questionWorkflowStatus === "SUBMITTED" && <button type="button" className="primary-button" disabled={busy} onClick={() => void approveExamQuestion(previewQuestion)}>{busy ? <><LoaderCircle size={14} />Đang duyệt</> : <><Check size={14} />Duyệt câu vào kho</>}</button>}<button type="button" className="secondary-button" onClick={() => setPreviewQuestion(null)}>Đóng</button></div></footer>
+        <footer className="builder-question-detail-footer"><span>{previewQuestion.questionWorkflowStatus === "APPROVED" ? "Câu đã được đưa vào kho và nội dung bị khóa." : "Thông tin này chỉ được xem trong màn hình cấu hình đề."}</span><div>{canApproveExamQuestion(previewQuestion) && <button type="button" className="primary-button" disabled={busy} onClick={() => void approveExamQuestion(previewQuestion)}>{busy ? <><LoaderCircle size={14} />Đang duyệt</> : <><Check size={14} />Duyệt câu vào kho</>}</button>}<button type="button" className="secondary-button" onClick={() => setPreviewQuestion(null)}>Đóng</button></div></footer>
       </section></div></Portal>}
     </div>
   );
