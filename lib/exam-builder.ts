@@ -24,6 +24,9 @@ export type BuilderAnswerKey = {
 
 export type BuilderItem = {
   id: number;
+  isFromExam?: boolean;
+  createdById?: number | null;
+  questionSubmittedById?: number | null;
   sourceId?: number | null;
   originType?: "LEGACY" | "FORM" | "QUESTION_BANK";
   sourceExamFormId?: number | null;
@@ -70,6 +73,7 @@ export type BuilderSection = {
   maxPoints: number | string;
   dependsOnSectionId: number | null;
   questionCount?: number;
+  allowedQuestionFormats?: string[];
   allowedQuestionTypeCodes?: string[];
   isPartQuestionSection?: boolean;
   stimuli: BuilderStimulus[];

@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronLeft, ChevronRight, ClipboardCheck, FileQuestion, FileImage, FileMusic, LoaderCircle, Mic, PenLine, Pencil, Plus, Search, Settings2, Trash2, Upload, X } from "lucide-react";
 import DropdownSelect from "@/components/DropdownSelect";
@@ -10,6 +11,8 @@ import ClozeAuthoringEditor from "@/components/question-bank/ClozeAuthoringEdito
 import QuestionCandidatePreview from "@/components/question-bank/QuestionCandidatePreview";
 import { apiFetch } from "@/lib/api";
 import { getSessionAccount } from "@/lib/session";
+import type { ExamBuilderTemplate } from "@/lib/exam-builder";
+import { isExamLocked } from "@/lib/exam-lifecycle";
 import { useSubjectWorkspace } from "@/lib/subject-workspace";
 import type { Subject } from "@/lib/subjects";
 import type { QuestionFormatGroup, QuestionSkill } from "@/lib/question-formats";
@@ -128,8 +131,12 @@ function authoringPromptStimuli(fields: QuestionTypeDefinition["authoringFields"
   });
 }
 
-function BankPageContent({ current, createOnly = false, examSectionId, examSemesterId, onExamQuestionCreated, onExamDialogClose }: { current: Subject | null; createOnly?: boolean; examSectionId?: number; examSemesterId?: number | null; onExamQuestionCreated?: () => void; onExamDialogClose?: () => void }) {
+type ExamQuestionTarget = { formId: number; sectionId: number; semesterId: number; allowedFormats: string[] };
+type ExamDialogProps = { examSectionId?: number; examSemesterId?: number | null; standaloneAuthoringHref?: string; onExamQuestionCreated?: () => void; onExamDialogClose?: () => void };
+
+function BankPageContent({ current, createOnly = false, examTarget, examSectionId = examTarget?.sectionId, examSemesterId = examTarget?.semesterId, standaloneAuthoringHref, onExamQuestionCreated, onExamDialogClose }: ExamDialogProps & { current: Subject | null; createOnly?: boolean; examTarget?: ExamQuestionTarget }) {
   const router = useRouter();
+  const returnHref = examTarget ? `/exam-forms/${examTarget.formId}/configure` : "/questions";
   const [createFlow, setCreateFlow] = useState(createOnly || Boolean(examSectionId));
   const [catalog, setCatalog] = useState<QuestionFormatGroup[]>([]);
   const [units, setUnits] = useState<Unit[]>([]);
@@ -198,7 +205,7 @@ function BankPageContent({ current, createOnly = false, examSectionId, examSemes
   const semesterFilter = createFlow ? globalSemesterFilter : localSemesterFilter;
   const currentSubjectId = current?.id;
   useEffect(() => {
-    if (!currentSubjectId || (role !== "ADMIN" && role !== "MANAGER") || (semesterFilter === "CURRENT" && !currentSemesterId)) return;
+    if (createOnly || !currentSubjectId || (role !== "ADMIN" && role !== "MANAGER") || (semesterFilter === "CURRENT" && !currentSemesterId)) return;
     let active = true;
     const params = new URLSearchParams({ subjectId: String(currentSubjectId), page: "1", limit: "1", workflowStatus: "SUBMITTED" });
     if (semesterFilter !== "ALL") {
@@ -209,12 +216,19 @@ function BankPageContent({ current, createOnly = false, examSectionId, examSemes
       .then((result) => { if (active) setPendingReviewCount(result.total); })
       .catch(() => { if (active) setPendingReviewCount(0); });
     return () => { active = false; };
-  }, [currentSubjectId, role, semesterFilter, currentSemesterId]);
+  }, [createOnly, currentSubjectId, role, semesterFilter, currentSemesterId]);
   const selectedSemesterId = examSectionId ? String(examSemesterId ?? "") : semesterFilter === "ALL" || semesterFilter === "CURRENT" ? String(currentSemesterId ?? "") : semesterFilter;
   const activeTypes = useMemo(() => questionTypes.filter((type) => type.status === "ACTIVE" && Boolean(type.implementationKey)), [questionTypes]);
-  const visibleConfigurations: QuestionConfigurationRow[] = [];
+  const allowedFormats = examTarget?.allowedFormats;
+  const authorableTypes = allowedFormats?.length ? activeTypes.filter((type) => allowedFormats.includes(type.code)) : activeTypes;
+  const visibleConfigurations = examTarget ? questionConfigurations.filter((configuration) =>
+    configuration.status === "ACTIVE" && configuration.questionType.status === "ACTIVE"
+    && configuration.questionType.runtimeSupported && Boolean(configuration.questionType.implementationKey)
+    && (!allowedFormats?.length || allowedFormats.includes(configuration.code) || allowedFormats.includes(configuration.questionType.code))) : [];
+  const hasAuthoringOptions = Boolean(authorableTypes.length || visibleConfigurations.length);
   const configurationFields = configurationAuthoringFields(selectedConfiguration);
-  const configMode = Boolean(editor !== null && editor !== "new" && selectedConfiguration && editor.questionConfigurationId);
+  const configMode = Boolean(selectedConfiguration && (editor === "new" ? examTarget : editor?.questionConfigurationId));
+  const hasSelectedFormat = Boolean(configMode || selectedQuestionType);
   const isExistingQuestion = editor !== null && editor !== "new";
   const responseModeForFields = configMode ? selectedConfiguration?.version?.definition.response.mode ?? "" : authorResponseMode;
   const isClozeType = (configMode ? selectedConfiguration?.questionType.code : selectedQuestionType?.code) === "CLOZE";
@@ -239,6 +253,7 @@ function BankPageContent({ current, createOnly = false, examSectionId, examSemes
   const hasAudioResource = Boolean(selectedQuestionType?.stimuli.includes("AUDIO") || configTypeDefinition?.stimuli.includes("AUDIO") || selectedFormat?.mediaConfig?.audio?.enabled);
   const hasVideoResource = Boolean(selectedQuestionType?.stimuli.includes("VIDEO") || configTypeDefinition?.stimuli.includes("VIDEO"));
   const load = useCallback(async () => {
+    if (examTarget) { setLoading(false); return; }
     if (!current) { setRows([]); setTotal(0); setLoading(false); return; }
     if (semesterFilter === "CURRENT" && !currentSemesterId) { setRows([]); setTotal(0); setLoading(false); return; }
     setLoading(true); setError("");
@@ -257,7 +272,7 @@ function BankPageContent({ current, createOnly = false, examSectionId, examSemes
       setRows(result.data); setTotal(result.total);
     } catch (cause) { setError(errText(cause)); }
     finally { setLoading(false); }
-  }, [current, page, search, format, workflowStatus, archiveStatus, role, lecturerViewMode, semesterFilter, currentSemesterId]);
+  }, [examTarget, current, page, search, format, workflowStatus, archiveStatus, role, lecturerViewMode, semesterFilter, currentSemesterId]);
 
   useEffect(() => { const timer = window.setTimeout(() => setSearch(query.trim()), 250); return () => window.clearTimeout(timer); }, [query]);
   useEffect(() => { const timer = window.setTimeout(() => setPage(1), 0); return () => window.clearTimeout(timer); }, [semesterFilter]);
@@ -270,12 +285,14 @@ function BankPageContent({ current, createOnly = false, examSectionId, examSemes
       apiFetch<{ data: AudioAsset[] }>("/api/v1/audio-library?subjectId=" + current.id),
       apiFetch<{ data: ImageAsset[] }>("/api/v1/image-library?subjectId=" + current.id),
       apiFetch<{ data: QuestionTypeDefinition[] }>("/api/v1/question-type-definitions"),
-      Promise.resolve({ data: [] as QuestionConfigurationRow[] }),
+      examTarget
+        ? apiFetch<{ data: QuestionConfigurationRow[] }>("/api/v1/question-configurations?subjectId=" + current.id)
+        : Promise.resolve({ data: [] as QuestionConfigurationRow[] }),
       apiFetch<AcademicSemester[]>("/api/v1/academic-semesters"),
     ]).then(([formats, subjectUnits, audioLibrary, imageLibrary, engineTypes, configurations, semesterRows]) => { if (active) { setCatalog(formats); setUnits(subjectUnits); setAudioAssets(audioLibrary.data); setImageAssets(imageLibrary.data); setQuestionTypes(engineTypes.data); setQuestionConfigurations(configurations.data.map(normalizeConfiguration)); setConfigSubjectId(current.id); setSemesters(sortSemestersNewestFirst(semesterRows)); } })
       .catch((cause) => { if (active) setError(errText(cause)); });
     return () => { active = false; };
-  }, [current]);
+  }, [current, examTarget]);
   useEffect(() => {
     if (!current) return;
     let active = true;
@@ -287,6 +304,8 @@ function BankPageContent({ current, createOnly = false, examSectionId, examSemes
   useEffect(() => { const timer = window.setTimeout(() => { void load(); }, 0); return () => window.clearTimeout(timer); }, [load]);
   function configurationFor(code: string) { const definition = questionTypes.find((type) => type.code === code); return definition ? createSpeakingConfiguration(definition) : null; }
   function changeFormat(code: string) {
+    setPinnedConfiguration(null);
+    setQuestionConfigurationId("");
     setEditingType(null);
     setFormatCode(code);
     const definition = questionTypes.find((item) => item.code === code);
@@ -302,24 +321,30 @@ function BankPageContent({ current, createOnly = false, examSectionId, examSemes
     setAuthoringData(definition ? defaultAuthoringData(definition.authoringFields ?? []) : {});
   }
   function startCreate() {
-    if (!activeTypes.length || (!currentSemester && !examSectionId)) return;
+    if (!hasAuthoringOptions || (!currentSemester && !examSectionId)) return;
     setSelectedRubricId(""); setPrivateRubricEnabled(false); setPrivateRubricName(""); setPrivateRubricLines("");
     setPinnedConfiguration(null); setQuestionConfigurationId(""); setEditingType(null); setFormatCode(""); setAuthorResponseMode("WRITE"); setQuestionConfiguration(null); setEnginePrompts([]); setPromptPreview(""); setSelectedAudioUrl(""); setSelectedImageUrl(""); setSelectedVideoUrl("");
     setAuthoringData({}); setEditTab("content"); setEditor("new"); setError("");
   }
   function closeCreateFlow() {
+    if (createOnly) { router.push(returnHref); return; }
     if (examSectionId) { onExamDialogClose?.(); return; }
-    if (createOnly) { router.push("/questions"); return; }
     setEditor(null); setCreateFlow(false); setError("");
   }
   useEffect(() => {
-    if (!createFlow || editor || loading || !activeTypes.length || (!currentSemester && !examSectionId)) return;
+    if (!createFlow || editor || loading || !hasAuthoringOptions || (!currentSemester && !examSectionId)) return;
     const timer = window.setTimeout(() => startCreate(), 0);
     return () => window.clearTimeout(timer);
-  }, [createFlow, editor, loading, activeTypes.length, currentSemester?.id, examSectionId]);
-  function configurationFieldsFor(config: QuestionConfigurationRow | null) { return configurationAuthoringFields(config); }
+  }, [createFlow, editor, loading, hasAuthoringOptions, currentSemester?.id, examSectionId]);
   function changeConfiguration(id: string) {
-    setPinnedConfiguration(null); setQuestionConfigurationId(""); setFormatCode(id); setEditingType(null); setQuestionConfiguration(configurationFor(id)); setEnginePrompts([]); setPromptPreview(""); setSelectedAudioUrl(""); setSelectedImageUrl(""); setSelectedVideoUrl(""); const type = questionTypes.find((item) => item.code === id); setAuthoringData(defaultAuthoringData(type?.authoringFields ?? []));
+    const configuration = visibleConfigurations.find((item) => String(item.id) === id);
+    changeFormat("");
+    setQuestionConfigurationId(id);
+    setPromptPreview("");
+    setSelectedAudioUrl("");
+    setSelectedImageUrl("");
+    setSelectedVideoUrl("");
+    setAuthoringData(defaultAuthoringData(configurationAuthoringFields(configuration ?? null)));
   }
   function startEdit(row: BankQuestion) {
     setEditTab("content");
@@ -343,7 +368,7 @@ function BankPageContent({ current, createOnly = false, examSectionId, examSemes
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!current || !editor || (configMode ? !selectedConfiguration : !formatCode || !selectedQuestionType)) return;
-    if (editor === "new" && !orderedSemesters.some((semester) => String(semester.id) === selectedSemesterId)) { setError("Chọn học kỳ đang hoạt động trước khi lưu câu hỏi."); return; }
+    if (editor === "new" && !examTarget && !orderedSemesters.some((semester) => String(semester.id) === selectedSemesterId)) { setError("Chọn học kỳ đang hoạt động trước khi lưu câu hỏi."); return; }
     if (editor === "new" && configSubjectId !== current.id) { setError("Đang tải cấu hình cho môn học này. Vui lòng đợi rồi thử lại."); return; }
     if (configMode && (!selectedConfiguration?.version || !configTypeDefinition)) { setError("Cấu hình này chưa có phiên bản schema hợp lệ để tạo câu hỏi."); return; }
     const form = new FormData(event.currentTarget);
@@ -445,10 +470,10 @@ function BankPageContent({ current, createOnly = false, examSectionId, examSemes
       if (editor === "new" && examSectionId) await apiFetch(`/api/v1/sections/${examSectionId}/items/from-authoring`, { method: "POST", body: JSON.stringify(body) });
       else if (editor === "new") await apiFetch("/api/v1/question-bank", { method: "POST", body: JSON.stringify(body) });
       else await apiFetch("/api/v1/question-bank/" + editor.id, { method: "PATCH", body: JSON.stringify(body) });
-      if (editor === "new" && examSectionId) { onExamQuestionCreated?.(); return; }
+      if (editor === "new" && examSectionId && !createOnly) { onExamQuestionCreated?.(); return; }
       setEditor(null); setNotice(editor === "new" ? "Đã lưu câu hỏi ở trạng thái bản nháp." : editor.workflowStatus === "APPROVED" ? "Đã cập nhật câu hỏi. Câu hỏi chuyển về bản nháp và cần gửi duyệt lại." : "Đã cập nhật câu hỏi.");
       if (createFlow && editor === "new") {
-        if (createOnly) { router.push("/questions"); return; }
+        if (createOnly) { router.push(returnHref); return; }
         setCreateFlow(false);
       }
       await load();
@@ -507,12 +532,16 @@ function BankPageContent({ current, createOnly = false, examSectionId, examSemes
   );
   const standaloneCreatePage = createOnly && createFlow;
   const createDialog = createFlow && !createOnly;
-  const embeddedExam = Boolean(examSectionId);
+  const embeddedExam = Boolean(examSectionId) && !createOnly;
   const hideBankChrome = createOnly || embeddedExam;
 
   const pageContent = <div className={`content-wrap ${styles.page}`}>
       {!hideBankChrome && <section className={`builder-heading ${styles.heading}`}><div><div className="eyebrow"><span className="eyebrow-dot" />NGÂN HÀNG CÂU HỎI <span className={styles.headingSubject}>{current?.code ?? ""}</span></div><h1>Kho câu hỏi</h1><p>Quản lý câu hỏi dùng chung trong môn học, độc lập với Template và bộ đề.</p>{current && !loading && !activeTypes.length && <p>Môn học chưa có Question Type đang hoạt động.</p>}</div><button className={`primary-button ${styles.createButton}`} onClick={() => setCreateFlow(true)} disabled={!current || !activeTypes.length}><Plus size={16} />Tạo câu hỏi</button></section>}
     {notice && <div className="management-notice"><Check size={15} />{notice}<button onClick={() => setNotice("")} aria-label="Đóng"><X size={14} /></button></div>}
+    {examTarget && !editor && !error && <div className="builder-loading">
+      {configSubjectId === current?.id && !hasAuthoringOptions ? "Phần này chưa có dạng câu hỏi phù hợp đang hoạt động." : "Đang tải trình soạn câu hỏi…"}
+      <button type="button" className="secondary-button" onClick={() => router.push(returnHref)}>Về cấu hình đề</button>
+    </div>}
     {error && !editor && <div className="api-error" role="alert">{error}</div>}
     {!hideBankChrome && <section className={`panel question-bank-panel ${styles.panel}`}><header className={`panel-heading ${styles.panelHeading}`}><div><div className={styles.panelTitleRow}><h2 className={styles.panelTitle}>Danh sách câu hỏi <span className="count-pill">{total}</span></h2>{(role === "ADMIN" || role === "MANAGER") && <button type="button" className={`${styles.reviewQueueButton}${workflowStatus === "SUBMITTED" ? ` ${styles.reviewQueueActive}` : ""}`} aria-pressed={workflowStatus === "SUBMITTED"} onClick={() => { setWorkflowStatus(workflowStatus === "SUBMITTED" ? "" : "SUBMITTED"); setPage(1); }}><ClipboardCheck size={14} /><span>{workflowStatus === "SUBMITTED" ? "Đang xem chờ duyệt" : "Chờ duyệt"}</span><b>{pendingReviewCount}</b></button>}</div><p className={styles.subjectName}>{current?.name ?? "Đang tải môn học"}</p></div><div className={`management-toolbar ${styles.filters}${role === "ADMIN" || role === "MANAGER" ? ` ${styles.filtersWithArchive}` : ""}${role === "LECTURER" && lecturerViewMode === "shared" ? ` ${styles.filtersSingleSearch}` : ""}`}>
       {!(role === "LECTURER" && lecturerViewMode === "shared") && <DropdownSelect ariaLabel="Lọc theo duyệt câu hỏi" value={workflowStatus} onChange={(value) => { setWorkflowStatus(value); setPage(1); }} options={[{ value: "", label: "Mọi trạng thái duyệt" }, { value: "DRAFT", label: "Bản nháp" }, { value: "SUBMITTED", label: "Chờ duyệt" }, { value: "APPROVED", label: "Đã phê duyệt" }, { value: "REJECTED", label: "Bị từ chối" }]} />}
@@ -566,7 +595,10 @@ function BankPageContent({ current, createOnly = false, examSectionId, examSemes
     <form id={createFlow ? "question-create-form" : undefined} className={`form-grid ${styles.editDrawerForm}`} onSubmit={handleFormSubmit}>
         <div className={`form-full ${styles.editTabPanel} ${styles.editContentPanel}`} role={createFlow ? undefined : "tabpanel"} hidden={!createFlow && editTab !== "content"}>
         {editor !== "new" && <label>Học kỳ<input className={styles.readOnlyField} readOnly aria-readonly="true" value={editor.semester ? `${editor.semester.name} (${editor.semester.code})` : "Chưa gắn kỳ (dữ liệu cũ)"} /></label>}
-        {editor === "new" ? <section className={`form-full ${styles.typePicker}`}><div><b>Question Type</b><small>Chọn trực tiếp dạng Moodle để tải đúng nội dung, media và chấm điểm.</small></div><div className={styles.typePickerControl}><DropdownSelect ariaLabel="Question Type" value={formatCode} onChange={changeFormat} options={activeTypes.map((type) => ({ value: type.code, label: `${type.name} · ${type.code}` }))} placeholder="Chọn Question Type" /></div></section> : !configMode && <label className={`form-full ${styles.legacyTypePicker}`}>Question Type<DropdownSelect ariaLabel="Question Type" value={formatCode} onChange={changeFormat} options={questionTypes.map((type) => ({ value: type.code, label: `${type.name} · ${type.code}` }))} placeholder="Chọn Question Type" /></label>}
+        {editor === "new" ? <section className={`form-full ${styles.typePicker}`}><div><b>Question Type</b><small>Chọn trực tiếp dạng Moodle để tải đúng nội dung, media và chấm điểm.</small></div><div className={styles.typePickerControl}><DropdownSelect ariaLabel="Question Type" value={configMode ? `config:${questionConfigurationId}` : formatCode} onChange={(value) => value.startsWith("config:") ? changeConfiguration(value.slice("config:".length)) : changeFormat(value)} options={[
+          ...authorableTypes.map((type) => ({ value: type.code, label: `${type.name} · ${type.code}` })),
+          ...visibleConfigurations.map((configuration) => ({ value: `config:${configuration.id}`, label: `${configuration.name} · ${configuration.code}` })),
+        ]} placeholder="Chọn Question Type" /></div></section> : !configMode && <label className={`form-full ${styles.legacyTypePicker}`}>Question Type<DropdownSelect ariaLabel="Question Type" value={formatCode} onChange={changeFormat} options={questionTypes.map((type) => ({ value: type.code, label: `${type.name} · ${type.code}` }))} placeholder="Chọn Question Type" /></label>}
         {responseModeChoices.length > 0 && <fieldset className={`form-full ${styles.responseModePicker}`}>
           <legend>Thí sinh trả lời bằng</legend>
           <div className={styles.responseModeCards}>
@@ -586,10 +618,10 @@ function BankPageContent({ current, createOnly = false, examSectionId, examSemes
           </div>
           <small className={styles.responseModeHint} aria-live="polite">{authorResponseMode === "SPEAK_ALOUD" ? "Đã chọn Thu âm · Thí sinh sẽ ghi âm câu trả lời bằng micro." : "Đã chọn Viết · Thí sinh sẽ nhập câu trả lời trực tiếp bằng văn bản."}</small>
         </fieldset>}
-        {editor !== "new" || selectedQuestionType ? isClozeType ? <section className={`form-full ${styles.dynamicDefinitionFields}`}><div><h3>Một đoạn văn, nhiều chỗ trống</h3><p>Mỗi chỗ trống có đáp án và điểm riêng; đây vẫn là một câu hỏi trong ngân hàng và bộ đề.</p></div><ClozeAuthoringEditor value={authoringData} onChange={(value) => { setAuthoringData(value); setPromptPreview(String(value.prompt ?? "")); }} /></section> : contentAuthoringFields.length ? <section className={`form-full ${styles.dynamicDefinitionFields}`}><div><h3>Nội dung câu hỏi</h3><p>Các trường thay đổi theo Question Type đã chọn.</p></div><DynamicAuthoringFields fields={contentAuthoringFields} value={authoringData} onChange={(value) => { setAuthoringData(value); setPromptPreview(firstAuthoringText(contentAuthoringFields,value)); setSelectedImageUrl(firstTypedValue(contentAuthoringFields,value,"IMAGE")); setSelectedAudioUrl(firstTypedValue(contentAuthoringFields,value,"AUDIO")); setSelectedVideoUrl(firstTypedValue(contentAuthoringFields,value,"VIDEO")); }} /></section> : <label className="form-full">Nội dung câu hỏi<textarea name="promptText" rows={4} required value={promptPreview} onChange={(event) => setPromptPreview(event.target.value)} /></label> : <p className={`form-full ${styles.createSelectionHint}`}>Chọn Question Type để hiển thị các trường cần điền.</p>}
+        {editor !== "new" || hasSelectedFormat ? isClozeType ? <section className={`form-full ${styles.dynamicDefinitionFields}`}><div><h3>Một đoạn văn, nhiều chỗ trống</h3><p>Mỗi chỗ trống có đáp án và điểm riêng; đây vẫn là một câu hỏi trong ngân hàng và bộ đề.</p></div><ClozeAuthoringEditor value={authoringData} onChange={(value) => { setAuthoringData(value); setPromptPreview(String(value.prompt ?? "")); }} /></section> : contentAuthoringFields.length ? <section className={`form-full ${styles.dynamicDefinitionFields}`}><div><h3>Nội dung câu hỏi</h3><p>Các trường thay đổi theo Question Type đã chọn.</p></div><DynamicAuthoringFields fields={contentAuthoringFields} value={authoringData} onChange={(value) => { setAuthoringData(value); setPromptPreview(firstAuthoringText(contentAuthoringFields,value)); setSelectedImageUrl(firstTypedValue(contentAuthoringFields,value,"IMAGE")); setSelectedAudioUrl(firstTypedValue(contentAuthoringFields,value,"AUDIO")); setSelectedVideoUrl(firstTypedValue(contentAuthoringFields,value,"VIDEO")); }} /></section> : <label className="form-full">Nội dung câu hỏi<textarea name="promptText" rows={4} required value={promptPreview} onChange={(event) => setPromptPreview(event.target.value)} /></label> : <p className={`form-full ${styles.createSelectionHint}`}>Chọn Question Type để hiển thị các trường cần điền.</p>}
         {createFlow && selectedQuestionType && <details className={`form-full ${styles.candidatePreview}`}><summary><span>Xem trước phía thí sinh</span><small>Kiểm tra nội dung và cách thí sinh sẽ trả lời</small></summary><QuestionCandidatePreview questionTypeLabel={selectedConfiguration?.questionType.name ?? selectedQuestionType?.name ?? selectedFormat?.label ?? "Loại câu hỏi"} prompt={promptPreview} responseMode={authorResponseMode === "SPEAK_ALOUD" ? "AUDIO" : "TEXT"} imageUrl={selectedImageUrl || undefined} audioUrl={selectedAudioUrl || undefined} videoUrl={selectedVideoUrl || undefined} /></details>}
         </div>
-        <div className={`form-full ${styles.editTabPanel} ${createFlow ? styles.createSetupPanel : ""}`} role={createFlow ? undefined : "tabpanel"} hidden={createFlow ? !selectedQuestionType : editTab !== "setup"}>
+        <div className={`form-full ${styles.editTabPanel} ${createFlow ? styles.createSetupPanel : ""}`} role={createFlow ? undefined : "tabpanel"} hidden={createFlow ? !hasSelectedFormat : editTab !== "setup"}>
         {createFlow && <div className={`form-full ${styles.formSectionHeading}`}><h3>Phân loại</h3><p>Gắn câu hỏi vào học phần để dễ tìm và quản lý.</p></div>}
         {selectedQuestionType && questionConfiguration && authorResponseMode === "SPEAK_ALOUD" && <section className={`form-full ${styles.engineAuthoring}`} aria-labelledby="qengine-settings-title">
           <div><h3 id="qengine-settings-title">Cấu hình Speaking Engine</h3><p>{selectedQuestionType.name} · {selectedQuestionType.description}</p></div>
@@ -621,7 +653,7 @@ function BankPageContent({ current, createOnly = false, examSectionId, examSemes
         </div>}
         {createFlow && selectedAudioUrl && <div className={`form-full ${styles.resourceFileCard}`}><span className={styles.resourceFileIcon}><FileMusic size={17} /></span><div><b>{audioAssets.find((asset) => asset.url === selectedAudioUrl)?.fileName ?? "Tệp audio đang gắn"}</b><small>Audio · Đã chọn từ thư viện môn học</small></div><audio controls preload="metadata" src={selectedAudioUrl} aria-label="Nghe thử audio đã chọn" /></div>}
         {createFlow && selectedVideoUrl && <div className={`form-full ${styles.resourceFileCard}`}><span className={styles.resourceFileIcon}><FileImage size={17} /></span><div><b>Video đang gắn</b><small>Video · URL tài liệu câu hỏi</small></div><video controls preload="metadata" src={selectedVideoUrl} aria-label="Xem thử video đã chọn" /></div>}
-        <div className={`form-full ${styles.editTabPanel}`} role={createFlow ? undefined : "tabpanel"} hidden={createFlow ? !selectedQuestionType : editTab !== "grading"}>
+        <div className={`form-full ${styles.editTabPanel}`} role={createFlow ? undefined : "tabpanel"} hidden={createFlow ? !hasSelectedFormat : editTab !== "grading"}>
         {createFlow && <div className={`form-full ${styles.formSectionHeading}`}><h3>Đáp án và chấm điểm</h3><p>Chọn rubric chung hoặc tạo rubric riêng. Chỉ Question Type yêu cầu rubric mới bắt buộc chọn.</p></div>}
         {gradingAuthoringFields.length > 0 && <section className={`form-full ${styles.dynamicDefinitionFields}`}><div><h3>Đáp án theo cấu hình</h3><p>{configMode ? selectedConfiguration?.name : selectedQuestionType?.name}</p></div><DynamicAuthoringFields fields={gradingAuthoringFields} value={authoringData} onChange={setAuthoringData} /></section>}
         <section className="form-full">
@@ -659,11 +691,44 @@ function BankPageContent({ current, createOnly = false, examSectionId, examSemes
         {editor !== "new" && <label>Trạng thái<DropdownSelect ariaLabel="Trạng thái câu hỏi" name="status" defaultValue={editor.status} options={[{ value: "ACTIVE", label: "Đang sử dụng" }, { value: "INACTIVE", label: "Ngừng sử dụng" }]} /></label>}
         </div>
         {!createFlow && editFooter}
-      </form>{createFlow && <Portal inline={createDialog}><footer className={`${styles.editorFooter} ${styles.editDrawerFooter} ${createDialog ? styles.createDialogFooter : styles.createFormFooter}`}><span>{current?.code ?? "Kho môn học"} · Bản nháp</span><button type="button" className="secondary-button" onClick={closeCreateFlow} disabled={busy}>Hủy</button><button type="submit" form="question-create-form" className="primary-button" disabled={busy || (configMode ? !selectedConfiguration : !formatCode || !selectedQuestionType)}>{busy ? <><LoaderCircle size={14} />Đang lưu</> : <><Plus size={14} />Tạo câu hỏi</>}</button></footer></Portal>}</section></div></Portal>}
+      </form>{createFlow && <Portal inline={createDialog}><footer className={`${styles.editorFooter} ${styles.editDrawerFooter} ${createDialog ? styles.createDialogFooter : styles.createFormFooter}`}><span>{current?.code ?? "Kho môn học"} · Bản nháp</span>{standaloneAuthoringHref && !busy && <Link href={standaloneAuthoringHref} className="secondary-button">Mở trang soạn câu hỏi</Link>}<button type="button" className="secondary-button" onClick={closeCreateFlow} disabled={busy}>Hủy</button><button type="submit" form="question-create-form" className="primary-button" disabled={busy || (configMode ? !selectedConfiguration : !formatCode || !selectedQuestionType)}>{busy ? <><LoaderCircle size={14} />Đang lưu</> : <><Plus size={14} />Tạo câu hỏi</>}</button></footer></Portal>}</section></div></Portal>}
     </div>;
-  return embeddedExam ? pageContent : <WorkspacePageFrame active="questions" title="Kho câu hỏi" hideSemesterSelector={!createOnly}>{() => pageContent}</WorkspacePageFrame>;
+  return embeddedExam ? pageContent : <WorkspacePageFrame active="questions" title={examTarget ? "Tạo câu hỏi cho đề" : "Kho câu hỏi"} hideSemesterSelector={Boolean(examTarget) || !createOnly}>{() => pageContent}</WorkspacePageFrame>;
 }
-export default function IndependentQuestionBank({ createOnly = false, examSectionId, examSemesterId, onExamQuestionCreated, onExamDialogClose }: { createOnly?: boolean; examSectionId?: number; examSemesterId?: number | null; onExamQuestionCreated?: () => void; onExamDialogClose?: () => void } = {}) {
+export default function IndependentQuestionBank({ createOnly = false, examSectionId, ...examDialog }: ExamDialogProps & { createOnly?: boolean } = {}) {
   const { current } = useSubjectWorkspace();
-  return <BankPageContent key={`${current?.id ?? "no-subject"}-${examSectionId ?? "bank"}`} current={current} createOnly={createOnly} examSectionId={examSectionId} examSemesterId={examSemesterId} onExamQuestionCreated={onExamQuestionCreated} onExamDialogClose={onExamDialogClose} />;
+  return <BankPageContent key={`${current?.id ?? "no-subject"}-${examSectionId ?? "bank"}`} current={current} createOnly={createOnly} examSectionId={examSectionId} {...examDialog} />;
+}
+
+
+export function ExamQuestionAuthoring({ formId, sectionId }: { formId: number; sectionId: number }) {
+  const [target, setTarget] = useState<{ subject: Subject; exam: ExamQuestionTarget } | null>(null);
+  const [error, setError] = useState("");
+  const router = useRouter();
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      apiFetch<ExamBuilderTemplate>(`/api/v1/exam-forms/${formId}`),
+      apiFetch<Subject[]>("/api/v1/subjects"),
+    ]).then(([form, subjects]) => {
+      if (!active) return;
+      const section = form.parts.flatMap((part) => part.sections).find(({ id }) => id === sectionId);
+      const subject = subjects.find(({ code }) => code === form.courseCode);
+      if (!subject || !section || !form.semesterId) {
+        setError("Không tìm thấy phần thi, môn học hoặc học kỳ của bộ đề.");
+      } else if (isExamLocked(form.status ?? "DRAFT")) {
+        setError("Bộ đề đang khóa chỉnh sửa.");
+      } else {
+        setTarget({ subject, exam: { formId, sectionId, semesterId: form.semesterId, allowedFormats: section.allowedQuestionTypeCodes?.length ? section.allowedQuestionTypeCodes : section.allowedQuestionFormats ?? [] } });
+      }
+    }).catch((cause) => { if (active) setError(errText(cause)); });
+    return () => { active = false; };
+  }, [formId, sectionId]);
+
+  if (target) return <BankPageContent current={target.subject} createOnly examTarget={target.exam} />;
+  return <main className="builder-loading">
+    {error || "Đang mở trình soạn câu hỏi…"}
+    {error && <button type="button" className="secondary-button" onClick={() => router.push(`/exam-forms/${formId}/configure`)}>Về cấu hình đề</button>}
+  </main>;
 }
