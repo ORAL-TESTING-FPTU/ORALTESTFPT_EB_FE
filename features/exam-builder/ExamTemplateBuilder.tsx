@@ -186,12 +186,7 @@ function documentEntity(type: string, id: string | number, content: string, opti
   return `<div ${attrs.join(" ")}>${content || "<p></p>"}</div>`;
 }
 type AllowedQuestionType = { code: string; label: string };
-type QuestionConfigurationCatalogRow = {
-  code: string;
-  name: string;
-  status: string;
-  questionType: { code: string; name: string; status?: string; runtimeSupported?: boolean; implementationKey?: string | null };
-};
+type QuestionTypeCatalogRow = { code: string; name: string; status: string; implementationKey?: string | null };
 function allowedFormatsLabel(codes: string[] | undefined, formats: AllowedQuestionType[]) {
   if (!codes?.length) return "Tất cả dạng";
   const labels = new Map(formats.map((format) => [format.code, format.label] as const));
@@ -204,7 +199,7 @@ function buildExamDocumentHtml(template: TemplateDetail, contentBySection: Secti
       const key = sectionDraftKey(section.id);
       const sectionTitle = sectionTitleSuffix(section.code, section.title);
       const sectionPrefix = `${section.code}${sectionTitle ? " – " : " "}`;
-      const formatLabel = allowedFormatsLabel(section.allowedQuestionFormats, formats);
+      const formatLabel = allowedFormatsLabel(section.allowedQuestionTypeCodes, formats);
       const sectionPrepAnswerSec = Math.max(0, Number(section.prepTimeSec) || 0) + (section.questionTimeLimitsSec ?? []).reduce((sum, seconds) => sum + (seconds > 0 ? seconds : 0), 0);
       return documentEntity("section", section.id, [
         documentEntity("field", section.id, `<h2>${documentPrefix(sectionPrefix)}${escapeHtml(sectionTitle)}</h2>`, { fieldKind: "section-title" }),
@@ -214,7 +209,7 @@ function buildExamDocumentHtml(template: TemplateDetail, contentBySection: Secti
         documentEntity("field", section.id, contentBySection[key] || "<p></p>", { fieldKind: "section-content" }),
       ].join(""));
     }).join("");
-    const formatMeta = part.sections.length ? "" : ` · Dạng: ${escapeHtml(allowedFormatsLabel(part.allowedQuestionFormats, formats))}`;
+    const formatMeta = part.sections.length ? "" : ` · Dạng: ${escapeHtml(allowedFormatsLabel(part.allowedQuestionTypeCodes, formats))}`;
     const partPrepAnswerSec = (part.prepTimeSec ?? 0) + (part.questionTimeLimitsSec ?? []).reduce((sum, seconds) => sum + (seconds > 0 ? seconds : 0), 0);
     return documentEntity("part", part.id, [
       documentEntity("field", part.id, `<h1>${documentPrefix(`Part ${part.partNo} – `)}${escapeHtml(part.title)}</h1>`, { fieldKind: "part-title" }),
@@ -439,13 +434,13 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
       for (const partId of partIds) {
         const part = current.parts.find((item) => item.id === partId);
         if (!part) continue;
-        tasks.push(apiFetch(`/api/v1/template-parts/${part.id}`, { method: "PATCH", body: JSON.stringify({ partNo: part.partNo, title: part.title, skill: part.skill, description: part.description ?? "", prepTimeSec: part.prepTimeSec ?? null, timeLimitSec: configuredPartTimeSec(part), weightPct: Number(part.weightPct), rawPoints: Number(part.rawPoints), ...(part.sections.length === 0 ? { questionCount: safeQuestionCount(part.questionCount), allowedQuestionFormats: part.allowedQuestionFormats ?? [], questionTimeLimitsSec: part.questionTimeLimitsSec ?? [] } : {}) }) }).then(() => dirtyParts.current.delete(partId)));
+        tasks.push(apiFetch(`/api/v1/template-parts/${part.id}`, { method: "PATCH", body: JSON.stringify({ partNo: part.partNo, title: part.title, skill: part.skill, description: part.description ?? "", prepTimeSec: part.prepTimeSec ?? null, timeLimitSec: configuredPartTimeSec(part), weightPct: Number(part.weightPct), rawPoints: Number(part.rawPoints), ...(part.sections.length === 0 ? { questionCount: safeQuestionCount(part.questionCount), allowedQuestionTypeCodes: part.allowedQuestionTypeCodes ?? [], questionTimeLimitsSec: part.questionTimeLimitsSec ?? [] } : {}) }) }).then(() => dirtyParts.current.delete(partId)));
       }
       for (const sectionId of sectionIds) {
         const part = current.parts.find((item) => item.sections.some((section) => section.id === sectionId));
         const section = part?.sections.find((item) => item.id === sectionId);
         if (!part || !section) continue;
-        tasks.push(apiFetch(`/api/v1/template-sections/${section.id}`, { method: "PATCH", body: JSON.stringify({ code: section.code, orderNo: section.orderNo, title: section.title, instructions: section.instructions, prepTimeSec: section.prepTimeSec, timeLimitSec: section.timeLimitSec, maxPoints: Number(section.maxPoints), questionCount: section.questionCount, allowedQuestionFormats: section.allowedQuestionFormats ?? [], questionTimeLimitsSec: section.questionTimeLimitsSec ?? [] }) }).then(() => dirtySections.current.delete(sectionId)));
+        tasks.push(apiFetch(`/api/v1/template-sections/${section.id}`, { method: "PATCH", body: JSON.stringify({ code: section.code, orderNo: section.orderNo, title: section.title, instructions: section.instructions, prepTimeSec: section.prepTimeSec, timeLimitSec: section.timeLimitSec, maxPoints: Number(section.maxPoints), questionCount: section.questionCount, allowedQuestionTypeCodes: section.allowedQuestionTypeCodes ?? [], questionTimeLimitsSec: section.questionTimeLimitsSec ?? [] }) }).then(() => dirtySections.current.delete(sectionId)));
       }
       if (saveMeta) tasks.push(apiFetch(`/api/v1/templates/${current.id}`, { method: "PATCH", body: JSON.stringify({ code: current.code, name: current.name, description: current.description ?? "", totalMinutes: current.totalMinutes, testingMinutes: current.testingMinutes, isActive: current.isActive }) }).then(() => { metaDirty.current = false; }));
       await Promise.all(tasks);
@@ -478,7 +473,7 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
         const sections = part.sections.map((section) => {
           const instructions = section.instructions.trim() === legacyAutoInstruction ? "" : section.instructions;
           if (!readOnly && instructions !== section.instructions) dirtySections.current.add(section.id);
-          return { ...section, instructions, questionCount: safeQuestionCount(section.questionCount), allowedQuestionFormats: section.allowedQuestionFormats ?? [], questionTimeLimitsSec: section.questionTimeLimitsSec ?? [] };
+          return { ...section, instructions, questionCount: safeQuestionCount(section.questionCount), allowedQuestionTypeCodes: section.allowedQuestionTypeCodes ?? [], questionTimeLimitsSec: section.questionTimeLimitsSec ?? [] };
         });
         return {
           ...part,
@@ -486,7 +481,7 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
           prepTimeSec: part.prepTimeSec ?? null,
           timeLimitSec: configuredPartTimeSec(part),
           questionCount: safeQuestionCount(part.questionCount),
-          allowedQuestionFormats: part.allowedQuestionFormats ?? [],
+          allowedQuestionTypeCodes: part.allowedQuestionTypeCodes ?? [],
           questionTimeLimitsSec: part.questionTimeLimitsSec ?? [],
           sections,
         };
@@ -531,14 +526,13 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
   useEffect(() => {
     if (!template?.subjectId) return;
     let active = true;
-    void apiFetch<{ data: QuestionConfigurationCatalogRow[] }>(`/api/v1/question-configurations?subjectId=${template.subjectId}`)
+    void apiFetch<{ data: QuestionTypeCatalogRow[] }>(`/api/v1/question-type-definitions`)
       .then((result) => {
         if (!active) return;
         const types = new Map<string, AllowedQuestionType>();
-        for (const configuration of result.data ?? []) {
-          const type = configuration.questionType;
-          if (configuration.status !== "ACTIVE" || type.status !== "ACTIVE" || type.runtimeSupported !== true || !type.implementationKey) continue;
-          if (!types.has(configuration.code)) types.set(configuration.code, { code: configuration.code, label: configuration.name });
+        for (const type of result.data ?? []) {
+          if (type.status !== "ACTIVE" || !type.implementationKey) continue;
+          if (!types.has(type.code)) types.set(type.code, { code: type.code, label: type.name });
         }
         setAllowedQuestionTypes([...types.values()].sort((a, b) => a.label.localeCompare(b.label, "vi")));
       })
@@ -767,8 +761,8 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
     setError("");
     try {
       const partNo = Math.max(0, ...template.parts.map((item) => item.partNo)) + 1;
-      const part = await apiFetch<TemplatePartSaveResponse>(`/api/v1/templates/${template.id}/parts`, { method: "POST", body: JSON.stringify({ partNo, title: "New", skill: "VOCAB_GRAMMAR", description: "", prepTimeSec: null, timeLimitSec: 0, weightPct: 0, rawPoints: 0, questionCount: 0, allowedQuestionFormats: [], questionTimeLimitsSec: [] }) });
-      setTemplate((current) => current ? { ...current, parts: [...current.parts, { ...part, questionCount: safeQuestionCount(part.questionCount), allowedQuestionFormats: part.allowedQuestionFormats ?? [], questionTimeLimitsSec: part.questionTimeLimitsSec ?? [], sections: part.sections ?? [] }] } : current);
+      const part = await apiFetch<TemplatePartSaveResponse>(`/api/v1/templates/${template.id}/parts`, { method: "POST", body: JSON.stringify({ partNo, title: "New", skill: "VOCAB_GRAMMAR", description: "", prepTimeSec: null, timeLimitSec: 0, weightPct: 0, rawPoints: 0, questionCount: 0, allowedQuestionTypeCodes: [], questionTimeLimitsSec: [] }) });
+      setTemplate((current) => current ? { ...current, parts: [...current.parts, { ...part, questionCount: safeQuestionCount(part.questionCount), allowedQuestionTypeCodes: part.allowedQuestionTypeCodes ?? [], questionTimeLimitsSec: part.questionTimeLimitsSec ?? [], sections: part.sections ?? [] }] } : current);
       setSelected({ kind: "part", partId: part.id });
       setExpanded((current) => ({ ...current, [part.id]: true }));
       setNotice(typeof part.affectedExamForms === "number" ? `Đã cập nhật cho ${part.affectedExamForms} bộ đề đang sử dụng template.` : "Đã thêm Part.");
@@ -778,11 +772,11 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
     setError("");
     const orderNo = Math.max(0, ...part.sections.map((section) => section.orderNo)) + 1;
     const sectionCode = `${part.partNo}.${orderNo}`;
-    const section = await apiFetch<TemplateSectionSaveResponse>(`/api/v1/template-parts/${part.id}/sections`, { method: "POST", body: JSON.stringify({ code: sectionCode, orderNo, title: "New", instructions: "", prepTimeSec: 0, timeLimitSec: 0, maxPoints: 0, questionCount: 0, allowedQuestionFormats: [], questionTimeLimitsSec: [] }) }).catch((cause: unknown) => { setError(errorMessage(cause)); return null; });
+    const section = await apiFetch<TemplateSectionSaveResponse>(`/api/v1/template-parts/${part.id}/sections`, { method: "POST", body: JSON.stringify({ code: sectionCode, orderNo, title: "New", instructions: "", prepTimeSec: 0, timeLimitSec: 0, maxPoints: 0, questionCount: 0, allowedQuestionTypeCodes: [], questionTimeLimitsSec: [] }) }).catch((cause: unknown) => { setError(errorMessage(cause)); return null; });
     if (!section) return null;
     setTemplate((current) => current ? { ...current, parts: current.parts.map((item) => {
       if (item.id !== part.id) return item;
-      const sections = [...item.sections, { ...section, allowedQuestionFormats: section.allowedQuestionFormats ?? [], questionTimeLimitsSec: section.questionTimeLimitsSec ?? [] }];
+      const sections = [...item.sections, { ...section, allowedQuestionTypeCodes: section.allowedQuestionTypeCodes ?? [], questionTimeLimitsSec: section.questionTimeLimitsSec ?? [] }];
       return { ...item, sections };
     }) } : current);
     setSelected({ kind: "section", partId: part.id, sectionId: section.id });
@@ -799,8 +793,8 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
         const savedPart = await apiFetch<TemplatePartSaveResponse>(`/api/v1/templates/${template.id}/parts`, { method: "POST", body: JSON.stringify({ partNo: preset.partNo, title: preset.title, skill: preset.skill, description: preset.description ?? "", prepTimeSec: preset.prepTimeSec ?? null, timeLimitSec: preset.timeLimitSec, weightPct: preset.weightPct, rawPoints: preset.rawPoints }) });
         const sections: TemplateSection[] = [];
         for (const [index, sectionPreset] of preset.sections.entries()) {
-          const savedSection = await apiFetch<TemplateSectionSaveResponse>(`/api/v1/template-parts/${savedPart.id}/sections`, { method: "POST", body: JSON.stringify({ code: sectionPreset.code, orderNo: index + 1, title: sectionPreset.title, instructions: sectionPreset.instructions?.trim() ?? "", prepTimeSec: sectionPreset.prepTimeSec ?? null, timeLimitSec: sectionPreset.timeLimitSec, maxPoints: sectionPreset.maxPoints, questionCount: sectionPreset.questionCount ?? 0, allowedQuestionFormats: [], questionTimeLimitsSec: [] }) });
-          sections.push({ ...savedSection, allowedQuestionFormats: savedSection.allowedQuestionFormats ?? [], questionTimeLimitsSec: savedSection.questionTimeLimitsSec ?? [] });
+          const savedSection = await apiFetch<TemplateSectionSaveResponse>(`/api/v1/template-parts/${savedPart.id}/sections`, { method: "POST", body: JSON.stringify({ code: sectionPreset.code, orderNo: index + 1, title: sectionPreset.title, instructions: sectionPreset.instructions?.trim() ?? "", prepTimeSec: sectionPreset.prepTimeSec ?? null, timeLimitSec: sectionPreset.timeLimitSec, maxPoints: sectionPreset.maxPoints, questionCount: sectionPreset.questionCount ?? 0, allowedQuestionTypeCodes: [], questionTimeLimitsSec: [] }) });
+          sections.push({ ...savedSection, allowedQuestionTypeCodes: savedSection.allowedQuestionTypeCodes ?? [], questionTimeLimitsSec: savedSection.questionTimeLimitsSec ?? [] });
         }
         const created = { ...savedPart, timeLimitSec: configuredPartTimeSec(savedPart), sections };
         createdParts.push(created);
@@ -1011,8 +1005,8 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
             <Field label="Số câu hỏi" hint={selectedPart.sections.length ? "Tổng từ các Section." : "Nhập tổng số câu cho Part."}>{selectedPart.sections.length ? <Input type="number" min="0" step="1" className="h-9 rounded-md px-2.5 text-xs" value={partQuestionCount(selectedPart)} readOnly /> : <NumberInput min="0" step="1" value={partQuestionCount(selectedPart)} onValueChange={(value) => updatePart(selectedPart.id, { questionCount: safeQuestionCount(value) })} />}</Field>
             {selectedPart.sections.length === 0 && <div className={styles.allowedFormatField}><span>Dạng câu hỏi được phép</span><small>Áp dụng cho Part khi chưa có Section. Không chọn dạng nào thì cho phép tất cả.</small>
               <div className={styles.allowedFormatGroups}><fieldset><legend>Dạng đang hoạt động</legend>{allowedQuestionTypes.map((type) => {
-                const selectedFormats = selectedPart.allowedQuestionFormats ?? [];
-                return <label key={type.code}><Checkbox checked={selectedFormats.includes(type.code)} onCheckedChange={(checked) => updatePart(selectedPart.id, { allowedQuestionFormats: checked ? [...selectedFormats, type.code] : selectedFormats.filter((code) => code !== type.code) })} /><span>{type.label}</span></label>;
+                const selectedFormats = selectedPart.allowedQuestionTypeCodes ?? [];
+                return <label key={type.code}><Checkbox checked={selectedFormats.includes(type.code)} onCheckedChange={(checked) => updatePart(selectedPart.id, { allowedQuestionTypeCodes: checked ? [...selectedFormats, type.code] : selectedFormats.filter((code) => code !== type.code) })} /><span>{type.label}</span></label>;
               })}</fieldset></div>
             </div>}
             </InspectorGroup>
@@ -1024,8 +1018,8 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
             <InspectorGroup title="Cấu hình câu hỏi"><Field label="Số câu hỏi"><NumberInput min="0" step="1" value={safeQuestionCount(selectedSection.questionCount)} onValueChange={(value) => updateSection(selectedSection.id, { questionCount: safeQuestionCount(value) })} /></Field>
             <div className={styles.allowedFormatField}><span>Dạng câu hỏi được phép</span><small>Không chọn dạng nào thì cho phép tất cả.</small>
               <div className={styles.allowedFormatGroups}><fieldset><legend>Dạng đang hoạt động</legend>{allowedQuestionTypes.map((type) => {
-                const selectedFormats = selectedSection.allowedQuestionFormats ?? [];
-                return <label key={type.code}><Checkbox checked={selectedFormats.includes(type.code)} onCheckedChange={(checked) => updateSection(selectedSection.id, { allowedQuestionFormats: checked ? [...selectedFormats, type.code] : selectedFormats.filter((code) => code !== type.code) })} /><span>{type.label}</span></label>;
+                const selectedFormats = selectedSection.allowedQuestionTypeCodes ?? [];
+                return <label key={type.code}><Checkbox checked={selectedFormats.includes(type.code)} onCheckedChange={(checked) => updateSection(selectedSection.id, { allowedQuestionTypeCodes: checked ? [...selectedFormats, type.code] : selectedFormats.filter((code) => code !== type.code) })} /><span>{type.label}</span></label>;
               })}</fieldset></div>
             </div></InspectorGroup>
             <InspectorGroup title="Thời gian"><QuestionTimeLimitsEditor count={safeQuestionCount(selectedSection.questionCount)} values={selectedSection.questionTimeLimitsSec} onChange={(questionTimeLimitsSec) => updateSection(selectedSection.id, { questionTimeLimitsSec })} /><Field label="Thời gian Section (phút)" hint={hasPartTimeOverride(selectedPart) ? "Để 0 nếu Section không cần thời lượng riêng; Part vẫn áp dụng thời gian chung." : "Để 0 nếu Section không cần thời lượng riêng."}><NumberInput min="0" value={Math.round(selectedSection.timeLimitSec / 60)} onValueChange={(value) => updateSection(selectedSection.id, { timeLimitSec: Number(value) * 60 })} /></Field><Field label="Thời gian chuẩn bị (giây)"><NumberInput min="0" value={selectedSection.prepTimeSec ?? ""} emptyValueOnBlur={null} placeholder="Không giới hạn" onValueChange={(value) => updateSection(selectedSection.id, { prepTimeSec: value === "" ? null : Number(value) })} /></Field></InspectorGroup>

@@ -1,6 +1,5 @@
 import type { SubjectSummary } from "@/lib/subjects";
 import type { ApiQuestionItem, ExamFormSummary } from "@/lib/questions";
-import type { AnswerComponent, GradingConfiguration, MediaConfiguration, QuestionSkill, ValidationSchema } from "@/lib/question-formats";
 
 export type PartSkill =
   | "VOCAB_GRAMMAR"
@@ -13,8 +12,7 @@ export const partSkillLabels: Record<PartSkill, string> = {
   WRITE: "Viết",
   SPEAK: "Nói",
 };
-export type QuestionFormat = { code: string; label: string; groupCode: string; primarySkill?: QuestionSkill; responseMode?: "SPEAK_ALOUD" | "WRITE"; requiresImage: boolean; requiresAudio: boolean; isActive?: boolean; description?: string | null; applicableSkills?: QuestionSkill[]; componentSchema?: AnswerComponent[]; mediaConfig?: MediaConfiguration; gradingConfig?: GradingConfiguration; validationSchema?: ValidationSchema; version?: number; status?: "DRAFT" | "ACTIVE" | "INACTIVE" };
-export type QuestionFormatGroup = { code: string; label: string; isActive?: boolean; formats: QuestionFormat[] };
+export type TemplateQuestionType = { code: string; name: string; status?: "DRAFT" | "ACTIVE" | "DISABLED"; version?: number; rubricPolicy?: "REQUIRED" | "NOT_REQUIRED" };
 export type TemplateSection = {
   id: number;
   templatePartId: number;
@@ -26,7 +24,7 @@ export type TemplateSection = {
   timeLimitSec: number;
   maxPoints: number;
   questionCount: number;
-  allowedQuestionFormats?: string[];
+  allowedQuestionTypeCodes?: string[];
   questionTimeLimitsSec?: number[];
 };
 export type TemplatePart = {
@@ -41,7 +39,7 @@ export type TemplatePart = {
   weightPct: number;
   rawPoints: number;
   questionCount?: number;
-  allowedQuestionFormats?: string[];
+  allowedQuestionTypeCodes?: string[];
   questionTimeLimitsSec?: number[];
   sections: TemplateSection[];
 };

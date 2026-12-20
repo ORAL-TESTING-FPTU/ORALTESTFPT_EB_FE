@@ -46,6 +46,7 @@ export type QuestionAuthoringField = {
 };
 export type QuestionTypeDefinitionConfig = {
   schemaVersion: 1;
+  rubricPolicy?: "REQUIRED" | "NOT_REQUIRED";
   structures: QuestionStructure[];
   stimuli: Array<"TEXT" | "IMAGE" | "AUDIO" | "VIDEO">;
   fields: QuestionAuthoringField[];

@@ -16,7 +16,6 @@ const features: Feature[] = [
   { label: "Phân công giảng viên", description: "Gán giảng viên vào các môn học được phụ trách", href: "/lecturer-assignments", keywords: ["assign lecturer", "phân môn", "giảng viên", "môn phụ trách"], adminOnly: true, managerAllowed: true },
   { label: "Template đề thi", description: "Tạo và quản lý cấu trúc đề", href: "/templates", keywords: ["template", "mẫu đề", "đề mẫu"] },
   { label: "Loại câu hỏi", description: "Quản lý loại câu hỏi dùng trên toàn hệ thống", href: "/question-formats", keywords: ["moodle", "question type", "loại câu hỏi"], adminOnly: true, managerAllowed: true },
-  { label: "Dạng câu hỏi", description: "Cấu hình dạng dùng chung hoặc theo môn học", href: "/question-configurations", keywords: ["question configuration", "configuration", "dạng câu hỏi"], adminOnly: true, managerAllowed: true },
   { label: "Rubric chấm bài", description: "Quản lý tiêu chí chấm bài theo môn học", href: "/rubrics", keywords: ["rubric", "grading", "tiêu chí chấm"], adminOnly: true, managerAllowed: true },
   { label: "Kho câu hỏi", description: "Tìm và quản lý câu hỏi", href: "/questions", keywords: ["ngân hàng câu hỏi", "question bank", "câu hỏi"] },
   { label: "Bộ đề thi", description: "Tạo đề và quản lý vòng đời đề", href: "/exam-forms", keywords: ["đề thi", "exam", "form"] },

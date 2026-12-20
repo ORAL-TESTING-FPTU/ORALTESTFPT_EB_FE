@@ -32,6 +32,8 @@ export type BuilderItem = {
   type: "BLANK" | "QUESTION" | "WRITING" | "REPRODUCTION" | "ROLE_PLAY" | "FOLLOW_UP";
   skillTag: "VOCABULARY" | "GRAMMAR" | "READING" | "LISTENING" | "INTEGRATED" | "WRITING" | "SPEAKING";
   questionType: string | null;
+  questionTypeCode?: string | null;
+  questionTypeVersionId?: string | null;
   questionFormatCode?: string | null;
   questionFormatVersion?: number | null;
   responseMode: "SPEAK_ALOUD" | "WRITE";
@@ -64,7 +66,7 @@ export type BuilderSection = {
   maxPoints: number | string;
   dependsOnSectionId: number | null;
   questionCount?: number;
-  allowedQuestionFormats?: string[];
+  allowedQuestionTypeCodes?: string[];
   isPartQuestionSection?: boolean;
   stimuli: BuilderStimulus[];
   items: BuilderItem[];
@@ -82,7 +84,7 @@ export type BuilderPart = {
   weightPct: number | string;
   rawPoints: number | string;
   questionCount?: number;
-  allowedQuestionFormats?: string[];
+  allowedQuestionTypeCodes?: string[];
   units: Array<{ unit: { id: number; unitNo: number; unitName: string } }>;
   sections: BuilderSection[];
 };
