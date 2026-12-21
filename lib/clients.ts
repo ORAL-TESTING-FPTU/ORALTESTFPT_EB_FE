@@ -5,6 +5,7 @@ export const ALL_SCOPES = [
   { value: "exam:read", label: "exam:read", help: "Xem danh sách đề đã duyệt trong môn học được cấp." },
   { value: "exam:export:json", label: "exam:export:json", help: "Tải nội dung đầy đủ của đề đã duyệt dưới dạng JSON." },
 ] as const;
+export const INTERNAL_SCOPE = "api:internal" as const;
 
 export type TokenStatus = "ACTIVE" | "REVOKED" | "EXPIRED";
 export type ClientToken = { id: number; clientId: number; prefix: string; status: TokenStatus; createdById: number | null; createdAt: string; expiresAt: string | null; revokedAt: string | null; lastUsedAt: string | null; rotatedFromId: number | null };

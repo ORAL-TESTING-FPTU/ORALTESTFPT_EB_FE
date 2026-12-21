@@ -6,7 +6,7 @@ import layout from "./clients.module.css";
 import DropdownSelect from "@/components/DropdownSelect";
 import WorkspacePageFrame from "@/components/WorkspacePageFrame";
 import { apiRequest, copyText, errorText, formatDateTime, relativeTime } from "@/lib/api-code";
-import { ALL_SCOPES, clientErrors, codePattern, createClient, createToken, getClient, listClients, revokeToken, rotateToken, updateClient, type ApiClient, type ClientToken, type IssuedToken } from "@/lib/clients";
+import { ALL_SCOPES, INTERNAL_SCOPE, clientErrors, codePattern, createClient, createToken, getClient, listClients, revokeToken, rotateToken, updateClient, type ApiClient, type ClientToken, type IssuedToken } from "@/lib/clients";
 import Drawer from "@/components/exam/Drawer";
 import Portal from "@/components/exam/Portal";
 import styles from "@/components/exam/exam.module.css";
@@ -52,7 +52,7 @@ export default function ClientsClient() {
 
   return <WorkspacePageFrame active="clients" title="Client tích hợp" requireAdmin scope="system">{() => <div className="content-wrap">
     <div className="page-heading">
-      <div><div className="eyebrow"><span className="eyebrow-dot" />Tích hợp <span className="eyebrow-separator">/</span> CLIENT</div><h1>Client tích hợp</h1><p>Cấp quyền cho hệ thống bên ngoài tải bộ đề đã duyệt mà không dùng tài khoản quản trị cá nhân.</p></div>
+      <div><div className="eyebrow"><span className="eyebrow-dot" />Tích hợp <span className="eyebrow-separator">/</span> CLIENT</div><h1>Client tích hợp</h1><p>Quản lý client bên ngoài có scope giới hạn và client nội bộ được gọi API với quyền Admin.</p></div>
       <div className="heading-actions"><a className="secondary-button" href="/client-api-docs" target="_blank" rel="noreferrer">Hướng dẫn API bên thứ ba</a><button className="primary-button" onClick={() => setForm("new")}><Plus size={17} />Thêm client</button></div>
     </div>
     {error && <div className="api-error" role="alert">{error}</div>}
@@ -95,8 +95,13 @@ export default function ClientsClient() {
 
 function ClientForm({ client, onClose, onSaved }: { client: ApiClient | null; onClose: () => void; onSaved: (message: string) => Promise<void> }) {
   const [scopes, setScopes] = useState<string[]>(client?.scopes.filter((scope) => ALL_SCOPES.some((known) => known.value === scope)) ?? ALL_SCOPES.map((scope) => scope.value));
+  const [internalMode, setInternalMode] = useState(client?.scopes.includes(INTERNAL_SCOPE) ?? false);
   const [subjectIds, setSubjectIds] = useState<number[]>(client?.subjectIds ?? []);
   const [subjects, setSubjects] = useState<Array<{ id: number; code: string; name: string }>>([]);
+  const [subjectQuery, setSubjectQuery] = useState("");
+  const visibleSubjects = subjects.filter((subject) =>
+    !subjectQuery.trim() || (subject.code + " " + subject.name).toLocaleLowerCase().includes(subjectQuery.trim().toLocaleLowerCase()),
+  );
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [codeError, setCodeError] = useState("");
@@ -110,7 +115,7 @@ function ClientForm({ client, onClose, onSaved }: { client: ApiClient | null; on
     const code = text("code");
     if (!client && (code.length < 1 || code.length > 50 || !codePattern.test(code))) { setCodeError("Mã gồm 1–50 ký tự chữ/số, có thể chứa _ . -, bắt đầu bằng chữ hoặc số."); return; }
     setCodeError(""); setSaving(true); setError("");
-    const body = { name: text("name"), contactEmail: text("contactEmail") || null, scopes, subjectIds };
+    const body = { name: text("name"), contactEmail: text("contactEmail") || null, scopes: internalMode ? [INTERNAL_SCOPE] : scopes, subjectIds: internalMode ? [] : subjectIds };
     try {
       if (client) { await updateClient(client.id, { ...body, isActive: client.isActive }); await onSaved("Đã cập nhật client."); }
       else { await createClient({ ...body, code, ...(text("matchingKey") ? { matchingKey: text("matchingKey") } : {}) }); await onSaved("Đã tạo client. Hãy mở mục Token để cấp token đầu tiên."); }
@@ -118,17 +123,45 @@ function ClientForm({ client, onClose, onSaved }: { client: ApiClient | null; on
     finally { setSaving(false); }
   }
   function toggle(scope: string) { setScopes((current) => current.includes(scope) ? current.filter((item) => item !== scope) : [...current, scope]); }
+  function toggleInternal(enabled: boolean) {
+    setInternalMode(enabled);
+    setScopes(enabled ? [INTERNAL_SCOPE] : ALL_SCOPES.map((scope) => scope.value));
+    setSubjectIds([]);
+  }
 
   return <Portal><div className="modal-backdrop" style={{ zIndex: 1300 }}><form className={styles.dialog} onSubmit={(event) => void submit(event)} role="dialog" aria-modal="true" aria-labelledby="client-form-title">
-    <div className={styles.dialogHead}><div><h3 id="client-form-title">{client ? "Sửa client" : "Thêm client"}</h3><p>Client là hệ thống bên ngoài được phép lấy bộ đề đã duyệt.</p></div><button type="button" className={styles.iconBtn} onClick={onClose} aria-label="Đóng"><X size={16} /></button></div>
+    <div className={styles.dialogHead}><div><h3 id="client-form-title">{client ? "Sửa client" : "Thêm client"}</h3><p>{internalMode ? "Client nội bộ dùng token để gọi API với quyền Admin." : "Client bên ngoài chỉ được cấp quyền đã chọn."}</p></div><button type="button" className={styles.iconBtn} onClick={onClose} aria-label="Đóng"><X size={16} /></button></div>
     {error && <p className={styles.error} role="alert">{error}</p>}
     <label className={styles.field}>Mã client<input name="code" defaultValue={client?.code ?? ""} disabled={Boolean(client)} maxLength={50} placeholder="Ví dụ: research-lab-a" autoFocus={!client} />{codeError && <span className={styles.error} style={{ margin: 0 }}>{codeError}</span>}</label>
     <label className={styles.field}>Tên client<input name="name" defaultValue={client?.name ?? ""} required maxLength={150} /></label>
     <label className={styles.field}>Email liên hệ<input name="contactEmail" type="email" defaultValue={client?.contactEmail ?? ""} maxLength={255} /></label>
-    <fieldset className={styles.scopeList} style={{ margin: 0 }}><legend>Môn học được cấp quyền</legend><p className={styles.hint}>Client chỉ đọc và tải đề đã duyệt trong những môn được chọn.</p>{subjects.length ? subjects.map((subject) => <label key={subject.id} className={styles.scopeItem}><input type="checkbox" checked={subjectIds.includes(subject.id)} onChange={() => setSubjectIds((current) => current.includes(subject.id) ? current.filter((id) => id !== subject.id) : [...current, subject.id])} /><span><b>{subject.code}</b><small>{subject.name}</small></span></label>) : <small className={styles.hint}>Đang tải danh sách môn học hoặc chưa có môn học hoạt động.</small>}</fieldset>
+    <fieldset className={layout.clientMode}>
+      <legend>Loại client</legend>
+      <div className={layout.clientModeChoices}>
+        <label className={layout.clientModeOption + (internalMode ? "" : " " + layout.clientModeOptionActive)}>
+          <input type="radio" name="client-mode" checked={!internalMode} onChange={() => toggleInternal(false)} />
+          <span><b>Bên ngoài</b><small>Chỉ gọi các quyền và môn đã cấp.</small></span>
+        </label>
+        <label className={layout.clientModeOption + (internalMode ? " " + layout.clientModeOptionActive : "")}>
+          <input type="radio" name="client-mode" checked={internalMode} onChange={() => toggleInternal(true)} />
+          <span><b>Nội bộ · api:internal</b><small>Gọi API với quyền Admin.</small></span>
+        </label>
+      </div>
+    </fieldset>
+    {!internalMode && <fieldset className={layout.subjectPicker}>
+      <legend>Môn học được cấp quyền</legend>
+      <div className={layout.subjectPickerMeta}><span>Client chỉ đọc và tải đề đã duyệt trong các môn này.</span><b>{subjectIds.length}/{subjects.length} môn</b></div>
+      <label className={layout.subjectSearch}><Search size={14} /><input value={subjectQuery} onChange={(event) => setSubjectQuery(event.target.value)} placeholder="Tìm theo mã hoặc tên môn..." aria-label="Tìm môn học" /></label>
+      <div className={layout.subjectList} role="group" aria-label="Môn học được cấp quyền">
+        {visibleSubjects.map((subject) => <label key={subject.id} className={layout.subjectOption}><input type="checkbox" checked={subjectIds.includes(subject.id)} onChange={() => setSubjectIds((current) => current.includes(subject.id) ? current.filter((id) => id !== subject.id) : [...current, subject.id])} /><span><b>{subject.code}</b><small>{subject.name}</small></span></label>)}
+        {visibleSubjects.length === 0 && <p className={layout.subjectEmpty}>{subjects.length ? "Không tìm thấy môn học." : "Đang tải danh sách môn học hoặc chưa có môn hoạt động."}</p>}
+      </div>
+      {subjectIds.length > 0 && <button type="button" className={layout.clearSubjects} onClick={() => setSubjectIds([])}>Bỏ chọn tất cả</button>}
+    </fieldset>}
+    {internalMode && <p className={styles.error} role="alert">Token này có toàn quyền như tài khoản Admin đã bật chế độ nội bộ. Chỉ dùng server-to-server, qua HTTPS và thu hồi ngay nếu lộ.</p>}
     {!client && <label className={styles.field}>Matching key (để trống để tự sinh)<input name="matchingKey" maxLength={64} /><small className={styles.hint}>Mã đối chiếu công khai; file xuất kèm mã/tên client và matching key. Token chỉ dùng để xác thực.</small></label>}
-    <div className={styles.scopeList} role="group" aria-label="Quyền">{ALL_SCOPES.map((scope) => <label key={scope.value} className={styles.scopeItem}><input type="checkbox" checked={scopes.includes(scope.value)} onChange={() => toggle(scope.value)} /><span><b className={styles.mono}>{scope.label}</b><small>{scope.help}</small></span></label>)}</div>
-    <div className={styles.dialogFoot}><button type="button" className={styles.btn} onClick={onClose}>Hủy</button><button className={`${styles.btn} ${styles.btnPrimary}`} disabled={saving || scopes.length === 0}>{saving ? "Đang lưu..." : client ? "Lưu thay đổi" : "Tạo client"}</button></div>
+    {!internalMode && <div className={styles.scopeList} role="group" aria-label="Quyền">{ALL_SCOPES.map((scope) => <label key={scope.value} className={styles.scopeItem}><input type="checkbox" checked={scopes.includes(scope.value)} onChange={() => toggle(scope.value)} /><span><b className={styles.mono}>{scope.label}</b><small>{scope.help}</small></span></label>)}</div>}
+    <div className={styles.dialogFoot}><button type="button" className={styles.btn} onClick={onClose}>Hủy</button><button className={`${styles.btn} ${styles.btnPrimary}`} disabled={saving || (!internalMode && scopes.length === 0)}>{saving ? "Đang lưu..." : client ? "Lưu thay đổi" : "Tạo client"}</button></div>
   </form></div></Portal>;
 }
 
