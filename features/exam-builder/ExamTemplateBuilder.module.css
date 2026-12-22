@@ -267,6 +267,15 @@
   text-align: left;
 }
 
+/* Centered/right-aligned text must pivot on the paper axis, not the rail-offset left column. */
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="document-title"] [data-field-kind="template-description"] > p[style*="center"]),
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="document-title"] [data-field-kind="template-description"] > p + p[style*="center"]),
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="document-title"] [data-field-kind="template-description"] > p[style*="right"]),
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="document-title"] [data-field-kind="template-description"] > p + p[style*="right"]) {
+  margin-left: 0;
+  margin-right: 0;
+}
+
 .documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap [data-field-kind="template-description"]:has(> p:only-child > br.ProseMirror-trailingBreak)) {
   position: relative;
   display: block;
