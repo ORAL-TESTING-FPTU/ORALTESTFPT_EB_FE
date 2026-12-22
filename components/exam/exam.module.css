@@ -56,17 +56,42 @@
 .questionEditForm { display: flex; flex: 1; min-height: 0; flex-direction: column; }
 .questionEdit { display: grid; align-content: start; gap: 14px; padding: 0 2px 4px; }
 .questionEdit > .field, .questionEdit > :global(.builder-question-detail-section) { margin: 0; }
-.questionEdit > .field textarea[rows="2"] { min-height: 56px; }
+.questionAnswers {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 4px 0 0;
+  padding: 8px 0 0;
+  border: 0;
+  border-top: 1px solid #edf0f3;
+}
+.questionAnswers > legend { padding-right: 8px; font-size: 14px; font-weight: 700; }
+.questionAnswers > .field { margin: 0; }
+.questionAnswers > .field textarea { min-height: 36px; max-height: 144px; padding-block: 6px; field-sizing: content; }
+.questionAnswers > .btn { justify-self: start; }
+.attachmentRow { display: flex; align-items: end; gap: 8px; }
+.attachmentRow > .field { flex: 1; min-width: 0; margin: 0; }
+.attachmentRow textarea { min-height: 88px; }
+.attachmentActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.attachmentAction { width: 40px; height: 40px; justify-content: center; padding: 0; }
+.attachmentPreview summary { width: fit-content; cursor: pointer; color: #17675a; font-size: 11px; }
+.attachmentPreview :is(img, audio) { display: block; max-width: 100%; margin-top: 6px; }
+.attachmentPreview img { max-height: 160px; object-fit: contain; }
+.questionAnswers :global(.dynamic-add-row + small) { margin-inline-start: 8px; }
 .questionEditFooter { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #edf0f3; }
 .questionEditActions { display: flex; flex: none; gap: 8px; margin-left: auto; }
 .questionEdit :global(.dynamic-authoring-fields),
 .questionEdit :global(.dynamic-field-children) { display: grid; gap: 14px; min-width: 0; }
+.questionAnswers :global(.dynamic-authoring-fields) { gap: 8px; }
+.numericAnswerFields :global(.dynamic-authoring-fields) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 10px;
+}
 .questionEdit :global(.dynamic-field) { display: grid; gap: 6px; min-width: 0; color: #354456; font-size: 13px; font-weight: 600; }
 .questionEdit :global(.dynamic-field :is(input:not([type="checkbox"]), textarea)) {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 38px;
   padding: 8px 10px;
   border: 1px solid #d1d5db;
   border-radius: 8px;
@@ -74,12 +99,24 @@
   color: #263244;
   font: 400 13px/1.5 var(--font-body);
 }
+.questionEdit :global(.dynamic-field input:not([type="checkbox"])) { min-height: 38px; }
 .questionEdit :global(.dynamic-field textarea) { min-height: 70px; resize: vertical; }
+.questionEdit .questionContent textarea {
+  width: 100%;
+  min-height: 128px;
+  max-height: 288px;
+  field-sizing: content;
+}
 .questionEdit :global(.dynamic-field :is(input, textarea):focus-visible) { outline: 2px solid #78a99d; outline-offset: 1px; }
 .questionEdit :global(.dynamic-field-group) { min-width: 0; margin: 0; padding: 0; border: 0; }
 .questionEdit :global(.dynamic-field-group legend) { margin-bottom: 6px; font-size: 13px; font-weight: 650; }
 .questionEdit :global(.dynamic-repeat-row) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding-block: 8px; }
 .questionEdit :global(.dynamic-repeat-row > div) { display: grid; gap: 6px; min-width: 0; }
+.questionAnswers :global([data-field-key="answers"] .dynamic-repeat-row .dynamic-field-children) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
 .questionEdit :global(.dynamic-add-row) { margin-block: 7px; }
 .questionEdit :global(.dynamic-field small), .questionEdit :global(.dynamic-field-group > small) { color: #64748b; font-size: 11px; }
 .questionEdit :global(.dynamic-checkbox) { display: inline-flex; align-items: center; gap: 6px; }

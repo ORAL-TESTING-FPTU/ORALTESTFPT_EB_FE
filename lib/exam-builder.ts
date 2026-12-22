@@ -10,9 +10,10 @@ export const totalWeightPct = (parts: Array<{ weightPct: number | string }>): nu
 export type BuilderStimulus = {
   id: number;
   orderNo: number;
-  type: "TEXT" | "NOTICE" | "AUDIO" | "ROLE_CARD" | "WRITING_PROMPT";
+  type: "TEXT" | "NOTICE" | "AUDIO" | "IMAGE" | "VIDEO" | "ROLE_CARD" | "WRITING_PROMPT";
   title: string | null;
   content: string | null;
+  imageUrl?: string | null;
   wordCount: number | null;
   readTimeSec: number | null;
   audioUrl: string | null;
