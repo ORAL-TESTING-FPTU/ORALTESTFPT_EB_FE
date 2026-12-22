@@ -64,9 +64,10 @@ export default function DropdownSelect({
     if (!trigger) return;
     const rect = trigger.getBoundingClientRect();
     const viewportGutter = 12;
+    const viewportWidth = window.innerWidth - viewportGutter * 2;
     const width = matchTriggerWidth
-      ? Math.min(rect.width, window.innerWidth - viewportGutter * 2)
-      : Math.min(Math.max(rect.width, 220), 360, window.innerWidth - viewportGutter * 2);
+      ? Math.min(rect.width, viewportWidth)
+      : Math.min(Math.max(rect.width, 220), 360, viewportWidth);
     const left = Math.max(viewportGutter, Math.min(rect.left, window.innerWidth - width - viewportGutter));
     const estimatedHeight = Math.min(options.length * 35 + 12, 244);
     const spaceBelow = window.innerHeight - rect.bottom - viewportGutter;
