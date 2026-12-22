@@ -1475,7 +1475,13 @@ body.question-tag-drawer-open .sidebar,body.question-tag-drawer-open .topbar{z-i
 .builder-question-detail-answer small { color: #718094; font-size: 9px; line-height: 1.45; }
 .builder-question-detail-footer { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding-top: 12px; border-top: 1px solid #edf0f3; }
 .builder-question-detail-footer > span { color: #8994a2; font-size: 9px; }
-.builder-question-detail-footer .secondary-button { height: 33px; }
+.builder-question-detail-footer > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.builder-question-detail-footer :is(.primary-button, .secondary-button) {
+  min-height: 36px;
+  height: 36px;
+  padding: 0 12px;
+  font-size: 11px;
+}
 @media(max-width:600px) {
   .builder-question-detail { width: 100%; max-height: 94dvh; padding: 17px 15px; }
   .builder-question-detail-section { padding: 11px; }
