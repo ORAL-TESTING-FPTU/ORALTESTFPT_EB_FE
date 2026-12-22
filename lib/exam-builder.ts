@@ -70,8 +70,14 @@ export type BuilderSection = {
   instructions: string;
   prepTimeSec: number | null;
   timeLimitSec: number;
+  timeLimitMode?: "HARD_LIMIT" | "ESTIMATED";
+  executionMode?: "SEQUENTIAL" | "PARALLEL" | "FREE_ORDER";
+  allowBackNavigation?: boolean;
+  selectionMode?: "FIXED" | "CANDIDATE_CHOICE" | "RANDOM_N";
+  selectionCount?: number | null;
   maxPoints: number | string;
   dependsOnSectionId: number | null;
+  dependencyType?: "COMPLETE_BEFORE" | "ANSWER_BEFORE" | "UNLOCK_CONDITION" | "USE_PREVIOUS_RESPONSE" | null;
   questionCount?: number;
   allowedQuestionFormats?: string[];
   allowedQuestionTypeCodes?: string[];
@@ -89,6 +95,9 @@ export type BuilderPart = {
   description: string | null;
   prepTimeSec: number | null;
   timeLimitSec: number;
+  timeLimitMode?: "HARD_LIMIT" | "ESTIMATED";
+  executionMode?: "SEQUENTIAL" | "PARALLEL" | "FREE_ORDER";
+  allowBackNavigation?: boolean;
   weightPct: number | string;
   rawPoints: number | string;
   questionCount?: number;

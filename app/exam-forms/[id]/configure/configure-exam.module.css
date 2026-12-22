@@ -282,3 +282,52 @@
     font-size: 13px;
   }
 }
+.instructionHeading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.instructionEdit {
+  border: 0;
+  border-radius: 4px;
+  padding: 2px 6px;
+  background: #edf4f2;
+  color: #24564d;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.instructionEdit:hover {
+  background: #dcebe6;
+}
+
+.instructionText {
+  margin: 3px 0 0;
+  white-space: pre-wrap;
+}
+
+.instructionForm {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.instructionForm textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  resize: vertical;
+  border: 1px solid #c9d3dc;
+  border-radius: 5px;
+  background: #fff;
+  font: inherit;
+}
+
+.instructionActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}

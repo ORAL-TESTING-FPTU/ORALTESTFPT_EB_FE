@@ -44,6 +44,7 @@
 
 /* Keep editable passages continuous, like text in a document editor. */
 .documentRichText .editorCanvas :global(.tiptap [data-exam-entity][data-field-kind="section-content"]){padding:0;border:0;background:transparent}
+
 .documentRichText .editorCanvas :global(.tiptap [data-exam-entity][data-entity-type="section"]){padding-left:0;border-left:0}
 .documentRichText .editorCanvas :global(.tiptap [data-exam-entity][data-entity-type="question"]){border-bottom:0}
 .documentRichText .editorCanvas :global(.tiptap [data-exam-entity].documentEntitySelected){outline:0;background-color:#f8fbf9;box-shadow:inset 3px 0 #8bb6a0}
@@ -92,6 +93,18 @@
 .questionValidation{margin:12px 0}
 .localOnlyNote{font-size:8px}
 @media(max-width:680px){.inspectorScroll{padding:4px 12px 20px}.inspectorGroup{padding-top:12px}}
+.sectionInspectorIntro{min-width:0;display:flex;align-items:center;gap:10px;margin:14px 14px 0;padding:11px 12px;border:1px solid #e4ece7;border-radius:8px;background:linear-gradient(135deg,#f5faf7,#fff)}
+.sectionInspectorNumber{width:34px;height:34px;flex:none;display:grid;place-items:center;border:1px solid #d4e6dc;border-radius:7px;background:#eaf4ef;color:#17675a;font-size:11px;font-weight:750}
+.sectionInspectorTitle{min-width:0;flex:1;display:grid;gap:3px}.sectionInspectorTitle small{color:#8b988f;font-size:8px;font-weight:750;letter-spacing:.09em}.sectionInspectorTitle b{overflow:hidden;color:#2f3d4b;font-size:11px;font-weight:680;text-overflow:ellipsis;white-space:nowrap}
+.sectionInspectorCount{flex:none;padding:4px 7px;border:1px solid #e3e9e5;border-radius:999px;background:#fff;color:#68786e;font-size:9px;font-weight:650;white-space:nowrap}
+.executionModeChoices{display:grid;gap:6px;margin:0 0 13px}
+.executionModeChoice{width:100%;min-height:49px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid #e5e9eb;border-radius:7px;background:#fff;text-align:left;color:#495767;cursor:pointer;transition:border-color 140ms ease,background-color 140ms ease,box-shadow 140ms ease}
+.executionModeChoice:hover{border-color:#b9d1c4;background:#fbfdfb}.executionModeChoice:focus-visible,.navigationChoice button:focus-visible{outline:2px solid #17675a;outline-offset:2px}
+.executionModeChoice>span{min-width:0;display:grid;gap:3px}.executionModeChoice b{color:#3d4a58;font-size:10px;font-weight:650}.executionModeChoice small{color:#84908c;font-size:9px;line-height:1.35}.executionModeChoice>svg{flex:none;color:#17675a}
+.executionModeChoiceActive{border-color:#91b8a2;background:#f2f8f4;box-shadow:inset 0 0 0 1px #d9e9df}.executionModeChoiceActive b{color:#17675a}
+.navigationChoice{display:grid;grid-template-columns:1fr 1fr;gap:5px}.navigationChoice button{min-height:34px;padding:6px 8px;border:1px solid #e1e7e4;border-radius:6px;background:#fff;color:#63716c;font-size:9px;font-weight:600;cursor:pointer;transition:border-color 140ms ease,background-color 140ms ease,color 140ms ease}.navigationChoice button:hover{border-color:#b9d1c4;background:#fbfdfb}.navigationChoice button[aria-pressed="true"]{border-color:#a9cbb8;background:#eaf4ef;color:#17675a}
+.inspectorGroup{padding-top:13px}.inspectorGroup>h3{margin-bottom:10px;color:#607064;font-size:10px;letter-spacing:.035em}.inspectorGroup .field{gap:6px;margin-bottom:12px}.inspectorGroup .field>span{height:auto;min-height:20px;align-items:center;font-size:10px;line-height:1.3}.inspectorGroup .field small{font-size:9px;line-height:1.4}.inspectorGroup .field input,.inspectorGroup .field select{min-height:38px;border-radius:6px;font-size:11px}.inspectorGroup .field textarea{font-size:11px}
+@media(max-width:380px){.inspectorScroll{padding-right:12px;padding-left:12px}.inspectorGroup .fieldGrid{grid-template-columns:minmax(0,1fr)}.inspectorGroup .fieldGrid>.field>span{height:auto;min-height:20px}.sectionInspectorIntro{margin-right:12px;margin-left:12px}}
 .questionTimeEditor{display:grid;gap:8px;margin-top:12px}.questionTimeGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.questionTimeGrid>label{min-width:0}.questionTimeHint{margin:0;color:#778497;font-size:10px;line-height:1.45}
 .outlineRowActions{display:flex;flex:none;align-items:center;gap:1px}
 .outlineActionButton{width:22px;height:24px;display:grid;place-items:center;padding:0;border:0;border-radius:4px;background:transparent;color:#8994a0;cursor:pointer}
@@ -124,3 +137,384 @@
 
 
 .tooltipAnchor{display:inline-flex;align-items:center;flex:none;margin:-4px;padding:4px;border-radius:5px;outline:none;transition:background .12s ease}.tooltipAnchor:hover{background:#fff0ee}.tooltipAnchor:hover .invalidIcon{color:#a63d36}.tooltipAnchor:hover .templateStatusDotError{background:#a63d36;box-shadow:0 0 0 3px #f5d4d0}.tooltipAnchor:focus-visible{border-radius:3px;box-shadow:0 0 0 2px #b8d8c8}.hoverTooltip{position:fixed;z-index:10000;width:max-content;max-width:min(280px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;padding:8px 10px;transform:translateY(-50%);border:1px solid #e8c1bd;border-radius:6px;background:#fff7f6;color:#963a34;box-shadow:0 5px 16px #18243418;font-size:10px;font-weight:500;line-height:1.45;white-space:normal;text-align:left;pointer-events:auto}
+
+/* html2canvas needs an sRGB border default inside the PDF capture. */
+:global(.html2pdf__container):has(> .pdfPaper),
+.pdfPaper,
+.pdfPaper :where(*) {
+  border-color: #d5dfdd;
+}
+
+
+/* A single paper grid for the editable document, preview, and PDF capture. */
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) {
+  --assessment-ink: #172333;
+  --assessment-muted: #687789;
+  --assessment-accent: #0e5b55;
+  --assessment-rule: #c9d3dc;
+  --assessment-rail: 56px;
+  --assessment-gutter: 14px;
+  container-type: inline-size;
+  color: var(--assessment-ink);
+  font: 13px/1.58 Arial, "Helvetica Neue", sans-serif;
+}
+
+.previewPaper.assessmentPaper {
+  width: min(210mm, calc(100% - 24px));
+  padding: clamp(24px, 5vw, 16mm) clamp(16px, 7vw, 16mm);
+}
+
+.documentRichText {
+  --document-page-width: 210mm;
+  --document-page-padding: clamp(17px, 5vw, 16mm);
+}
+
+.documentRichText .editorCanvas :global(.tiptap) {
+  width: min(210mm, 100%);
+  padding-inline: var(--document-page-padding);
+}
+
+.previewPaper.assessmentPaper.pdfPaper {
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-exam-entity][data-entity-type="document-title"]) {
+  margin: 0 0 30px;
+  padding: 0;
+  border: 0;
+  text-align: center;
+  break-inside: avoid;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="document-title"] [data-entity-type="paper-identity"] h1) {
+  max-width: 42ch;
+  margin: 0 auto 7px;
+  color: var(--assessment-ink);
+  font-size: clamp(21px, 5cqi, 24px);
+  font-weight: 750;
+  letter-spacing: -.018em;
+  line-height: 1.22;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-identity"]) {
+  display: grid;
+  justify-items: center;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="document-title"] [data-entity-type="paper-identity"] > p) {
+  margin: 0;
+  color: var(--assessment-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .045em;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-overview"]) {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 14px;
+  break-inside: avoid;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="document-title"] > [data-entity-type="paper-overview"]) {
+  max-width: 535px;
+  margin: 18px auto 0;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--assessment-rule);
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-stat"] > p),
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="document-title"] [data-entity-type="paper-stat"] > p) {
+  margin: 0;
+  color: var(--assessment-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-stat"] > p + p) {
+  margin-top: 3px;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-stat"] strong) {
+  color: var(--assessment-ink);
+  font-size: 16px;
+  font-weight: 730;
+  font-variant-numeric: tabular-nums;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="document-title"] [data-entity-type="paper-stat"] strong) {
+  font-size: 21px;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="document-title"] [data-entity-type="paper-abstract"] > p) {
+  max-width: 64ch;
+  margin: 12px auto 0;
+  color: var(--assessment-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-exam-entity][data-entity-type="part"]),
+.assessmentPaper > :global([data-entity-type="part"]) {
+  margin: 0 0 30px;
+  break-inside: auto;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-part-lead"]),
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-section-lead"]) {
+  display: grid;
+  grid-template-columns: var(--assessment-rail) minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--assessment-gutter);
+  break-inside: avoid;
+  break-after: avoid;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-part-lead"]) {
+  padding-top: 10px;
+  border-top: 1px solid var(--assessment-rule);
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global(:is([data-entity-type="paper-part-lead"], [data-entity-type="paper-section-lead"]) > *) {
+  grid-column: 2;
+  min-width: 0;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-part-lead"] > [data-entity-type="paper-part-number"]),
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-section-lead"] > [data-entity-type="paper-section-code"]) {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-part-lead"] > [data-entity-type="paper-part-number"]) {
+  grid-row: 1 / span 3;
+  align-self: start;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-part-number"] > p),
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-section-code"] > p) {
+  margin: 0;
+  color: var(--assessment-accent);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-part-number"] > p:first-child) {
+  margin-bottom: 2px;
+  color: var(--assessment-muted);
+  font-size: 10px;
+  letter-spacing: .035em;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-part-number"] > p + p) {
+  font-size: 21px;
+  letter-spacing: -.035em;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-section-code"] > p) {
+  color: var(--assessment-muted);
+  font-size: 12px;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-field-kind="part-title"] h2) {
+  margin: 0;
+  color: var(--assessment-ink);
+  font-size: 20px;
+  font-weight: 720;
+  letter-spacing: -.015em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-part-lead"] > [data-entity-type="paper-overview"]) {
+  margin-top: 10px;
+  padding: 0 0 3px;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-support"] > p) {
+  margin: 5px 0 0;
+  color: var(--assessment-muted);
+  font-size: 11px;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-exam-entity][data-entity-type="section"]),
+.assessmentPaper :global(article[data-entity-type="section"]) {
+  margin: 17px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-field-kind="section-title"] h3) {
+  margin: 0;
+  color: var(--assessment-ink);
+  font-size: 15px;
+  font-weight: 690;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-summary"] > p) {
+  margin: 4px 0 0;
+  color: var(--assessment-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-summary"] strong) {
+  color: var(--assessment-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-instructions"]) {
+  margin-top: 9px;
+  color: var(--assessment-ink);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-instructions"] > [data-entity-type="field"]),
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-instructions"] > [data-entity-type="field"] > p:first-child) {
+  display: block;
+  margin: 0;
+  color: var(--assessment-muted);
+  font-size: inherit;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-instructions-label"] p) {
+  margin: 0 0 3px;
+  color: var(--assessment-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-instructions"] > [data-entity-type="field"] > p + p) {
+  margin: 5px 0 0;
+}
+
+.documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap [data-entity-type="paper-instructions-label"] p) {
+  width: fit-content;
+  cursor: text;
+}
+
+.documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap [data-entity-type="paper-instructions-label"] p::after) {
+  content: "Có thể chỉnh sửa";
+  display: inline-block;
+  margin-inline-start: 8px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: #edf4f2;
+  color: #345d54;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap [data-entity-type="paper-instructions"] > [data-entity-type="field"]:has(> p:only-child > br.ProseMirror-trailingBreak)) {
+  position: relative;
+  display: block;
+}
+
+.documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap [data-entity-type="paper-instructions"] > [data-entity-type="field"] > p:only-child:has(> br.ProseMirror-trailingBreak)::before) {
+  position: absolute;
+  color: #687789;
+  content: "Nhập hướng dẫn…";
+  pointer-events: none;
+}
+
+.documentRichText.richTextReadOnly .editorCanvas :global(.tiptap [data-entity-type="paper-instructions"]:has(> [data-entity-type="field"] > p:only-child > br.ProseMirror-trailingBreak)) {
+  display: none;
+}
+
+.assessmentPaper .previewPassage,
+.assessmentPaper .previewQuestion,
+.documentRichText .editorCanvas :global(.tiptap [data-exam-entity][data-field-kind="section-content"]) {
+  margin: 8px 0 0 calc(var(--assessment-rail) + var(--assessment-gutter));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--assessment-ink);
+  font-size: 13px;
+  line-height: 1.58;
+  overflow-wrap: anywhere;
+}
+
+.assessmentPaper .previewQuestionHeading {
+  color: var(--assessment-muted);
+  font-size: 11px;
+}
+
+.documentRichText .editorCanvas :global(.tiptap [data-field-kind="section-content"]:has(> p:only-child > br.ProseMirror-trailingBreak)) {
+  margin-top: 0;
+}
+
+.documentRichText .editorCanvas :global(.tiptap [data-field-kind="section-content"] > p:only-child:has(> br.ProseMirror-trailingBreak)) {
+  margin: 0;
+  line-height: 7px;
+}
+
+.documentRichText .editorCanvas :global(.tiptap [data-exam-entity].documentEntitySelected) {
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+}
+
+@media screen {
+  .documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap :is([data-entity-type="paper-overview"], [data-entity-type="paper-summary"]):hover) {
+    outline: 1px solid #8dbaae;
+    outline-offset: 2px;
+    cursor: pointer;
+  }
+}
+
+@container (max-width: 410px) {
+  :is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global(:is([data-entity-type="paper-part-lead"], [data-entity-type="paper-section-lead"])) {
+    --assessment-rail: 38px;
+    --assessment-gutter: 8px;
+  }
+
+  :is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-part-number"]) {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    white-space: nowrap;
+  }
+
+  :is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-overview"]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .assessmentPaper .previewPassage,
+  .assessmentPaper .previewQuestion,
+  .documentRichText .editorCanvas :global(.tiptap [data-exam-entity][data-field-kind="section-content"]) {
+    margin-left: 46px;
+  }
+}
+
+@media print {
+  .previewPaper.assessmentPaper {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+
+  .documentRichText .editorCanvas :global(.tiptap [data-exam-entity].documentEntitySelected) {
+    outline: none;
+  }
+
+  .documentRichText .editorCanvas :global(.tiptap) {
+    padding-inline: 0;
+  }
+}

@@ -87,6 +87,55 @@ function instructionText(value: string) {
     .trim();
 }
 
+function EditableInstructions({ content, label, disabled, onSave }: {
+  content: string | null;
+  label: string;
+  disabled: boolean;
+  onSave: (html: string) => Promise<void>;
+}) {
+  const text = instructionText(content ?? "");
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  if (disabled && draft === null && !text) return null;
+
+  async function save() {
+    if (draft === null || saving || disabled) return;
+    if (draft.trim() === text) {
+      setDraft(null);
+      return;
+    }
+    const html = draft.trim().replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replace(/\r?\n/g, "<br>");
+    setSaving(true);
+    setError("");
+    try {
+      await onSave(html);
+      setDraft(null);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <div className="exam-document-instructions">
+    <div className={styles.instructionHeading}>
+      <b>Instructions</b>
+      {!disabled && draft === null && <button type="button" className={styles.instructionEdit} aria-label={`${text ? "Sửa" : "Nhập"} hướng dẫn ${label}`} onClick={() => setDraft(text)}>{text ? "Chỉnh sửa" : "Nhập hướng dẫn"}</button>}
+    </div>
+    {draft === null
+      ? (text ? <p className={styles.instructionText}>{text}</p> : null)
+      : <div className={styles.instructionForm}>
+        <textarea rows={4} aria-label={`Hướng dẫn ${label}`} placeholder="Nhập hướng dẫn cho bộ đề này…" value={draft} disabled={saving || disabled} onChange={(event) => setDraft(event.target.value)} />
+        {error && <span role="alert">{error}</span>}
+        <div className={styles.instructionActions}>
+          <button type="button" className="secondary-button" disabled={saving} onClick={() => { setDraft(null); setError(""); }}>Hủy</button>
+          <button type="button" className="primary-button" disabled={saving || disabled} onClick={() => void save()}>{saving ? "Đang lưu…" : "Lưu hướng dẫn"}</button>
+        </div>
+      </div>}
+  </div>;
+}
+
 function sameStimulus(left: BuilderStimulus, right: BuilderStimulus) {
   return left.type === right.type && left.title === right.title && left.content === right.content &&
     left.wordCount === right.wordCount && left.readTimeSec === right.readTimeSec && left.audioUrl === right.audioUrl &&
@@ -166,6 +215,19 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
       setLoading(false);
     }
   }, [formId, router]);
+
+  const saveInstructions = async (partId: number, sectionId: number | null, html: string) => {
+    if (sectionId === null) {
+      await apiFetch(`/api/v1/parts/${partId}`, {
+        method: "PATCH", body: JSON.stringify({ description: html || null }),
+      });
+    } else {
+      await apiFetch(`/api/v1/sections/${sectionId}`, {
+        method: "PATCH", body: JSON.stringify({ instructions: html }),
+      });
+    }
+    await loadTemplate({ quiet: true });
+  };
 
   const canApproveExamQuestion = (item: BuilderItem) =>
     (account?.role === "ADMIN" || account?.role === "MANAGER")
@@ -664,14 +726,14 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
                   <header className="exam-document-title"><h2>{template.title}</h2><p>{template.courseCode} · {template.formNo} · {template.testingMinutes} phút</p></header>
                   {[...template.parts].sort((left, right) => left.partNo - right.partNo).map((part) => <section className="exam-document-part" key={part.id}>
                     <header className="exam-document-part-heading"><div><h2>Part {part.partNo} – {part.title}</h2><small>{Math.round(part.timeLimitSec / 60)} phút · {part.weightPct}%</small></div></header>
-                    {part.description && instructionText(part.description) && <p className="exam-document-instructions"><b>Instructions: </b>{instructionText(part.description)}</p>}
+                    <EditableInstructions content={part.description} label={`Part ${part.partNo}`} disabled={busy || isExamLocked(template.status ?? "DRAFT")} onSave={(html) => saveInstructions(part.id, null, html)} />
                     {orderedSections(part.sections).filter((section) => !isPartQuestionSection(section, part.partNo)).map((section) => {
                       const atLimit = isSectionAtLimit(section);
                       const limit = section.templateSectionId ? Math.max(0, Number(section.questionCount) || 0) : null;
                       const locked = busy || isExamLocked(template.status ?? "DRAFT");
                       return <section className={`exam-document-section${section.id === selectedSectionId ? " is-selected" : ""}`} key={section.id} data-config-section={section.id} onClick={() => setSelectedSectionId(section.id)}>
                         <header className="exam-document-section-heading"><div><h3>{sectionDocumentTitle(section)}</h3><small>{Math.round(section.timeLimitSec / 60)} phút · {Number(section.maxPoints).toLocaleString("vi-VN")} điểm</small></div><span>{section.items.length}{limit === null ? " câu" : ` / ${limit} câu`}</span></header>
-                        {section.instructions && instructionText(section.instructions) && <p className="exam-document-instructions"><b>Instructions: </b>{instructionText(section.instructions)}</p>}
+                        <EditableInstructions content={section.instructions} label={`Section ${section.code}`} disabled={locked} onSave={(html) => saveInstructions(part.id, section.id, html)} />
                         <div className="exam-document-section-actions">
                           <span>{section.items.length ? `${section.items.length} câu đã thêm` : "Chưa có câu hỏi"}</span>
                           <div>

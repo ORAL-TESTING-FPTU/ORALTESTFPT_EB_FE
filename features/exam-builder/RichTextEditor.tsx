@@ -2,7 +2,9 @@
 
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { BubbleMenu, FloatingMenu } from "@tiptap/react/menus";
-import { mergeAttributes, Node, type Editor } from "@tiptap/core";
+import { Extension, mergeAttributes, Node, type Editor } from "@tiptap/core";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
 import { TextStyle } from "@tiptap/extension-text-style";
@@ -21,7 +23,41 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "./ExamTemplateBuilder.module.css";
 
+type DocumentEntity = { type: string; id: string };
+const documentSelectionKey = new PluginKey<DocumentEntity | null>("examDocumentSelection");
+
+const documentSelection = Extension.create({
+  name: "examDocumentSelection",
+  addProseMirrorPlugins() {
+    return [new Plugin<DocumentEntity | null>({
+      key: documentSelectionKey,
+      state: {
+        init: () => null,
+        apply(transaction, previous) {
+          const next = transaction.getMeta(documentSelectionKey) as DocumentEntity | null | undefined;
+          return next === undefined ? previous : next;
+        },
+      },
+      props: {
+        decorations(state) {
+          const entity = documentSelectionKey.getState(state);
+          if (!entity) return DecorationSet.empty;
+          const matches: Decoration[] = [];
+          state.doc.descendants((node, pos) => {
+            if (node.type.name === "examEntity" && node.attrs.entityType === entity.type && node.attrs.entityId === entity.id) {
+              matches.push(Decoration.node(pos, pos + node.nodeSize, { class: "documentEntitySelected" }));
+              return false;
+            }
+          });
+          return DecorationSet.create(state.doc, matches);
+        },
+      },
+    })];
+  },
+});
+
 const extensions = [
+  documentSelection,
   Node.create({
     name: "documentPrefix",
     inline: true,
@@ -80,6 +116,7 @@ type Props = {
   editable?: boolean;
   placeholder?: string;
   documentMode?: boolean;
+  selectedDocumentEntity?: DocumentEntity;
   onEntitySelect?: (entityType: string, entityId: string, fieldKind?: string) => void;
 };
 
@@ -122,7 +159,7 @@ function InlineMenu({ editor }: { editor: Editor }) {
   );
 }
 
-export default function RichTextEditor({ id, value, onChange, compact = false, editable = true, placeholder, documentMode = false, onEntitySelect }: Props) {
+export default function RichTextEditor({ id, value, onChange, compact = false, editable = true, placeholder, documentMode = false, onEntitySelect, selectedDocumentEntity }: Props) {
   const onChangeRef = useRef(onChange);
   const [slashOpen, setSlashOpen] = useState(false);
   const [slashPosition, setSlashPosition] = useState<number | null>(null);
@@ -140,6 +177,14 @@ export default function RichTextEditor({ id, value, onChange, compact = false, e
     shouldRerenderOnTransaction: false,
     onUpdate: ({ editor: current }) => onChangeRef.current(current.getHTML()),
   }, [id]);
+
+  const selectedType = selectedDocumentEntity?.type;
+  const selectedId = selectedDocumentEntity?.id;
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || !documentMode) return;
+    const entity = editable && selectedType && selectedId ? { type: selectedType, id: selectedId } : null;
+    editor.view.dispatch(editor.state.tr.setMeta(documentSelectionKey, entity));
+  }, [editor, documentMode, editable, selectedType, selectedId]);
 
   const toolbarState = useEditorState({
     editor,
@@ -203,9 +248,16 @@ export default function RichTextEditor({ id, value, onChange, compact = false, e
       const section = target?.closest<HTMLElement>('[data-entity-type="section"]');
       const part = target?.closest<HTMLElement>('[data-entity-type="part"]');
       const field = target?.closest<HTMLElement>('[data-entity-type="field"]');
+      const masthead = target?.closest<HTMLElement>('[data-entity-type="document-title"]');
       if (question) onEntitySelect?.("question", question.dataset.entityId ?? "", field?.dataset.fieldKind);
       else if (section) onEntitySelect?.("section", section.dataset.entityId ?? "", field?.dataset.fieldKind);
       else if (part) onEntitySelect?.("part", part.dataset.entityId ?? "", field?.dataset.fieldKind);
+      else if (masthead) onEntitySelect?.("document-title", masthead.dataset.entityId ?? "");
+      if (editable && documentMode) {
+        const instructionLabel = target?.closest('[data-entity-type="paper-instructions-label"]');
+        const paragraph = instructionLabel?.parentElement?.querySelector('[data-entity-type="field"] > p');
+        if (paragraph) editor.commands.focus(editor.view.posAtDOM(paragraph, 0));
+      }
     }}>
       {editable && <div className={styles.editorToolbar} role="toolbar" aria-label="Định dạng nội dung">
         <select className={styles.editorSelect} aria-label="Kiểu đoạn" value={active.paragraph} onChange={(event) => event.target.value === "p" ? editor.chain().focus().setParagraph().run() : editor.chain().focus().setHeading({ level: Number(event.target.value.slice(1)) as 2 | 3 }).run()}>
