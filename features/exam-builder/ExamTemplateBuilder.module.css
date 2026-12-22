@@ -207,7 +207,7 @@
   justify-items: center;
 }
 
-:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="document-title"] [data-entity-type="paper-identity"] > p) {
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="document-title"] [data-entity-type="paper-identity-code"] > p) {
   margin: 0;
   color: var(--assessment-muted);
   font-size: 11px;
@@ -254,12 +254,34 @@
   font-size: 21px;
 }
 
-:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="document-title"] [data-entity-type="paper-abstract"] > p) {
-  max-width: 64ch;
-  margin: 12px auto 0;
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="document-title"] [data-field-kind="template-description"] > p) {
+  margin: 12px 0 0 calc(var(--assessment-rail) + var(--assessment-gutter));
   color: var(--assessment-muted);
   font-size: 12px;
   line-height: 1.45;
+  text-align: left;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="document-title"] [data-field-kind="template-description"] > p + p) {
+  margin: 5px 0 0 calc(var(--assessment-rail) + var(--assessment-gutter));
+  text-align: left;
+}
+
+.documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap [data-field-kind="template-description"]:has(> p:only-child > br.ProseMirror-trailingBreak)) {
+  position: relative;
+  display: block;
+}
+
+.documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap [data-field-kind="template-description"] > p:only-child:has(> br.ProseMirror-trailingBreak)::before) {
+  position: absolute;
+  inset-inline: calc(var(--assessment-rail) + var(--assessment-gutter)) 0;
+  color: #687789;
+  content: "Nhập mô tả…";
+  pointer-events: none;
+}
+
+.documentRichText.richTextReadOnly .editorCanvas :global(.tiptap [data-field-kind="template-description"]:has(> p:only-child > br.ProseMirror-trailingBreak)) {
+  display: none;
 }
 
 :is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-exam-entity][data-entity-type="part"]),
@@ -338,6 +360,7 @@
 }
 
 :is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-part-lead"] > [data-entity-type="paper-overview"]) {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   margin-top: 10px;
   padding: 0 0 3px;
 }
@@ -383,16 +406,27 @@
   line-height: 1.55;
 }
 
-:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-instructions"] > [data-entity-type="field"]),
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-instructions"] > [data-entity-type="paper-instructions-label"]) {
+  display: inline;
+}
+
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-instructions"] > [data-entity-type="field"]) {
+  display: inline;
+  margin: 0;
+  color: var(--assessment-muted);
+  font-size: inherit;
+}
+
 :is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-instructions"] > [data-entity-type="field"] > p:first-child) {
-  display: block;
+  display: inline;
   margin: 0;
   color: var(--assessment-muted);
   font-size: inherit;
 }
 
 :is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-instructions-label"] p) {
-  margin: 0 0 3px;
+  display: inline;
+  margin: 0 6px 0 0;
   color: var(--assessment-ink);
   font-size: 12px;
   font-weight: 700;
@@ -400,6 +434,7 @@
 }
 
 :is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-instructions"] > [data-entity-type="field"] > p + p) {
+  display: block;
   margin: 5px 0 0;
 }
 
@@ -410,7 +445,7 @@
 
 .documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap [data-entity-type="paper-instructions-label"] p::after) {
   content: "Có thể chỉnh sửa";
-  display: inline-block;
+  display: none;
   margin-inline-start: 8px;
   padding: 1px 5px;
   border-radius: 3px;
@@ -418,6 +453,10 @@
   color: #345d54;
   font-size: 10px;
   font-weight: 500;
+}
+
+.documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap [data-entity-type="paper-instructions"]:hover [data-entity-type="paper-instructions-label"] p::after) {
+  display: inline-block;
 }
 
 .documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap [data-entity-type="paper-instructions"] > [data-entity-type="field"]:has(> p:only-child > br.ProseMirror-trailingBreak)) {
@@ -495,6 +534,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  :is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-part-lead"] > [data-entity-type="paper-overview"]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .assessmentPaper .previewPassage,
   .assessmentPaper .previewQuestion,
   .documentRichText .editorCanvas :global(.tiptap [data-exam-entity][data-field-kind="section-content"]) {
@@ -517,4 +560,103 @@
   .documentRichText .editorCanvas :global(.tiptap) {
     padding-inline: 0;
   }
+}
+
+.documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap [data-edit-field]) {
+  cursor: pointer;
+}
+
+.documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap [data-edit-field]:hover) {
+  outline: 1px dashed #8dbaae;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.documentRichText .editorCanvas :global(.tiptap [data-entity-type="paper-chip-row"]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin: 6px 0 0;
+}
+
+.documentRichText .editorCanvas :global(.tiptap [data-entity-type="paper-chip"]) {
+  flex: none;
+  border: 0;
+  border-radius: 4px;
+  padding: 1px 4px;
+  background: transparent;
+}
+
+.documentRichText .editorCanvas :global(.tiptap [data-entity-type="paper-chip"] > p) {
+  margin: 0;
+  font-size: 10px;
+  color: var(--assessment-muted);
+}
+
+.documentRichText .editorCanvas :global(.tiptap [data-entity-type="paper-chip"] b) {
+  font-weight: 650;
+  color: var(--assessment-ink);
+}
+
+.documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap [data-entity-type="paper-chip"]:hover) {
+  outline: none;
+  background: #eaf4f0;
+}
+
+.inlinePopover {
+  position: fixed;
+  z-index: 1000;
+  width: min(320px, calc(100vw - 24px));
+  max-height: min(70vh, 560px);
+  overflow: auto;
+  background: #fff;
+  border: 1px solid #d8e0dd;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgb(23 42 35 / 0.18);
+  padding: 10px 12px 12px;
+}
+
+.inlinePopoverHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.inlinePopoverHeader b {
+  flex: 1;
+  font-size: 12px;
+  color: #273244;
+}
+
+.inlinePopoverHeader span {
+  font-size: 10px;
+  color: #7b8a84;
+}
+
+.inlinePopoverHeader button {
+  display: flex;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: #7b8a84;
+  padding: 2px;
+}
+
+.inlinePopoverBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inlinePopoverError {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: #b4232a;
+}
+
+.inspectorGroup :global(.dropdown-trigger) {
+  min-height: 38px;
+  border-radius: 6px;
+  font-size: 11px;
 }

@@ -19,6 +19,7 @@ import ExamLifecycleBar from "@/components/exam/ExamLifecycleBar";
 import IndependentQuestionBank from "@/components/question-bank/IndependentQuestionBank";
 import { isExamLocked, lifecycleErrors, lockedMessage } from "@/lib/exam-lifecycle";
 import type { BuilderAnswerKey, BuilderItem, BuilderSection, BuilderStimulus, ExamBuilderList, ExamBuilderTemplate } from "@/lib/exam-builder";
+import { weightToPoints } from "@/lib/exam-builder";
 import type { AcademicSemester } from "@/lib/semesters";
 
 type SourceQuestion = { item: BuilderItem; section: BuilderSection; partId: number; partNo: number; partTitle: string; formTitle: string };
@@ -725,7 +726,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
                 {template.parts.length ? <article className={`exam-document-page ${styles.document}`}>
                   <header className="exam-document-title"><h2>{template.title}</h2><p>{template.courseCode} · {template.formNo} · {template.testingMinutes} phút</p></header>
                   {[...template.parts].sort((left, right) => left.partNo - right.partNo).map((part) => <section className="exam-document-part" key={part.id}>
-                    <header className="exam-document-part-heading"><div><h2>Part {part.partNo} – {part.title}</h2><small>{Math.round(part.timeLimitSec / 60)} phút · {part.weightPct}%</small></div></header>
+                    <header className="exam-document-part-heading"><div><h2>Part {part.partNo} – {part.title}</h2><small>{Math.round(part.timeLimitSec / 60)} phút · {part.weightPct}% · {weightToPoints(part.weightPct).toLocaleString("vi-VN")} điểm</small></div></header>
                     <EditableInstructions content={part.description} label={`Part ${part.partNo}`} disabled={busy || isExamLocked(template.status ?? "DRAFT")} onSave={(html) => saveInstructions(part.id, null, html)} />
                     {orderedSections(part.sections).filter((section) => !isPartQuestionSection(section, part.partNo)).map((section) => {
                       const atLimit = isSectionAtLimit(section);
