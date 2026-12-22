@@ -1,12 +1,12 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import styles from "./ClozeAuthoringEditor.module.css";
 
 type Gap = { gapNo: number; correctAnswer: string; acceptedVariants: string; points: number; caseSensitive: boolean };
 type Values = { prompt?: unknown; gaps?: unknown };
-type Props = { value: Record<string, unknown>; onChange: (value: Record<string, unknown>) => void };
+type Props = { value: Record<string, unknown>; onChange: (value: Record<string, unknown>) => void; afterPassage?: ReactNode };
 
 function readGaps(value: unknown): Gap[] {
   return Array.isArray(value) ? value.map((raw, index) => {
@@ -15,7 +15,7 @@ function readGaps(value: unknown): Gap[] {
   }) : [];
 }
 
-export default function ClozeAuthoringEditor({ value, onChange }: Props) {
+export default function ClozeAuthoringEditor({ value, onChange, afterPassage }: Props) {
   const passageRef = useRef<HTMLTextAreaElement>(null);
   const data = value as Values;
   const passage = String(data.prompt ?? "");
@@ -55,6 +55,7 @@ export default function ClozeAuthoringEditor({ value, onChange }: Props) {
       <small>Dùng nút “Chèn chỗ trống” để thêm dấu điền vào đoạn văn. Mỗi dấu tương ứng một đáp án riêng.</small>
     </section>
 
+    {afterPassage}
     <section className={styles.gapsSection}>
       <div className={styles.sectionHeading}><div><h4>Đáp án và điểm từng chỗ</h4><p>{gaps.length} chỗ trống · Tổng {totalPoints.toLocaleString("vi-VN", { maximumFractionDigits: 2 })} điểm</p></div><button type="button" className="secondary-button" onClick={addGap} disabled={gaps.length >= 50}><Plus size={15} /> Thêm chỗ trống</button></div>
       {gaps.length ? <div className={styles.gapList}>{gaps.map((gap) => <article className={styles.gapRow} key={gap.gapNo}>
