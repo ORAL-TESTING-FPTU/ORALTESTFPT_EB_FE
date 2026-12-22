@@ -6,13 +6,14 @@ import Link from "next/link";
 import {
   AlertCircle, ArrowDown, ArrowLeft, BookOpen, Check, CheckCircle2,
   ChevronDown, ChevronRight, Circle, FileQuestion,
-  Info, ListChecks, Plus, FileDown, Save, Settings2, Trash2,
-  X, Eye, PanelLeftClose, PanelRightClose, PanelLeftOpen, PanelRightOpen, LayoutDashboard,
+  Info, Plus, FileDown, Save, Settings2, Trash2,
+  X, Eye, PanelRightClose, PanelRightOpen, LayoutDashboard,
 } from "@/lib/icons";
 import { ApiError, apiFetch } from "@/lib/api";
 import { FINAL_SCORE_SCALE, WEIGHT_PCT_MAX, totalWeightPct, weightToPoints } from "@/lib/exam-builder";
 import { getSessionAccount } from "@/lib/session";
 import NumberInput from "@/components/NumberInput";
+import { ExamDocumentPanel, ExamOutlinePanel } from "@/features/exam-builder/ExamAuthoringPanels";
 import DropdownSelect from "@/components/DropdownSelect";
 import {
   partSkillLabels,
@@ -1151,53 +1152,53 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
     {error && <div className={styles.inlineError} role="alert"><AlertCircle size={14} />{error}<button type="button" onClick={() => setError("")} aria-label="Đóng thông báo"><X size={13} /></button></div>}
     {notice && <div className={styles.inlineNotice} role="status"><CheckCircle2 size={14} />{notice}<button type="button" onClick={() => setNotice("")} aria-label="Đóng thông báo"><X size={13} /></button></div>}
     <main className={`${styles.builderWorkspace} ${leftCollapsed ? styles.leftIsCollapsed : ""} ${rightCollapsed ? styles.rightIsCollapsed : ""}`}>
-      {!leftCollapsed ? <aside className={styles.outlinePanel} aria-label="Cấu trúc đề thi">
-        <header className={styles.panelHeader}><div><ListChecks size={16} /><b>Cấu trúc đề thi</b></div><div><Button type="button" variant="ghost" size="icon-sm" aria-label="Thu gọn cấu trúc" title="Thu gọn cấu trúc" onClick={() => setLeftCollapsed(true)}><PanelLeftClose /></Button></div></header>
-        <div className={styles.outlineScroll}>
-          <div className={`${styles.outlineTemplate} ${selected.kind === "template" ? styles.outlineSelected : ""}`}>
-            <button type="button" className={styles.disclosure} aria-label={rootExpanded ? "Thu gọn template" : "Mở template"} aria-expanded={rootExpanded} onClick={() => setRootExpanded((current) => !current)}>{rootExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>
-            <button type="button" className={styles.outlineTemplateSelect} onClick={() => setSelected({ kind: "template" })}><LayoutDashboard size={15} /><span>{template.name}</span>{examTimeWarning(template) || prepAnswerTimeWarning(template) || templateWeightWarning(template) ? <HoverTooltip content={[examTimeWarning(template), prepAnswerTimeWarning(template), templateWeightWarning(template)].filter(Boolean).join(" ")}><span className={`${styles.templateStatusDot} ${styles.templateStatusDotError}`} aria-label={[examTimeWarning(template), prepAnswerTimeWarning(template), templateWeightWarning(template)].filter(Boolean).join(" ")} /></HoverTooltip> : <span className={styles.templateStatusDot} />}</button>
-          </div>
-          {rootExpanded && <>
-          {!readOnly && template.parts.length === 0 && <button type="button" className={styles.sampleSeedButton} disabled={applyingSample} onClick={() => void applySampleStructure()}><BookOpen size={14} /><span>{applyingSample ? "Đang tạo cấu trúc…" : "Khởi tạo theo file PEN401 mẫu"}</span></button>}
-          {orderedParts.map((part) => {
-            const isOpen = expanded[part.id] ?? true;
-            const partQuestions = partQuestionCount(part);
-            return <div className={styles.outlinePart} key={part.id} draggable={!readOnly} onDragStart={(event) => { if (!readOnly) onDragStart({ kind: "part", id: part.id }, event); }} onDragOver={(event) => { if (!readOnly) event.preventDefault(); }} onDrop={(event) => { if (!readOnly) dropOnPart(part.id, event); }}>
-              <div className={`${styles.outlineRow} ${selected.kind === "part" && selected.partId === part.id ? styles.outlineSelected : ""}`}>
-                <button type="button" className={styles.disclosure} aria-label={isOpen ? "Thu gọn Part" : "Mở Part"} onClick={() => setExpanded((current) => ({ ...current, [part.id]: !isOpen }))}>{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button>
-                <span className={styles.outlinePartMark}>Part {part.partNo}</span>
-                <button type="button" className={styles.outlineName} onClick={() => setSelected({ kind: "part", partId: part.id })}><span>{part.title}</span><small>{secondsLabel(partTimeLimitSec(part))} · {weightToPoints(part.weightPct)} đ · {Number(part.rawPoints)} điểm thô · {Number(part.weightPct)}% · {partQuestionCount(part)} câu</small></button>
-                <span className={styles.outlineCount}>{partQuestions}</span>
-                {partAllocationWarnings(part).length > 0 && <HoverTooltip content={partAllocationWarnings(part).join(" ")}><span className={styles.invalidIcon} aria-label={partAllocationWarnings(part).join(" ")}><AlertCircle size={13} /></span></HoverTooltip>}
-                {!readOnly && <div className={styles.outlineRowActions}><button type="button" className={`${styles.outlineActionButton} ${styles.outlineDeleteAction}`} aria-label={`Xóa ${part.title}`} title="Xóa Part" onClick={() => void deletePart(part)}><Trash2 size={13} /></button></div>}
-              </div>
-              {isOpen && <div className={styles.outlineNested}>
-                {sortSections(part.sections).map((section) => {
-                  const sectionQuestionCount = safeQuestionCount(section.questionCount);
-                  const invalid = sectionQuestionCount <= 0;
-                  return <div className={styles.outlineSection} key={section.id} draggable={!readOnly} onDragStart={(event) => { if (!readOnly) onDragStart({ kind: "section", id: section.id, partId: part.id }, event); }} onDragOver={(event) => { if (!readOnly) event.preventDefault(); }} onDrop={(event) => { if (!readOnly) dropOnSection(part.id, section.id, event); }}>
-                    <div className={`${styles.outlineRow} ${selected.kind === "section" && selected.sectionId === section.id ? styles.outlineSelected : ""}`}>
-                      <span className={styles.sectionMark}><FileQuestion size={13} /></span>
-                      <button type="button" className={styles.outlineName} onClick={() => setSelected({ kind: "section", partId: part.id, sectionId: section.id })}><span>{section.code}{sectionTitleSuffix(section.code, section.title) ? ` · ${sectionTitleSuffix(section.code, section.title)}` : ""}</span><small>{hasPartTimeOverride(part) ? "" : `${secondsLabel(section.timeLimitSec)} · `}{sectionQuestionCount} câu</small></button>
-                      {invalid ? <span className={styles.invalidIcon} aria-label="Cần hoàn thiện câu hỏi"><AlertCircle size={13} /></span> : <span className={styles.validIcon} aria-label="Câu hỏi hợp lệ"><CheckCircle2 size={13} /></span>}
-                      {!readOnly && <div className={styles.outlineRowActions}><button type="button" className={`${styles.outlineActionButton} ${styles.outlineDeleteAction}`} aria-label={`Xóa ${section.title}`} title="Xóa Section" onClick={() => void deleteSection(part, section)}><Trash2 size={13} /></button></div>}
-                    </div>
-                  </div>;
-                })}
-                {!readOnly && <button type="button" className={styles.addOutlineButton} onClick={() => void addSection(part)}><Plus size={13} />Thêm section</button>}
-              </div>}
-            </div>;
-          })}
-          {!readOnly && <button type="button" className={styles.addPartButton} onClick={() => void addPart()}><Plus size={14} />Thêm Part</button>}
-          </>}
+      <ExamOutlinePanel
+        collapsed={leftCollapsed}
+        onCollapsedChange={setLeftCollapsed}
+        footer={<><button type="button" className={styles.validationButton} onClick={() => setShowIssues((current) => !current)}><span className={validationIssues.length ? styles.validationCountError : styles.validationCountOk}>{validationIssues.length}</span><span>{validationIssues.length ? "Cần hoàn thiện" : "Nội dung hợp lệ"}</span><ChevronRight size={13} /></button>{showIssues && <div className={styles.validationPopover}>{validationIssues.length ? validationIssues.map((issue) => <button type="button" key={issue.id} onClick={() => { if (issue.partId && issue.sectionId) setSelected({ kind: "section", partId: issue.partId, sectionId: issue.sectionId }); else if (issue.partId) setSelected({ kind: "part", partId: issue.partId }); else setSelected({ kind: "template" }); setShowIssues(false); }}><AlertCircle size={13} />{issue.label}</button>) : <p><CheckCircle2 size={14} />Cấu trúc và số câu hỏi đã sẵn sàng.</p>}</div>}</>}
+      >
+        <div className={`${styles.outlineTemplate} ${selected.kind === "template" ? styles.outlineSelected : ""}`}>
+          <button type="button" className={styles.disclosure} aria-label={rootExpanded ? "Thu gọn template" : "Mở template"} aria-expanded={rootExpanded} onClick={() => setRootExpanded((current) => !current)}>{rootExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>
+          <button type="button" className={styles.outlineTemplateSelect} onClick={() => setSelected({ kind: "template" })}><LayoutDashboard size={15} /><span>{template.name}</span>{examTimeWarning(template) || prepAnswerTimeWarning(template) || templateWeightWarning(template) ? <HoverTooltip content={[examTimeWarning(template), prepAnswerTimeWarning(template), templateWeightWarning(template)].filter(Boolean).join(" ")}><span className={`${styles.templateStatusDot} ${styles.templateStatusDotError}`} aria-label={[examTimeWarning(template), prepAnswerTimeWarning(template), templateWeightWarning(template)].filter(Boolean).join(" ")} /></HoverTooltip> : <span className={styles.templateStatusDot} />}</button>
         </div>
-        <footer className={styles.outlineFooter}><button type="button" className={styles.validationButton} onClick={() => setShowIssues((current) => !current)}><span className={validationIssues.length ? styles.validationCountError : styles.validationCountOk}>{validationIssues.length}</span><span>{validationIssues.length ? "Cần hoàn thiện" : "Nội dung hợp lệ"}</span><ChevronRight size={13} /></button>{showIssues && <div className={styles.validationPopover}>{validationIssues.length ? validationIssues.map((issue) => <button type="button" key={issue.id} onClick={() => { if (issue.partId && issue.sectionId) setSelected({ kind: "section", partId: issue.partId, sectionId: issue.sectionId }); else if (issue.partId) setSelected({ kind: "part", partId: issue.partId }); else setSelected({ kind: "template" }); setShowIssues(false); }}><AlertCircle size={13} />{issue.label}</button>) : <p><CheckCircle2 size={14} />Cấu trúc và số câu hỏi đã sẵn sàng.</p>}</div>}</footer>
-      </aside> : <button className={styles.reopenPanel} type="button" title="Mở cấu trúc đề thi" onClick={() => setLeftCollapsed(false)}><PanelLeftOpen size={15} /><span>Cấu trúc</span></button>}
+        {rootExpanded && <>
+        {!readOnly && template.parts.length === 0 && <button type="button" className={styles.sampleSeedButton} disabled={applyingSample} onClick={() => void applySampleStructure()}><BookOpen size={14} /><span>{applyingSample ? "Đang tạo cấu trúc…" : "Khởi tạo theo file PEN401 mẫu"}</span></button>}
+        {orderedParts.map((part) => {
+          const isOpen = expanded[part.id] ?? true;
+          const partQuestions = partQuestionCount(part);
+          return <div className={styles.outlinePart} key={part.id} draggable={!readOnly} onDragStart={(event) => { if (!readOnly) onDragStart({ kind: "part", id: part.id }, event); }} onDragOver={(event) => { if (!readOnly) event.preventDefault(); }} onDrop={(event) => { if (!readOnly) dropOnPart(part.id, event); }}>
+            <div className={`${styles.outlineRow} ${selected.kind === "part" && selected.partId === part.id ? styles.outlineSelected : ""}`}>
+              <button type="button" className={styles.disclosure} aria-label={isOpen ? "Thu gọn Part" : "Mở Part"} onClick={() => setExpanded((current) => ({ ...current, [part.id]: !isOpen }))}>{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button>
+              <span className={styles.outlinePartMark}>Part {part.partNo}</span>
+              <button type="button" className={styles.outlineName} onClick={() => setSelected({ kind: "part", partId: part.id })}><span>{part.title}</span><small>{secondsLabel(partTimeLimitSec(part))} · {weightToPoints(part.weightPct)} đ · {Number(part.rawPoints)} điểm thô · {Number(part.weightPct)}% · {partQuestionCount(part)} câu</small></button>
+              <span className={styles.outlineCount}>{partQuestions}</span>
+              {partAllocationWarnings(part).length > 0 && <HoverTooltip content={partAllocationWarnings(part).join(" ")}><span className={styles.invalidIcon} aria-label={partAllocationWarnings(part).join(" ")}><AlertCircle size={13} /></span></HoverTooltip>}
+              {!readOnly && <div className={styles.outlineRowActions}><button type="button" className={`${styles.outlineActionButton} ${styles.outlineDeleteAction}`} aria-label={`Xóa ${part.title}`} title="Xóa Part" onClick={() => void deletePart(part)}><Trash2 size={13} /></button></div>}
+            </div>
+            {isOpen && <div className={styles.outlineNested}>
+              {sortSections(part.sections).map((section) => {
+                const sectionQuestionCount = safeQuestionCount(section.questionCount);
+                const invalid = sectionQuestionCount <= 0;
+                return <div className={styles.outlineSection} key={section.id} draggable={!readOnly} onDragStart={(event) => { if (!readOnly) onDragStart({ kind: "section", id: section.id, partId: part.id }, event); }} onDragOver={(event) => { if (!readOnly) event.preventDefault(); }} onDrop={(event) => { if (!readOnly) dropOnSection(part.id, section.id, event); }}>
+                  <div className={`${styles.outlineRow} ${selected.kind === "section" && selected.sectionId === section.id ? styles.outlineSelected : ""}`}>
+                    <span className={styles.sectionMark}><FileQuestion size={13} /></span>
+                    <button type="button" className={styles.outlineName} onClick={() => setSelected({ kind: "section", partId: part.id, sectionId: section.id })}><span>{section.code}{sectionTitleSuffix(section.code, section.title) ? ` · ${sectionTitleSuffix(section.code, section.title)}` : ""}</span><small>{hasPartTimeOverride(part) ? "" : `${secondsLabel(section.timeLimitSec)} · `}{sectionQuestionCount} câu</small></button>
+                    {invalid ? <span className={styles.invalidIcon} aria-label="Cần hoàn thiện câu hỏi"><AlertCircle size={13} /></span> : <span className={styles.validIcon} aria-label="Câu hỏi hợp lệ"><CheckCircle2 size={13} /></span>}
+                    {!readOnly && <div className={styles.outlineRowActions}><button type="button" className={`${styles.outlineActionButton} ${styles.outlineDeleteAction}`} aria-label={`Xóa ${section.title}`} title="Xóa Section" onClick={() => void deleteSection(part, section)}><Trash2 size={13} /></button></div>}
+                  </div>
+                </div>;
+              })}
+              {!readOnly && <button type="button" className={styles.addOutlineButton} onClick={() => void addSection(part)}><Plus size={13} />Thêm section</button>}
+            </div>}
+          </div>;
+        })}
+        {!readOnly && <button type="button" className={styles.addPartButton} onClick={() => void addPart()}><Plus size={14} />Thêm Part</button>}
+        </>}
+      </ExamOutlinePanel>
 
-      <section className={styles.documentPanel} aria-label="Tài liệu đề thi">
+      <ExamDocumentPanel label="Tài liệu đề thi">
         <RichTextEditor id={`exam-document-${template.id}`} value={documentHtml} onChange={syncDocumentText} onEntitySelect={selectDocumentEntity} onEditRequest={requestInlineEdit} selectedDocumentEntity={{ type: selectedDocumentType, id: selectedDocumentId }} documentMode editable={!readOnly} placeholder="Bắt đầu soạn đề…" />
-      </section>
+      </ExamDocumentPanel>
 
       {!rightCollapsed ? <aside className={styles.inspectorPanel} aria-label="Thuộc tính">
         <header className={styles.panelHeader}><div><Settings2 size={16} /><b>{selected.kind === "template" ? "Thuộc tính template" : selected.kind === "part" ? "Thuộc tính Part" : selected.kind === "section" ? "Thuộc tính Section" : "Thuộc tính câu hỏi"}</b></div><Button type="button" variant="ghost" size="icon-sm" aria-label="Thu gọn thuộc tính" title="Thu gọn thuộc tính" onClick={() => setRightCollapsed(true)}><PanelRightClose /></Button></header>
@@ -1213,7 +1214,7 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
           {selected.kind === "part" && selectedPart && <>
             <InspectorGroup title="Nhận diện"><div className={styles.fieldGrid}><Field label="Mã Part"><Input className="h-9 rounded-md px-2.5 text-xs" value={`Part ${selectedPart.partNo}`} readOnly /></Field><Field label="Tên Part"><Input className="h-9 rounded-md px-2.5 text-xs" value={selectedPart.title} onChange={(event) => updatePart(selectedPart.id, { title: event.target.value })} /></Field></div></InspectorGroup>
             <InspectorGroup title="Hướng dẫn"><Field label="Instructions:"><Textarea className="min-h-24 rounded-md px-2.5 py-2 text-xs leading-relaxed" data-instruction-inspector spellCheck={false} rows={5} value={htmlToEditorText(selectedPart.description ?? "")} placeholder="Viết hướng dẫn cho Part…" onChange={(event) => updatePart(selectedPart.id, { description: editorTextToHtml(event.target.value) })} /></Field></InspectorGroup>
-            <InspectorGroup title="Cách thực hiện Section"><Field label="Thứ tự làm"><DropdownSelect className="dropdown-field" ariaLabel="Thứ tự làm" value={selectedPart.executionMode ?? "FREE_ORDER"} onChange={(value) => updatePart(selectedPart.id, { executionMode: value as NonNullable<TemplatePart["executionMode"]> })} options={[{ value: "SEQUENTIAL", label: "Tuần tự theo thứ tự đã xếp" }, { value: "PARALLEL", label: "Chạy song song, timer cùng chạy" }, { value: "FREE_ORDER", label: "Tự do chọn Section tiếp theo" }]} /></Field><p className={styles.inspectorHint}>Tuần tự và tự do tính tổng timer các Section. Song song khởi chạy tất cả cùng lúc và tính theo Section lâu nhất.</p><Field label="Được quay lại Section trước"><DropdownSelect className="dropdown-field" ariaLabel="Được quay lại Section trước" value={(selectedPart.allowBackNavigation ?? true) ? "true" : "false"} onChange={(value) => updatePart(selectedPart.id, { allowBackNavigation: value === "true" })} options={[{ value: "true", label: "Có, được quay lại" }, { value: "false", label: "Không, chỉ đi tiếp" }]} /></Field></InspectorGroup>
+            <InspectorGroup title="Cách thực hiện Section"><Field label="Thứ tự làm"><DropdownSelect className="dropdown-field" matchTriggerWidth ariaLabel="Thứ tự làm" value={selectedPart.executionMode ?? "FREE_ORDER"} onChange={(value) => updatePart(selectedPart.id, { executionMode: value as NonNullable<TemplatePart["executionMode"]> })} options={[{ value: "SEQUENTIAL", label: "Tuần tự theo thứ tự đã xếp" }, { value: "PARALLEL", label: "Chạy song song, timer cùng chạy" }, { value: "FREE_ORDER", label: "Tự do chọn Section tiếp theo" }]} /></Field><p className={styles.inspectorHint}>Tuần tự và tự do tính tổng timer các Section. Song song khởi chạy tất cả cùng lúc và tính theo Section lâu nhất.</p><Field label="Được quay lại Section trước"><DropdownSelect className="dropdown-field" matchTriggerWidth ariaLabel="Được quay lại Section trước" value={(selectedPart.allowBackNavigation ?? true) ? "true" : "false"} onChange={(value) => updatePart(selectedPart.id, { allowBackNavigation: value === "true" })} options={[{ value: "true", label: "Có, được quay lại" }, { value: "false", label: "Không, chỉ đi tiếp" }]} /></Field></InspectorGroup>
             <InspectorGroup title="Cấu hình"><Field label="Kỹ năng"><DropdownSelect className="dropdown-field" ariaLabel="Kỹ năng" value={selectedPart.skill} onChange={(value) => updatePart(selectedPart.id, { skill: value as PartSkill })} options={skills.map((skill) => ({ value: skill, label: partSkillLabels[skill] }))} /></Field>
             <Field label="Trọng số (%)"><NumberInput min="0" max="100" value={Number(selectedPart.weightPct)} onValueChange={(value) => updatePart(selectedPart.id, { weightPct: Number(value) })} /></Field>
             <Field label="Tổng điểm Part"><NumberInput min="0" step="0.5" value={Number(selectedPart.rawPoints)} onValueChange={(value) => updatePart(selectedPart.id, { rawPoints: Number(value) })} /></Field>

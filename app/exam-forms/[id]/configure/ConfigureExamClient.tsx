@@ -3,8 +3,9 @@ import Portal from "@/components/exam/Portal";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Eye, LayoutDashboard, PanelLeftClose, PanelLeftOpen, Save } from "lucide-react";
+import { ChevronDown, Eye, LayoutDashboard, Save } from "lucide-react";
 import type { Editor } from "@tiptap/core";
+import { ExamDocumentPanel, ExamOutlinePanel } from "@/features/exam-builder/ExamAuthoringPanels";
 import RichTextEditor, { RichTextToolbar } from "@/features/exam-builder/RichTextEditor";
 import builder from "@/features/exam-builder/ExamTemplateBuilder.module.css";
 import { useRouter } from "next/navigation";
@@ -20,10 +21,11 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { getCachedSessionAccount, getSessionAccount } from "@/lib/session";
 import ExamExportMenu from "@/components/exam/ExamExportMenu";
 import ExamLifecycleBar from "@/components/exam/ExamLifecycleBar";
+import ExamBankQuestionEditor from "@/components/exam/ExamBankQuestionEditor";
 import IndependentQuestionBank from "@/components/question-bank/IndependentQuestionBank";
 import { isExamLocked, lifecycleErrors, lockedMessage } from "@/lib/exam-lifecycle";
-import type { BuilderAnswerKey, BuilderItem, BuilderPart, BuilderSection, BuilderStimulus, ExamBuilderList, ExamBuilderTemplate } from "@/lib/exam-builder";
 import { weightToPoints } from "@/lib/exam-builder";
+import type { BuilderAnswerKey, BuilderItem, BuilderPart, BuilderSection, BuilderStimulus, ExamBuilderList, ExamBuilderTemplate } from "@/lib/exam-builder";
 import type { AcademicSemester } from "@/lib/semesters";
 
 type SourceQuestion = { item: BuilderItem; section: BuilderSection; partId: number; partNo: number; partTitle: string; formTitle: string };
@@ -47,9 +49,15 @@ function errorMessage(error: unknown) {
 }
 
 function itemOriginLabel(item: BuilderItem) {
-  if (item.originType === "QUESTION_BANK") return "Kho câu hỏi";
+  const origin = item.originType === "QUESTION_BANK" ? "Kho câu hỏi" : "Câu cũ";
   if (item.originType === "FORM" || item.isFromExam) return item.questionWorkflowStatus === "APPROVED" ? "Câu từ đề · Đã duyệt" : item.questionWorkflowStatus === "SUBMITTED" ? "Câu từ đề · Chờ duyệt" : "Câu từ đề · Nháp";
-  return "Câu cũ";
+  if (!item.saveAsNewQuestion) return origin;
+  return `${origin} · ${item.questionWorkflowStatus === "APPROVED" ? "Đã lưu vào kho" : "Lưu vào kho khi duyệt"}`;
+}
+
+function questionEditedTag(item: BuilderItem) {
+  const tracksEdits = item.originType === "LEGACY" || item.originType === "QUESTION_BANK";
+  return tracksEdits && item.questionWorkflowStatus && <span className={styles.questionEditedTag}>Đã chỉnh sửa</span>;
 }
 
 function sectionItems(template: ExamBuilderTemplate): SourceQuestion[] {
@@ -159,6 +167,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
   const [sourcePartId, setSourcePartId] = useState("");
   const [addingItemId, setAddingItemId] = useState<number | null>(null);
   const [previewQuestion, setPreviewQuestion] = useState<BuilderItem | null>(null);
+  const [editingBankQuestion, setEditingBankQuestion] = useState<BuilderItem | null>(null);
   const [pendingDeleteItem, setPendingDeleteItem] = useState<{ item: BuilderItem; sectionCode: string } | null>(null);
   const [deletingItem, setDeletingItem] = useState(false);
   const [authoringSectionId, setAuthoringSectionId] = useState<number | null>(null);
@@ -319,6 +328,23 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
   const previewSection = previewQuestion
     ? template?.parts.flatMap((part) => part.sections).find((section) => section.id === previewQuestion.sectionId)
     : undefined;
+  const canEditPreviewQuestion = Boolean(template && previewQuestion && canEditPaper
+    && previewQuestion.questionWorkflowStatus !== "APPROVED"
+    && (previewQuestion.originType === "LEGACY"
+      || (!previewQuestion.originType && !previewQuestion.isFromExam)
+      || (previewQuestion.originType === "QUESTION_BANK" && previewQuestion.sourceQuestionBankId != null)));
+  const editingPassage = editingBankQuestion?.hostStimulusId
+    ? template?.parts.flatMap((part) => part.sections).find((section) => section.id === editingBankQuestion.sectionId)
+      ?.stimuli.find((stimulus) => stimulus.id === editingBankQuestion.hostStimulusId && stimulus.type === "TEXT")
+    : undefined;
+
+  const passageUsedByOtherQuestions = Boolean(editingPassage && template?.parts.some((part) =>
+    part.sections.some((section) => section.items.some((item) =>
+      item.id !== editingBankQuestion?.id
+      && (item.hostStimulusId === editingPassage.id || item.stimuli.some(({ stimulusId }) => stimulusId === editingPassage.id))
+    ))
+  ));
+
   const previewHostStimulus = previewSection?.stimuli.find((stimulus) => stimulus.id === previewQuestion?.hostStimulusId);
   const previewPassage = previewQuestion?.questionFormatCode === "PEN401_FA26_READ_ALOUD_COMPLETION"
     && previewHostStimulus?.type === "TEXT" && previewHostStimulus.content?.trim()
@@ -736,7 +762,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
               toolbar
               actionsDisabled={hasPaperEdits || savingPaper}
               leadingContent={<Link className={styles.toolbarBack} href="/exam-forms" aria-label="Quay lại danh sách bộ đề" title="Quay lại danh sách bộ đề"><ArrowLeft size={17} /></Link>}
-              onChanged={(next, message) => { setTemplate((current) => current ? { ...current, status: next.status, approvedRevisionNo: next.approvedRevisionNo } : current); setNotice(message); }}
+              onChanged={(next, message) => { setTemplate((current) => current ? { ...current, status: next.status, approvedRevisionNo: next.approvedRevisionNo } : current); setNotice(message); void loadTemplate({ quiet: true }); }}
               extraActions={<div className={styles.toolbarExtras}>
                 {!examLocked && <span className={builder.saveStatus} role="status">{savingPaper ? "Đang lưu…" : hasPaperEdits ? "Chưa lưu" : "Đã lưu"}</span>}
                 <button type="button" className={builder.secondaryButton} aria-pressed={paperPreview} onClick={() => setPaperPreview((current) => !current)}><Eye size={14} />{paperPreview ? "Quay lại soạn" : "Xem trước"}</button>
@@ -753,52 +779,48 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
             </section>}
 
             <section className={`${builder.builderWorkspace} ${styles.paperWorkspace} ${leftCollapsed ? styles.paperOutlineCollapsed : ""}`}>
-              {leftCollapsed ? <button className={`${builder.reopenPanel} ${styles.reopenOutline}`} type="button" aria-label="Mở cấu trúc đề thi" onClick={() => setLeftCollapsed(false)}><PanelLeftOpen size={15} /><span>Cấu trúc</span></button> : (
-                <aside className={builder.outlinePanel} aria-label="Cấu trúc đề thi">
-                  <header className={builder.panelHeader}>
-                    <div><ListChecks size={16} /><b>Cấu trúc đề thi</b></div>
-                    <button type="button" className={builder.iconButton} aria-label="Thu gọn cấu trúc" onClick={() => setLeftCollapsed(true)}><PanelLeftClose size={15} /></button>
-                  </header>
-                  <div className={builder.outlineScroll}>
-                    <div className={`${builder.outlineTemplate} ${paperSelection.kind === "exam" ? builder.outlineSelected : ""}`}>
-                      <button type="button" className={builder.outlineTemplateSelect} onClick={() => selectPaper({ kind: "exam" }, true)}>
-                        <LayoutDashboard size={15} /><span>{template.title}</span>
-                      </button>
-                    </div>
-                    {[...template.parts].sort((left, right) => left.partNo - right.partNo).map((part) => {
-                      const sections = orderedSections(part.sections).filter((section) => !isPartQuestionSection(section, part.partNo));
-                      const expanded = !collapsedParts.includes(part.id);
-                      return (
-                        <div className={builder.outlinePart} key={part.id}>
-                          <div className={`${builder.outlineRow} ${paperSelection.kind === "part" && paperSelection.id === part.id ? builder.outlineSelected : ""}`}>
-                            {sections.length > 0 && <button type="button" className={builder.disclosure} aria-label={expanded ? `Thu gọn Part ${part.partNo}` : `Mở Part ${part.partNo}`} aria-expanded={expanded} onClick={() => setCollapsedParts((current) => expanded ? [...current, part.id] : current.filter((id) => id !== part.id))}><ChevronDown size={13} className={expanded ? undefined : "-rotate-90"} /></button>}
-                            <span className={builder.outlinePartMark}>Part {part.partNo}</span>
-                            <button type="button" className={builder.outlineName} onClick={() => selectPaper({ kind: "part", id: part.id }, true)}>
-                              <span>{part.title}</span>
-                              <small>{Math.round(part.timeLimitSec / 60)} phút · {Number(part.rawPoints)} điểm · {part.weightPct}%</small>
+              <ExamOutlinePanel
+                collapsed={leftCollapsed}
+                onCollapsedChange={setLeftCollapsed}
+                reopenClassName={styles.reopenOutline}
+                footer={<span>{questionCount} câu đã xếp</span>}
+              >
+                <div className={`${builder.outlineTemplate} ${paperSelection.kind === "exam" ? builder.outlineSelected : ""}`}>
+                  <button type="button" className={builder.outlineTemplateSelect} onClick={() => selectPaper({ kind: "exam" }, true)}>
+                    <LayoutDashboard size={15} /><span>{template.title}</span>
+                  </button>
+                </div>
+                {[...template.parts].sort((left, right) => left.partNo - right.partNo).map((part) => {
+                  const sections = orderedSections(part.sections).filter((section) => !isPartQuestionSection(section, part.partNo));
+                  const expanded = !collapsedParts.includes(part.id);
+                  return (
+                    <div className={builder.outlinePart} key={part.id}>
+                      <div className={`${builder.outlineRow} ${paperSelection.kind === "part" && paperSelection.id === part.id ? builder.outlineSelected : ""}`}>
+                        {sections.length > 0 && <button type="button" className={builder.disclosure} aria-label={expanded ? `Thu gọn Part ${part.partNo}` : `Mở Part ${part.partNo}`} aria-expanded={expanded} onClick={() => setCollapsedParts((current) => expanded ? [...current, part.id] : current.filter((id) => id !== part.id))}><ChevronDown size={13} className={expanded ? undefined : "-rotate-90"} /></button>}
+                        <span className={builder.outlinePartMark}>Part {part.partNo}</span>
+                        <button type="button" className={builder.outlineName} onClick={() => selectPaper({ kind: "part", id: part.id }, true)}>
+                          <span>{part.title}</span>
+                          <small>{Math.round(part.timeLimitSec / 60)} phút · {Number(part.rawPoints)} điểm · {part.weightPct}%</small>
+                        </button>
+                        <span className={builder.outlineCount}>{part.sections.reduce((sum, section) => sum + section.items.length, 0)}</span>
+                      </div>
+                      {expanded && sections.length > 0 && <div className={builder.outlineNested}>
+                        {sections.map((section) => <div className={builder.outlineSection} key={section.id}>
+                          <div className={`${builder.outlineRow} ${paperSelection.kind === "section" && paperSelection.id === section.id ? builder.outlineSelected : ""}`}>
+                            <span className={builder.sectionMark}><FileQuestion size={13} /></span>
+                            <button type="button" className={builder.outlineName} onClick={() => selectPaper({ kind: "section", id: section.id }, true)}>
+                              <span>{sectionDocumentTitle(section)}</span>
+                              <small>{section.items.length} câu</small>
                             </button>
-                            <span className={builder.outlineCount}>{part.sections.reduce((sum, section) => sum + section.items.length, 0)}</span>
                           </div>
-                          {expanded && sections.length > 0 && <div className={builder.outlineNested}>
-                            {sections.map((section) => <div className={builder.outlineSection} key={section.id}>
-                              <div className={`${builder.outlineRow} ${paperSelection.kind === "section" && paperSelection.id === section.id ? builder.outlineSelected : ""}`}>
-                                <span className={builder.sectionMark}><FileQuestion size={13} /></span>
-                                <button type="button" className={builder.outlineName} onClick={() => selectPaper({ kind: "section", id: section.id }, true)}>
-                                  <span>{sectionDocumentTitle(section)}</span>
-                                  <small>{section.items.length} câu</small>
-                                </button>
-                              </div>
-                            </div>)}
-                          </div>}
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <footer className={builder.outlineFooter}><span>{questionCount} câu đã xếp</span></footer>
-                </aside>
-              )}
+                        </div>)}
+                      </div>}
+                    </div>
+                  );
+                })}
+              </ExamOutlinePanel>
 
-              <section className={builder.documentPanel} aria-label="Tài liệu bộ đề">
+              <ExamDocumentPanel label="Tài liệu bộ đề">
                 {!paperPreview && <div className={styles.paperToolbar}><RichTextToolbar editor={activeEditor?.isDestroyed ? null : activeEditor} disabled={!canEditPaper} /></div>}
                 <div className={`${builder.documentScroll} ${styles.paperScroll} ${paperPreview ? styles.paperPreview : ""}`}>
                 {template.parts.length ? <article className={`exam-document-page ${builder.assessmentPaper} ${styles.document}`}>
@@ -841,7 +863,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
                             <button type="button" className="secondary-button" onClick={(event) => { event.stopPropagation(); setAuthoringSectionId(section.id); }} disabled={locked || atLimit || !template.template} title={!template.template ? "Cần liên kết template trước khi tạo câu mới." : atLimit ? "Section đã đủ số câu theo template." : undefined}><Plus size={14} />Tạo câu mới</button>
                           </div>
                         </div>
-                        {section.items.length > 0 && <div className="exam-document-questions">{section.items.map((item, index) => <div className="exam-document-question-row" key={item.id}><article className="exam-document-question is-clickable" role="button" tabIndex={0} aria-label={`Xem chi tiết câu ${item.itemNo}`} onClick={(event) => { event.stopPropagation(); setPreviewQuestion(item); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewQuestion(item); } }}><span>{index + 1}.</span><div><p>{item.promptText || "Câu hỏi chưa có nội dung hiển thị."}</p><small>{typeNames[item.type]} · {skillNames[item.skillTag]}{item.unit ? ` · Unit ${item.unit.unitNo}` : ""} · {itemOriginLabel(item)}</small></div><b>{Number(item.maxPoints).toLocaleString("vi-VN")} điểm</b></article><button type="button" className="exam-document-question-delete" aria-label={`Xóa câu ${item.itemNo} khỏi đề`} title="Xóa câu khỏi đề" disabled={locked} onClick={(event) => { event.stopPropagation(); setPendingDeleteItem({ item, sectionCode: section.code }); }}><Trash2 size={14} /></button></div>)}</div>}
+                        {section.items.length > 0 && <div className="exam-document-questions">{section.items.map((item, index) => <div className="exam-document-question-row" key={item.id}><article className="exam-document-question is-clickable" role="button" tabIndex={0} aria-label={`Xem chi tiết câu ${item.itemNo}`} onClick={(event) => { event.stopPropagation(); setPreviewQuestion(item); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewQuestion(item); } }}><span>{index + 1}.</span><div><p>{item.promptText || "Câu hỏi chưa có nội dung hiển thị."}</p><small>{typeNames[item.type]} · {skillNames[item.skillTag]}{item.unit ? ` · Unit ${item.unit.unitNo}` : ""} · {itemOriginLabel(item)}{questionEditedTag(item)}</small></div><b>{Number(item.maxPoints).toLocaleString("vi-VN")} điểm</b></article><button type="button" className="exam-document-question-delete" aria-label={`Xóa câu ${item.itemNo} khỏi đề`} title="Xóa câu khỏi đề" disabled={locked} onClick={(event) => { event.stopPropagation(); setPendingDeleteItem({ item, sectionCode: section.code }); }}><Trash2 size={14} /></button></div>)}</div>}
                       </section>;
                     })}
                     {!part.sections.some((section) => !isPartQuestionSection(section, part.partNo)) && (() => {
@@ -857,13 +879,13 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
                             <button type="button" className="secondary-button" onClick={async (event) => { event.stopPropagation(); const section = target ?? await ensurePartQuestionSection(part.id); if (section) setAuthoringSectionId(section.id); }} disabled={locked || atLimit || !template.template} title={!template.template ? "Cần liên kết template trước khi tạo câu mới." : atLimit ? `Part giới hạn ${Math.max(0, Number(part.questionCount) || 0)} câu theo template.` : undefined}><Plus size={14} />Tạo câu mới</button>
                           </div>
                         </div>
-                        {target?.items.length ? <div className="exam-document-questions">{target.items.map((item, index) => <div className="exam-document-question-row" key={item.id}><article className="exam-document-question is-clickable" role="button" tabIndex={0} aria-label={`Xem chi tiết câu ${item.itemNo}`} onClick={() => setPreviewQuestion(item)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewQuestion(item); } }}><span>{index + 1}.</span><div><p>{item.promptText || "Câu hỏi chưa có nội dung hiển thị."}</p><small>{typeNames[item.type]} · {skillNames[item.skillTag]}{item.unit ? ` · Unit ${item.unit.unitNo}` : ""} · {itemOriginLabel(item)}</small></div><b>{Number(item.maxPoints).toLocaleString("vi-VN")} điểm</b></article><button type="button" className="exam-document-question-delete" aria-label={`Xóa câu ${item.itemNo} khỏi đề`} title="Xóa câu khỏi đề" disabled={locked} onClick={() => setPendingDeleteItem({ item, sectionCode: `Part ${part.partNo}` })}><Trash2 size={14} /></button></div>)}</div> : null}
+                        {target?.items.length ? <div className="exam-document-questions">{target.items.map((item, index) => <div className="exam-document-question-row" key={item.id}><article className="exam-document-question is-clickable" role="button" tabIndex={0} aria-label={`Xem chi tiết câu ${item.itemNo}`} onClick={() => setPreviewQuestion(item)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewQuestion(item); } }}><span>{index + 1}.</span><div><p>{item.promptText || "Câu hỏi chưa có nội dung hiển thị."}</p><small>{typeNames[item.type]} · {skillNames[item.skillTag]}{item.unit ? ` · Unit ${item.unit.unitNo}` : ""} · {itemOriginLabel(item)}{questionEditedTag(item)}</small></div><b>{Number(item.maxPoints).toLocaleString("vi-VN")} điểm</b></article><button type="button" className="exam-document-question-delete" aria-label={`Xóa câu ${item.itemNo} khỏi đề`} title="Xóa câu khỏi đề" disabled={locked} onClick={() => setPendingDeleteItem({ item, sectionCode: `Part ${part.partNo}` })}><Trash2 size={14} /></button></div>)}</div> : null}
                       </>;
                     })()}
                   </section>)}
                 </article> : <div className="builder-empty"><div><ListChecks size={21} /></div><b>Template chưa có Part</b><span>Đề thi hiện chưa có cấu trúc để xếp câu hỏi.</span></div>}
                 </div>
-              </section>
+              </ExamDocumentPanel>
             </section>
           </> : <div className="builder-empty builder-page-empty"><div><FileQuestion size={21} /></div><b>Không tải được bộ đề</b><span>{error || "Kiểm tra lại bộ đề hoặc kết nối backend."}</span><button className="secondary-button" onClick={() => void loadTemplate()}>Thử lại</button></div>}
         </div>
@@ -931,13 +953,22 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
           void loadTemplate({ quiet: true });
         }}
       />}
+      {editingBankQuestion && <Portal><div className="modal-backdrop builder-preview-backdrop"><section className="question-modal builder-question-detail" role="dialog" aria-modal="true" aria-labelledby="bank-question-edit-title">
+        <header className="modal-header"><div><h2 id="bank-question-edit-title">Sửa câu {editingBankQuestion.itemNo} trong đề</h2>{editingBankQuestion.sourceQuestionBankId != null && <p>Câu nguồn #{editingBankQuestion.sourceQuestionBankId}</p>}</div></header>
+        <ExamBankQuestionEditor item={editingBankQuestion} sharedPassage={editingPassage ?? undefined} passageUsedByOtherQuestions={passageUsedByOtherQuestions} onCancel={() => setEditingBankQuestion(null)} onSaved={() => {
+          setEditingBankQuestion(null);
+          setNotice("Đã lưu chỉnh sửa trong đề.");
+          void loadTemplate({ quiet: true });
+        }} />
+      </section></div></Portal>}
       {previewQuestion && <Portal><div className="modal-backdrop builder-preview-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setPreviewQuestion(null); }}><section className="question-modal builder-question-detail" role="dialog" aria-modal="true" aria-labelledby="builder-question-detail-title">
-        <header className="modal-header"><div><span className="modal-kicker">CHI TIẾT CÂU HỎI · {itemOriginLabel(previewQuestion)}</span><h2 id="builder-question-detail-title">Câu {String(previewQuestion.itemNo).padStart(2, "0")}</h2><p>{previewQuestion.questionFormatCode ?? previewQuestion.questionType ?? typeNames[previewQuestion.type]}</p></div><button type="button" className="icon-button" aria-label="Đóng chi tiết câu hỏi" onClick={() => setPreviewQuestion(null)}><X size={18} /></button></header>
+        <header className="modal-header"><div><span className="modal-kicker">CHI TIẾT CÂU HỎI · {itemOriginLabel(previewQuestion)}</span>{questionEditedTag(previewQuestion)}<h2 id="builder-question-detail-title">Câu {String(previewQuestion.itemNo).padStart(2, "0")}</h2><p>{previewQuestion.questionFormatCode ?? previewQuestion.questionType ?? typeNames[previewQuestion.type]}</p></div><button type="button" className="icon-button" aria-label="Đóng chi tiết câu hỏi" onClick={() => setPreviewQuestion(null)}><X size={18} /></button></header>
         <div className="builder-question-detail-scroll">
           <section className="builder-question-detail-section">
             <h3>Nội dung câu hỏi</h3>
             {previewPassage?.title && <p className="builder-question-detail-note"><b>{previewPassage.title}</b></p>}
             <p className="builder-question-detail-prompt">{previewPassage?.content ?? (previewQuestion.promptText || "Chưa có nội dung câu hỏi.")}</p>
+            {previewPassage && previewQuestion.promptText?.trim() && previewQuestion.promptText.trim() !== previewPassage.content?.trim() && <div><small>Lời dẫn câu hỏi</small><p className="builder-question-detail-prompt">{previewQuestion.promptText}</p></div>}
             {previewQuestion.target && <p className="builder-question-detail-note"><b>Mục tiêu:</b> {previewQuestion.target}</p>}
             {(previewQuestion.blankPrefix || previewQuestion.blankLength !== null) && <p className="builder-question-detail-note"><b>Gợi ý điền từ:</b> {previewQuestion.blankPrefix || "—"}{previewQuestion.blankLength !== null ? ` · ${previewQuestion.blankLength} ký tự` : ""}</p>}
           </section>
@@ -954,7 +985,14 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
           </section>}
           <section className="builder-question-detail-section"><h3>Đáp án và hướng dẫn chấm</h3>{previewQuestion.answerKeys.length ? previewQuestion.answerKeys.map((answer, index) => <article className="builder-question-detail-answer" key={answer.id}><b>{index === 0 ? "Đáp án đầy đủ" : `Đáp án ${index + 1}`}</b><p>{answer.fullMarkAnswer}</p>{answer.acceptedVariants.length > 0 && <small>Chấp nhận thêm: {answer.acceptedVariants.join(" · ")}</small>}{answer.partialAnswer && <small>Đáp án một phần: {answer.partialAnswer}{answer.partialPoints !== null ? ` · ${Number(answer.partialPoints)} điểm` : ""}</small>}{answer.notes && <small>{answer.notes}</small>}</article>) : <p className="builder-question-detail-empty">Chưa có đáp án mẫu.</p>}</section>
         </div>
-        <footer className="builder-question-detail-footer"><span>{previewQuestion.questionWorkflowStatus === "APPROVED" ? "Câu đã được đưa vào kho và nội dung bị khóa." : "Thông tin này chỉ được xem trong màn hình cấu hình đề."}</span><div>{canApproveExamQuestion(previewQuestion) && <button type="button" className="primary-button" disabled={busy} onClick={() => void approveExamQuestion(previewQuestion)}>{busy ? <><LoaderCircle size={14} />Đang duyệt</> : <><Check size={14} />Duyệt câu vào kho</>}</button>}<button type="button" className="secondary-button" onClick={() => setPreviewQuestion(null)}>Đóng</button></div></footer>
+        <footer className="builder-question-detail-footer">
+          <span>{previewQuestion.sourceQuestionBankId ? `Câu nguồn #${previewQuestion.sourceQuestionBankId}` : previewQuestion.questionWorkflowStatus === "APPROVED" ? "Câu đã được duyệt." : ""}</span>
+          <div>
+            {canEditPreviewQuestion && <button type="button" className="primary-button" disabled={busy} onClick={() => { setEditingBankQuestion(previewQuestion); setPreviewQuestion(null); }}>Sửa trong đề này</button>}
+            {canApproveExamQuestion(previewQuestion) && <button type="button" className="primary-button" disabled={busy} onClick={() => void approveExamQuestion(previewQuestion)}>{busy ? <><LoaderCircle size={14} />Đang duyệt</> : <><Check size={14} />Duyệt câu vào kho</>}</button>}
+            <button type="button" className="secondary-button" onClick={() => setPreviewQuestion(null)}>Đóng</button>
+          </div>
+        </footer>
       </section></div></Portal>}
     </div>
   );

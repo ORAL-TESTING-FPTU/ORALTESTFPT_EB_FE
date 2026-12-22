@@ -454,7 +454,7 @@
 
 .documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap [data-entity-type="paper-instructions-label"] p::after) {
   content: "Có thể chỉnh sửa";
-  display: none;
+  display: inline-block;
   margin-inline-start: 8px;
   padding: 1px 5px;
   border-radius: 3px;
@@ -462,10 +462,6 @@
   color: #345d54;
   font-size: 10px;
   font-weight: 500;
-}
-
-.documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap [data-entity-type="paper-instructions"]:hover [data-entity-type="paper-instructions-label"] p::after) {
-  display: inline-block;
 }
 
 .documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap [data-entity-type="paper-instructions"] > [data-entity-type="field"]:has(> p:only-child > br.ProseMirror-trailingBreak)) {
@@ -519,7 +515,7 @@
 }
 
 @media screen {
-  .documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap :is([data-entity-type="paper-overview"], [data-entity-type="paper-summary"]):hover) {
+  .documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap :is([data-entity-type="document-title"] > [data-entity-type="paper-overview"], [data-entity-type="paper-summary"]):hover) {
     outline: 1px solid #8dbaae;
     outline-offset: 2px;
     cursor: pointer;
