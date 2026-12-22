@@ -518,3 +518,5 @@
     padding-inline: 0;
   }
 }
+.sharedToolbar{min-width:0;min-inline-size:0;margin:0;padding:0;border:0}
+.sharedToolbar:disabled{opacity:.55}

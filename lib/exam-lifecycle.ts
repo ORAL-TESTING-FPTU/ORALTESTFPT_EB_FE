@@ -34,7 +34,18 @@ export type Person = { id: number; email: string; fullName: string };
 export type TransitionResult = { id: number; status: ExamStatus; approvedRevisionNo: number | null; version: VersionInfo | null };
 export type HistoryEntry = { id: number; revisionNo: number | null; fromStatus: ExamStatus; toStatus: ExamStatus; action: string; actor: Person | null; reason: string | null; createdAt: string };
 
-export const runLifecycleAction = (id: number, action: LifecycleAction, reason?: string) =>
-  apiRequest<TransitionResult>(`/api/v1/exam-forms/${id}/${action}`, { method: "POST", body: action === "reject" || reason ? JSON.stringify({ reason }) : undefined });
+export type ExamQuestionChange = {
+  itemId: number; itemNo: number; partNo: number; sectionCode: string;
+  sourceQuestionBankId: number | null; saveAsNewQuestion: boolean;
+  changes: Record<string, { before: unknown; after: unknown }>;
+};
+export const runLifecycleAction = (id: number, action: LifecycleAction, reason?: string, revisionNo?: number) =>
+  apiRequest<TransitionResult>(`/api/v1/exam-forms/${id}/${action}`, {
+    method: "POST",
+    body: action === "approve" && revisionNo !== undefined ? JSON.stringify({ revisionNo })
+      : action === "reject" || reason ? JSON.stringify({ reason }) : undefined,
+  });
 export const fetchStatusHistory = (id: number) => apiRequest<{ data: HistoryEntry[] }>(`/api/v1/exam-forms/${id}/status-history`).then((r) => r.data);
 export const fetchVersions = (id: number) => apiRequest<{ data: VersionInfo[] }>(`/api/v1/exam-forms/${id}/versions`).then((r) => r.data);
+export const fetchVersion = (id: number, revisionNo: number) =>
+  apiRequest<VersionInfo & { questionChanges?: ExamQuestionChange[] }>(`/api/v1/exam-forms/${id}/versions/${revisionNo}`);

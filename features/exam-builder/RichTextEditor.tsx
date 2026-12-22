@@ -116,6 +116,9 @@ type Props = {
   editable?: boolean;
   placeholder?: string;
   documentMode?: boolean;
+  sharedToolbar?: boolean;
+  editorLabel?: string;
+  onEditorFocus?: (editor: Editor) => void;
   selectedDocumentEntity?: DocumentEntity;
   onEntitySelect?: (entityType: string, entityId: string, fieldKind?: string) => void;
 };
@@ -159,33 +162,7 @@ function InlineMenu({ editor }: { editor: Editor }) {
   );
 }
 
-export default function RichTextEditor({ id, value, onChange, compact = false, editable = true, placeholder, documentMode = false, onEntitySelect, selectedDocumentEntity }: Props) {
-  const onChangeRef = useRef(onChange);
-  const [slashOpen, setSlashOpen] = useState(false);
-  const [slashPosition, setSlashPosition] = useState<number | null>(null);
-  const slashTimer = useRef<number | null>(null);
-
-  useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
-
-  const editor = useEditor({
-    extensions: placeholder
-      ? extensions.map((extension) => extension.name === "placeholder" ? Placeholder.configure({ placeholder }) : extension)
-      : extensions,
-    content: value || "<p></p>",
-    editable,
-    immediatelyRender: false,
-    shouldRerenderOnTransaction: false,
-    onUpdate: ({ editor: current }) => onChangeRef.current(current.getHTML()),
-  }, [id]);
-
-  const selectedType = selectedDocumentEntity?.type;
-  const selectedId = selectedDocumentEntity?.id;
-  useEffect(() => {
-    if (!editor || editor.isDestroyed || !documentMode) return;
-    const entity = editable && selectedType && selectedId ? { type: selectedType, id: selectedId } : null;
-    editor.view.dispatch(editor.state.tr.setMeta(documentSelectionKey, entity));
-  }, [editor, documentMode, editable, selectedType, selectedId]);
-
+export function RichTextToolbar({ editor, disabled = false }: { editor: Editor | null; disabled?: boolean }) {
   const toolbarState = useEditorState({
     editor,
     selector: ({ editor: current }) => {
@@ -210,6 +187,72 @@ export default function RichTextEditor({ id, value, onChange, compact = false, e
       };
     },
   });
+  const active = toolbarState ?? { paragraph: "p", bold: false, italic: false, underline: false, strike: false, bulletList: false, orderedList: false, alignment: "left", highlight: false, link: false, table: false, image: false, textColor: null, canUndo: false, canRedo: false };
+  return (
+    <fieldset disabled={disabled || !editor} className={styles.sharedToolbar}>
+      <div className={styles.editorToolbar} role="toolbar" aria-label="Định dạng nội dung">
+        <select className={styles.editorSelect} aria-label="Kiểu đoạn" value={active.paragraph} onChange={(event) => event.target.value === "p" ? editor?.chain().focus().setParagraph().run() : editor?.chain().focus().setHeading({ level: Number(event.target.value.slice(1)) as 2 | 3 }).run()}>
+          <option value="p">Đoạn văn</option><option value="h2">Tiêu đề 2</option><option value="h3">Tiêu đề 3</option>
+        </select>
+        <span className={styles.toolDivider} />
+        <ToolButton label="In đậm" active={active.bold} onClick={() => editor?.chain().focus().toggleBold().run()}><Bold size={14} /></ToolButton>
+        <ToolButton label="In nghiêng" active={active.italic} onClick={() => editor?.chain().focus().toggleItalic().run()}><Italic size={14} /></ToolButton>
+        <ToolButton label="Gạch chân" active={active.underline} onClick={() => editor?.chain().focus().toggleUnderline().run()}><UnderlineIcon size={14} /></ToolButton>
+        <ToolButton label="Gạch ngang" active={active.strike} onClick={() => editor?.chain().focus().toggleStrike().run()}><Strikethrough size={14} /></ToolButton>
+        <ToolButton label="Danh sách" active={active.bulletList} onClick={() => editor?.chain().focus().toggleBulletList().run()}><List size={15} /></ToolButton>
+        <ToolButton label="Danh sách đánh số" active={active.orderedList} onClick={() => editor?.chain().focus().toggleOrderedList().run()}><ListOrdered size={15} /></ToolButton>
+        <span className={styles.toolDivider} />
+        <ToolButton label="Căn trái" active={active.alignment === "left"} onClick={() => editor?.chain().focus().setTextAlign("left").run()}><AlignLeft size={14} /></ToolButton>
+        <ToolButton label="Căn giữa" active={active.alignment === "center"} onClick={() => editor?.chain().focus().setTextAlign("center").run()}><AlignCenter size={14} /></ToolButton>
+        <ToolButton label="Căn phải" active={active.alignment === "right"} onClick={() => editor?.chain().focus().setTextAlign("right").run()}><AlignRight size={14} /></ToolButton>
+        <label className={`${styles.colorTool} ${active.textColor ? styles.colorToolActive : ""}`} title={active.textColor ? `Màu chữ ${active.textColor}` : "Màu chữ mặc định"} data-active={Boolean(active.textColor)}><span>A</span><input aria-label="Màu chữ" type="color" value={/^#[0-9a-f]{6}$/i.test(active.textColor ?? "") ? active.textColor! : "#273244"} onChange={(event) => editor?.chain().focus().setColor(event.target.value).run()} /></label>
+        <ToolButton label="Tô sáng" active={active.highlight} onClick={() => editor?.chain().focus().toggleHighlight({ color: "#d8eee3" }).run()}><Highlighter size={14} /></ToolButton>
+        <ToolButton label="Thêm liên kết" active={active.link} onClick={() => {
+          const href = window.prompt("Địa chỉ liên kết");
+          if (href) editor?.chain().focus().extendMarkRange("link").setLink({ href }).run();
+        }}><Link2 size={14} /></ToolButton>
+        <ToolButton label="Bảng" active={active.table} onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}><Table2 size={14} /></ToolButton>
+        <ToolButton label="Ảnh" active={active.image} onClick={() => {
+          const src = window.prompt("Địa chỉ hình ảnh");
+          if (src) editor?.chain().focus().setImage({ src, alt: "Hình minh họa" }).run();
+        }}><ImagePlus size={14} /></ToolButton>
+        <span className={styles.toolDivider} />
+        <ToolButton label="Hoàn tác" disabled={!active.canUndo} onClick={() => editor?.chain().focus().undo().run()}><Undo2 size={14} /></ToolButton>
+        <ToolButton label="Làm lại" disabled={!active.canRedo} onClick={() => editor?.chain().focus().redo().run()}><Redo2 size={14} /></ToolButton>
+        <ToolButton label="Xóa định dạng" onClick={() => editor?.chain().focus().clearNodes().unsetAllMarks().run()}><RemoveFormatting size={14} /></ToolButton>
+      </div>
+    </fieldset>
+  );
+}
+
+export default function RichTextEditor({ id, value, onChange, compact = false, editable = true, placeholder, documentMode = false, sharedToolbar = false, editorLabel, onEditorFocus, onEntitySelect, selectedDocumentEntity }: Props) {
+  const onChangeRef = useRef(onChange);
+  const [slashOpen, setSlashOpen] = useState(false);
+  const [slashPosition, setSlashPosition] = useState<number | null>(null);
+  const slashTimer = useRef<number | null>(null);
+
+  useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
+
+  const editor = useEditor({
+    extensions: placeholder
+      ? extensions.map((extension) => extension.name === "placeholder" ? Placeholder.configure({ placeholder }) : extension)
+      : extensions,
+    content: value || "<p></p>",
+    editable,
+    editorProps: editorLabel ? { attributes: { "aria-label": editorLabel, role: "textbox", "aria-multiline": "true" } } : {},
+    immediatelyRender: false,
+    shouldRerenderOnTransaction: false,
+    onUpdate: ({ editor: current }) => onChangeRef.current(current.getHTML()),
+  }, [id]);
+
+  const selectedType = selectedDocumentEntity?.type;
+  const selectedId = selectedDocumentEntity?.id;
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || !documentMode) return;
+    const entity = editable && selectedType && selectedId ? { type: selectedType, id: selectedId } : null;
+    editor.view.dispatch(editor.state.tr.setMeta(documentSelectionKey, entity));
+  }, [editor, documentMode, editable, selectedType, selectedId]);
+
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
@@ -219,6 +262,8 @@ export default function RichTextEditor({ id, value, onChange, compact = false, e
       editor.commands.setContent(value || "<p></p>", { emitUpdate: false });
     }
   }, [documentMode, editor, value]);
+
+  useEffect(() => { if (editor && !editor.isDestroyed) editor.setEditable(editable, false); }, [editable, editor]);
 
   useEffect(() => () => {
     if (slashTimer.current !== null) window.clearTimeout(slashTimer.current);
@@ -239,10 +284,10 @@ export default function RichTextEditor({ id, value, onChange, compact = false, e
   }, [editor, slashPosition]);
 
   if (!editor) return <div className={`${styles.richText} ${compact ? styles.richTextCompact : ""}`} aria-busy="true"><div className={styles.editorSkeleton}>Đang mở trình soạn thảo…</div></div>;
-  const active = toolbarState ?? { paragraph: "p", bold: false, italic: false, underline: false, strike: false, bulletList: false, orderedList: false, alignment: "left", highlight: false, link: false, table: false, image: false, textColor: null, canUndo: false, canRedo: false };
+
 
   return (
-    <div className={`${styles.richText} ${compact ? styles.richTextCompact : ""} ${editable ? "" : styles.richTextReadOnly} ${documentMode ? styles.documentRichText : ""}`} data-editor-id={id} onClick={(event) => {
+    <div className={`${styles.richText} ${compact ? styles.richTextCompact : ""} ${editable ? "" : styles.richTextReadOnly} ${documentMode ? styles.documentRichText : ""}`} data-editor-id={id} onFocus={() => { if (editable) onEditorFocus?.(editor); }} onClick={(event) => {
       const target = event.target instanceof HTMLElement ? event.target : null;
       const question = target?.closest<HTMLElement>('[data-entity-type="question"]');
       const section = target?.closest<HTMLElement>('[data-entity-type="section"]');
@@ -259,37 +304,7 @@ export default function RichTextEditor({ id, value, onChange, compact = false, e
         if (paragraph) editor.commands.focus(editor.view.posAtDOM(paragraph, 0));
       }
     }}>
-      {editable && <div className={styles.editorToolbar} role="toolbar" aria-label="Định dạng nội dung">
-        <select className={styles.editorSelect} aria-label="Kiểu đoạn" value={active.paragraph} onChange={(event) => event.target.value === "p" ? editor.chain().focus().setParagraph().run() : editor.chain().focus().setHeading({ level: Number(event.target.value.slice(1)) as 2 | 3 }).run()}>
-          <option value="p">Đoạn văn</option><option value="h2">Tiêu đề 2</option><option value="h3">Tiêu đề 3</option>
-        </select>
-        <span className={styles.toolDivider} />
-        <ToolButton label="In đậm" active={active.bold} onClick={() => editor.chain().focus().toggleBold().run()}><Bold size={14} /></ToolButton>
-        <ToolButton label="In nghiêng" active={active.italic} onClick={() => editor.chain().focus().toggleItalic().run()}><Italic size={14} /></ToolButton>
-        <ToolButton label="Gạch chân" active={active.underline} onClick={() => editor.chain().focus().toggleUnderline().run()}><UnderlineIcon size={14} /></ToolButton>
-        <ToolButton label="Gạch ngang" active={active.strike} onClick={() => editor.chain().focus().toggleStrike().run()}><Strikethrough size={14} /></ToolButton>
-        <ToolButton label="Danh sách" active={active.bulletList} onClick={() => editor.chain().focus().toggleBulletList().run()}><List size={15} /></ToolButton>
-        <ToolButton label="Danh sách đánh số" active={active.orderedList} onClick={() => editor.chain().focus().toggleOrderedList().run()}><ListOrdered size={15} /></ToolButton>
-        <span className={styles.toolDivider} />
-        <ToolButton label="Căn trái" active={active.alignment === "left"} onClick={() => editor.chain().focus().setTextAlign("left").run()}><AlignLeft size={14} /></ToolButton>
-        <ToolButton label="Căn giữa" active={active.alignment === "center"} onClick={() => editor.chain().focus().setTextAlign("center").run()}><AlignCenter size={14} /></ToolButton>
-        <ToolButton label="Căn phải" active={active.alignment === "right"} onClick={() => editor.chain().focus().setTextAlign("right").run()}><AlignRight size={14} /></ToolButton>
-        <label className={`${styles.colorTool} ${active.textColor ? styles.colorToolActive : ""}`} title={active.textColor ? `Màu chữ ${active.textColor}` : "Màu chữ mặc định"} data-active={Boolean(active.textColor)}><span>A</span><input aria-label="Màu chữ" type="color" value={/^#[0-9a-f]{6}$/i.test(active.textColor ?? "") ? active.textColor! : "#273244"} onChange={(event) => editor.chain().focus().setColor(event.target.value).run()} /></label>
-        <ToolButton label="Tô sáng" active={active.highlight} onClick={() => editor.chain().focus().toggleHighlight({ color: "#d8eee3" }).run()}><Highlighter size={14} /></ToolButton>
-        <ToolButton label="Thêm liên kết" active={active.link} onClick={() => {
-          const href = window.prompt("Địa chỉ liên kết");
-          if (href) editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
-        }}><Link2 size={14} /></ToolButton>
-        <ToolButton label="Bảng" active={active.table} onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}><Table2 size={14} /></ToolButton>
-        <ToolButton label="Ảnh" active={active.image} onClick={() => {
-          const src = window.prompt("Địa chỉ hình ảnh");
-          if (src) editor.chain().focus().setImage({ src, alt: "Hình minh họa" }).run();
-        }}><ImagePlus size={14} /></ToolButton>
-        <span className={styles.toolDivider} />
-        <ToolButton label="Hoàn tác" disabled={!active.canUndo} onClick={() => editor.chain().focus().undo().run()}><Undo2 size={14} /></ToolButton>
-        <ToolButton label="Làm lại" disabled={!active.canRedo} onClick={() => editor.chain().focus().redo().run()}><Redo2 size={14} /></ToolButton>
-        <ToolButton label="Xóa định dạng" onClick={() => editor.chain().focus().clearNodes().unsetAllMarks().run()}><RemoveFormatting size={14} /></ToolButton>
-      </div>}
+      {editable && !sharedToolbar && <RichTextToolbar editor={editor} />}
       <div className={styles.editorCanvas} onKeyDownCapture={(event) => {
         if (event.key === "/" && !event.shiftKey && editor.state.selection.empty) {
           const from = editor.state.selection.from;

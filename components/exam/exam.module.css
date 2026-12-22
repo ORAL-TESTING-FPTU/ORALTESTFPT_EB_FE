@@ -53,6 +53,41 @@
 .field { display: grid; gap: 6px; margin-bottom: 12px; font-size: 13px; font-weight: 600; }
 .field input, .field textarea, .field select { padding: 9px 11px; border: 1px solid #d1d5db; border-radius: 10px; font: inherit; font-weight: 400; }
 .field textarea { min-height: 96px; resize: vertical; }
+.questionEditForm { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+.questionEdit { display: grid; align-content: start; gap: 14px; padding: 0 2px 4px; }
+.questionEdit > .field, .questionEdit > :global(.builder-question-detail-section) { margin: 0; }
+.questionEdit > .field textarea[rows="2"] { min-height: 56px; }
+.questionEditFooter { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #edf0f3; }
+.questionEditActions { display: flex; flex: none; gap: 8px; margin-left: auto; }
+.questionEdit :global(.dynamic-authoring-fields),
+.questionEdit :global(.dynamic-field-children) { display: grid; gap: 14px; min-width: 0; }
+.questionEdit :global(.dynamic-field) { display: grid; gap: 6px; min-width: 0; color: #354456; font-size: 13px; font-weight: 600; }
+.questionEdit :global(.dynamic-field :is(input:not([type="checkbox"]), textarea)) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #fff;
+  color: #263244;
+  font: 400 13px/1.5 var(--font-body);
+}
+.questionEdit :global(.dynamic-field textarea) { min-height: 70px; resize: vertical; }
+.questionEdit :global(.dynamic-field :is(input, textarea):focus-visible) { outline: 2px solid #78a99d; outline-offset: 1px; }
+.questionEdit :global(.dynamic-field-group) { min-width: 0; margin: 0; padding: 0; border: 0; }
+.questionEdit :global(.dynamic-field-group legend) { margin-bottom: 6px; font-size: 13px; font-weight: 650; }
+.questionEdit :global(.dynamic-repeat-row) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding-block: 8px; }
+.questionEdit :global(.dynamic-repeat-row > div) { display: grid; gap: 6px; min-width: 0; }
+.questionEdit :global(.dynamic-add-row) { margin-block: 7px; }
+.questionEdit :global(.dynamic-field small), .questionEdit :global(.dynamic-field-group > small) { color: #64748b; font-size: 11px; }
+.questionEdit :global(.dynamic-checkbox) { display: inline-flex; align-items: center; gap: 6px; }
+.questionOptIn { display: flex; flex: 1 1 230px; align-items: flex-start; gap: 9px; min-width: 0; }
+.questionOptIn input { flex: none; margin: 3px 0 0; }
+.questionOptIn small { display: block; color: #475569; margin-top: 3px; }
+.questionComparison { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 8px; }
+.questionComparison pre { margin: 4px 0 8px; padding: 8px; background: #f1f5f9; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 .counter { font-size: 12px; font-weight: 400; color: #64748b; text-align: right; }
 .error { margin: 0 0 12px; padding: 9px 12px; border-radius: 10px; font-size: 13px; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; }
 .note { margin: 0 0 12px; padding: 9px 12px; border-radius: 10px; font-size: 13px; color: #1e40af; background: #eff6ff; border: 1px solid #bfdbfe; }

@@ -13,6 +13,8 @@ import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import DropdownSelect from "@/components/DropdownSelect";
 import NotificationBell from "@/components/NotificationBell";
 import GlobalFeatureSearch from "@/components/GlobalFeatureSearch";
+import { Button } from "@/components/ui/button";
+import { Pagination, PaginationContent, PaginationItem } from "@/components/ui/pagination";
 import { ApiError, apiFetch } from "@/lib/api";
 import type { Subject } from "@/lib/subjects";
 import type { ExamTemplate } from "@/lib/templates";
@@ -454,7 +456,35 @@ export default function ExamFormsPage() {
               )}
               {loading && <tr><td colSpan={9}><div className="empty-state">Đang tải bộ đề từ backend...</div></td></tr>}
             </tbody></table></div>
-            <div className="table-footer"><span>Trang <b>{page}</b> · Hiển thị <b>{filteredForms.length}</b> trong <b>{totalForms}</b> bộ đề</span><div className="pagination"><button aria-label="Trang trước" disabled={page <= 1 || loading} onClick={() => void loadForms(page - 1)}><ChevronLeft size={15} /></button><button className="page-current">{page}</button><button aria-label="Trang tiếp theo" disabled={page >= totalPages || loading} onClick={() => void loadForms(page + 1)}><ChevronRight size={15} /></button><button className="refresh-link" onClick={() => void loadForms()}>Tải lại</button></div></div>
+            <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border px-3 py-2 sm:px-5">
+              <span className="text-xs text-muted-foreground" aria-live="polite">
+                Trang <b>{page}</b> · Hiển thị <b>{filteredForms.length}</b> trong <b>{totalForms}</b> bộ đề
+              </span>
+              <Pagination aria-label="Phân trang bộ đề thi" className="mr-0 ml-auto w-auto">
+                <PaginationContent className="gap-1">
+                  <PaginationItem>
+                    <Button type="button" variant="outline" size="icon-sm" aria-label="Trang trước" disabled={page <= 1 || loading} onClick={() => void loadForms(page - 1)}>
+                      <ChevronLeft aria-hidden="true" />
+                    </Button>
+                  </PaginationItem>
+                  <PaginationItem>
+                    <span aria-current="page" className="flex h-7 min-w-7 items-center justify-center rounded-lg bg-accent px-1.5 text-xs font-semibold text-accent-foreground tabular-nums">
+                      {page}
+                    </span>
+                  </PaginationItem>
+                  <PaginationItem>
+                    <Button type="button" variant="outline" size="icon-sm" aria-label="Trang tiếp theo" disabled={page >= totalPages || loading} onClick={() => void loadForms(page + 1)}>
+                      <ChevronRight aria-hidden="true" />
+                    </Button>
+                  </PaginationItem>
+                  <PaginationItem>
+                    <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => void loadForms()}>
+                      Tải lại
+                    </Button>
+                  </PaginationItem>
+                </PaginationContent>
+              </Pagination>
+            </div>
           </section>
         </div>
       </main>
