@@ -13,6 +13,7 @@ export const partSkillLabels: Record<PartSkill, string> = {
   SPEAK: "Nói",
 };
 export type TemplateQuestionType = { code: string; name: string; status?: "DRAFT" | "ACTIVE" | "DISABLED"; version?: number; rubricPolicy?: "REQUIRED" | "NOT_REQUIRED" };
+export type ChildExecutionMode = "SEQUENTIAL" | "PARALLEL" | "FREE_ORDER";
 export type TemplateSection = {
   id: number;
   templatePartId: number;
@@ -22,10 +23,19 @@ export type TemplateSection = {
   instructions: string;
   prepTimeSec: number | null;
   timeLimitSec: number;
+  timeLimitMode?: "HARD_LIMIT" | "ESTIMATED";
+  executionMode?: ChildExecutionMode;
+  allowBackNavigation?: boolean;
+  selectionMode?: "FIXED" | "CANDIDATE_CHOICE" | "RANDOM_N";
+  selectionCount?: number | null;
   maxPoints: number;
   questionCount: number;
   allowedQuestionTypeCodes?: string[];
   questionTimeLimitsSec?: number[];
+  orderPolicy?: "FIXED";
+  navigationPolicy?: "FREE" | "LINEAR_REVISIT" | "NEXT_ONLY";
+  dependsOnTemplateSectionId?: number | null;
+  dependencyType?: "COMPLETE_BEFORE" | "ANSWER_BEFORE" | "UNLOCK_CONDITION" | "USE_PREVIOUS_RESPONSE" | null;
 };
 export type TemplatePart = {
   id: number;
@@ -36,6 +46,11 @@ export type TemplatePart = {
   description?: string | null;
   prepTimeSec: number | null;
   timeLimitSec: number;
+  timeLimitMode?: "HARD_LIMIT" | "ESTIMATED";
+  executionMode?: ChildExecutionMode;
+  allowBackNavigation?: boolean;
+  orderPolicy?: "FIXED";
+  navigationPolicy?: "FREE" | "LINEAR_REVISIT" | "NEXT_ONLY";
   weightPct: number;
   rawPoints: number;
   questionCount?: number;
@@ -60,6 +75,7 @@ export type ExamTemplate = {
   description: string | null;
   totalMinutes: number;
   testingMinutes: number;
+  prepTimeCountsTowardTestingMinutes?: boolean;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;

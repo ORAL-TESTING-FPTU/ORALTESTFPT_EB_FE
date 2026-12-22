@@ -53,10 +53,10 @@ export type BuilderDraft = {
 export type BuilderQuestionMap = Record<string, BuilderQuestion[]>;
 export type SectionContentMap = Record<string, string>;
 
-export type TemplateSnapshot = Pick<TemplateDetail, "id" | "code" | "name" | "description" | "totalMinutes" | "testingMinutes"> & {
+export type TemplateSnapshot = Pick<TemplateDetail, "id" | "code" | "name" | "description" | "totalMinutes" | "testingMinutes" | "prepTimeCountsTowardTestingMinutes"> & {
   subject: { code: string; name: string };
-  parts: Array<Pick<TemplatePart, "id" | "partNo" | "title" | "skill" | "description" | "prepTimeSec" | "timeLimitSec" | "weightPct" | "rawPoints" | "questionCount" | "questionTimeLimitsSec"> & {
-    sections: Array<Pick<TemplateSection, "id" | "code" | "orderNo" | "title" | "instructions" | "prepTimeSec" | "timeLimitSec" | "maxPoints" | "questionCount" | "questionTimeLimitsSec"> & {
+  parts: Array<Pick<TemplatePart, "id" | "partNo" | "title" | "skill" | "description" | "prepTimeSec" | "timeLimitSec" | "timeLimitMode" | "executionMode" | "allowBackNavigation" | "weightPct" | "rawPoints" | "questionCount" | "allowedQuestionTypeCodes" | "questionTimeLimitsSec"> & {
+    sections: Array<Pick<TemplateSection, "id" | "code" | "orderNo" | "title" | "instructions" | "prepTimeSec" | "timeLimitSec" | "timeLimitMode" | "executionMode" | "allowBackNavigation" | "selectionMode" | "selectionCount" | "maxPoints" | "questionCount" | "allowedQuestionTypeCodes" | "questionTimeLimitsSec"> & {
       content: string;
       questions: BuilderQuestion[];
     }>;
@@ -129,9 +129,13 @@ export function buildTemplateSnapshot(
       prepTimeSec: part.prepTimeSec,
       // Preserve the configured Part duration. The view derives the fallback from Sections when this is 0.
       timeLimitSec: Math.max(0, Number(part.timeLimitSec) || 0),
+      timeLimitMode: part.timeLimitMode ?? "HARD_LIMIT",
+      executionMode: part.executionMode ?? "FREE_ORDER",
+      allowBackNavigation: part.allowBackNavigation ?? true,
       weightPct: part.weightPct,
       rawPoints: part.rawPoints,
       questionCount: part.questionCount ?? 0,
+      allowedQuestionTypeCodes: part.allowedQuestionTypeCodes,
       questionTimeLimitsSec: part.questionTimeLimitsSec ?? [],
       sections: part.sections.map((section) => ({
         id: section.id,
@@ -141,8 +145,14 @@ export function buildTemplateSnapshot(
         instructions: section.instructions,
         prepTimeSec: section.prepTimeSec,
         timeLimitSec: section.timeLimitSec,
+        timeLimitMode: section.timeLimitMode ?? "HARD_LIMIT",
+        executionMode: section.executionMode ?? "FREE_ORDER",
+        allowBackNavigation: section.allowBackNavigation ?? true,
+        selectionMode: section.selectionMode ?? "FIXED",
+        selectionCount: section.selectionCount ?? null,
         maxPoints: section.maxPoints,
         questionCount: section.questionCount,
+        allowedQuestionTypeCodes: section.allowedQuestionTypeCodes,
         questionTimeLimitsSec: section.questionTimeLimitsSec ?? [],
         content: contentBySection[sectionDraftKey(section.id)] ?? "",
         questions: [],

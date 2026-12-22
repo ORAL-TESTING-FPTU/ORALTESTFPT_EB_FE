@@ -9,12 +9,13 @@ type Props = {
   questionTypeLabel: string;
   prompt: string;
   responseMode: CandidateResponseMode;
+  attachedText?: string;
   imageUrl?: string;
   audioUrl?: string;
   videoUrl?: string;
 };
 
-export default function QuestionCandidatePreview({ questionTypeLabel, prompt, responseMode, imageUrl, audioUrl, videoUrl }: Props) {
+export default function QuestionCandidatePreview({ questionTypeLabel, prompt, responseMode, attachedText, imageUrl, audioUrl, videoUrl }: Props) {
   const isAudio = responseMode === "AUDIO";
 
   return (
@@ -33,6 +34,7 @@ export default function QuestionCandidatePreview({ questionTypeLabel, prompt, re
         <p className={prompt.trim() ? styles.prompt : styles.placeholder}>
           {prompt.trim() || "Nội dung câu hỏi sẽ hiển thị ở đây sau khi bạn nhập."}
         </p>
+        {attachedText?.trim() && <p className={styles.prompt}>{attachedText.trim()}</p>}
         {(imageUrl || audioUrl || videoUrl) && <div className={styles.media}>
           {imageUrl && <img src={imageUrl} alt="Tư liệu hình ảnh đính kèm" />}
           {audioUrl && <audio controls preload="metadata" src={audioUrl} aria-label="Nghe tư liệu audio" />}

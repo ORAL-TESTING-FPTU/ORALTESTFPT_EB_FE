@@ -1,3 +1,5 @@
+import type { QuestionTypeDefinitionConfig } from "./question-engine";
+
 export type BuilderStimulus = {
   id: number;
   orderNo: number;
@@ -31,6 +33,7 @@ export type BuilderItem = {
   originType?: "LEGACY" | "FORM" | "QUESTION_BANK";
   sourceExamFormId?: number | null;
   sourceQuestionBankId?: number | null;
+  saveAsNewQuestion?: boolean;
   questionWorkflowStatus?: "DRAFT" | "SUBMITTED" | "APPROVED" | "REJECTED" | null;
   sectionId: number;
   hostStimulusId: number | null;
@@ -43,6 +46,12 @@ export type BuilderItem = {
   questionTypeVersionId?: string | null;
   questionFormatCode?: string | null;
   questionFormatVersion?: number | null;
+  questionFormatSnapshot?: {
+    engineDefinition?: { definition?: QuestionTypeDefinitionConfig };
+    questionType?: { definition?: QuestionTypeDefinitionConfig };
+    definition?: { fields?: Array<{ key: string; enabled: boolean; required?: boolean }> };
+  } | null;
+  authoringData?: Record<string, unknown> | null;
   responseMode: "SPEAK_ALOUD" | "WRITE";
   promptText: string | null;
   blankPrefix: string | null;
@@ -70,8 +79,14 @@ export type BuilderSection = {
   instructions: string;
   prepTimeSec: number | null;
   timeLimitSec: number;
+  timeLimitMode?: "HARD_LIMIT" | "ESTIMATED";
+  executionMode?: "SEQUENTIAL" | "PARALLEL" | "FREE_ORDER";
+  allowBackNavigation?: boolean;
+  selectionMode?: "FIXED" | "CANDIDATE_CHOICE" | "RANDOM_N";
+  selectionCount?: number | null;
   maxPoints: number | string;
   dependsOnSectionId: number | null;
+  dependencyType?: "COMPLETE_BEFORE" | "ANSWER_BEFORE" | "UNLOCK_CONDITION" | "USE_PREVIOUS_RESPONSE" | null;
   questionCount?: number;
   allowedQuestionFormats?: string[];
   allowedQuestionTypeCodes?: string[];
@@ -89,6 +104,9 @@ export type BuilderPart = {
   description: string | null;
   prepTimeSec: number | null;
   timeLimitSec: number;
+  timeLimitMode?: "HARD_LIMIT" | "ESTIMATED";
+  executionMode?: "SEQUENTIAL" | "PARALLEL" | "FREE_ORDER";
+  allowBackNavigation?: boolean;
   weightPct: number | string;
   rawPoints: number | string;
   questionCount?: number;

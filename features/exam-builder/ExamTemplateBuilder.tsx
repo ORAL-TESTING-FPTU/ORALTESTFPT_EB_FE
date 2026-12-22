@@ -117,20 +117,21 @@ function examTimeWarning(template: TemplateDetail) {
     : `Tổng thời lượng Part vượt khung giờ ${differenceMinutes} phút.`;
 }
 function prepAnswerTimeSummary(template: TemplateDetail) {
-  let seconds = 0;
+  let prepSeconds = 0;
+  let answerSeconds = 0;
   let unansweredTimeCount = 0;
   for (const part of template.parts) {
-    seconds += Math.max(0, Number(part.prepTimeSec) || 0);
+    prepSeconds += Math.max(0, Number(part.prepTimeSec) || 0);
     const nodes = part.sections.length ? part.sections : [part];
     for (const node of nodes) {
-      if (node !== part) seconds += Math.max(0, Number(node.prepTimeSec) || 0);
+      if (node !== part) prepSeconds += Math.max(0, Number(node.prepTimeSec) || 0);
       const count = safeQuestionCount(node.questionCount);
       const limits = questionTimeLimitsForCount(node.questionTimeLimitsSec, count);
-      seconds += limits.reduce((sum, limit) => sum + limit, 0);
+      answerSeconds += limits.reduce((sum, limit) => sum + limit, 0);
       unansweredTimeCount += limits.filter((limit) => limit <= 0).length;
     }
   }
-  return { seconds, unansweredTimeCount };
+  return { seconds: answerSeconds + (template.prepTimeCountsTowardTestingMinutes ? prepSeconds : 0), unansweredTimeCount };
 }
 function prepAnswerTimeWarning(template: TemplateDetail) {
   const target = Math.max(0, Number(template.testingMinutes) || 0) * 60;
@@ -177,7 +178,6 @@ function sectionTitleSuffix(code: string, title: string) {
   return withoutLabel.replace(new RegExp(`^${escapedCode}(?:\\s*[-–—:·]\\s*|\\s+)?`, "i"), "").trim() || withoutLabel;
 }
 const escapeHtml = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-const documentPrefix = (value: string) => `<span data-document-prefix="true" data-prefix-text="${escapeHtml(value)}">${escapeHtml(value)}</span>`;
 function documentEntity(type: string, id: string | number, content: string, options: { fieldKind?: string; subId?: string; locked?: boolean } = {}) {
   const attrs = [`data-exam-entity="true"`, `data-entity-type="${escapeHtml(type)}"`, `data-entity-id="${escapeHtml(String(id))}"`];
   if (options.fieldKind) attrs.push(`data-field-kind="${escapeHtml(options.fieldKind)}"`);
@@ -193,36 +193,98 @@ function allowedFormatsLabel(codes: string[] | undefined, formats: AllowedQuesti
   return codes.map((code) => labels.get(code) ?? code).join(", ");
 }
 
+
+
+type AssessmentMode = "editor" | "preview";
+type AssessmentSection = Pick<TemplateSection, "id" | "code" | "title" | "instructions" | "maxPoints" | "questionCount" | "allowedQuestionTypeCodes" | "prepTimeSec" | "questionTimeLimitsSec" | "timeLimitSec">;
+type AssessmentPart = Pick<TemplatePart, "id" | "partNo" | "title" | "description" | "skill" | "timeLimitSec" | "timeLimitMode" | "rawPoints" | "weightPct" | "questionCount" | "allowedQuestionTypeCodes" | "prepTimeSec" | "questionTimeLimitsSec"> & { sections: AssessmentSection[] };
+type Assessment = Pick<TemplateSnapshot, "id" | "name" | "code" | "description" | "testingMinutes" | "subject">;
+
+function assessmentStat(label: string, value: number | string, unit = "") {
+  return documentEntity("paper-stat", label,
+    `<p>${escapeHtml(label)}</p><p><strong>${escapeHtml(String(value))}</strong>${unit ? ` <span>${escapeHtml(unit)}</span>` : ""}</p>`);
+}
+
+function assessmentOverview(id: number, stats: string[], mode: AssessmentMode) {
+  return documentEntity("paper-overview", id, stats.join(""), { locked: mode === "editor" });
+}
+
+function assessmentMasthead(exam: Assessment, parts: AssessmentPart[], mode: AssessmentMode) {
+  const title = documentEntity("paper-identity", exam.id,
+    `<h1>${escapeHtml(exam.name)}</h1><p>${escapeHtml(exam.subject.code)} · ${escapeHtml(exam.code)}</p>`,
+    { locked: mode === "editor" });
+  const overview = assessmentOverview(exam.id, [
+    assessmentStat("Thời gian làm bài", exam.testingMinutes, "phút"),
+    assessmentStat("Tổng điểm", parts.reduce((total, part) => total + Number(part.rawPoints), 0), "điểm"),
+    assessmentStat("Số phần", parts.length),
+    assessmentStat("Số câu hỏi", parts.reduce((total, part) => total + partQuestionCount(part), 0)),
+  ], mode);
+  const description = exam.description?.trim()
+    ? documentEntity("paper-abstract", exam.id, `<p>${escapeHtml(exam.description)}</p>`, { locked: mode === "editor" })
+    : "";
+  return documentEntity("document-title", exam.id, title + overview + description);
+}
+
+function preparationAndResponse(entity: { prepTimeSec: number | null; questionTimeLimitsSec?: number[] }) {
+  const prep = Math.max(0, Number(entity.prepTimeSec) || 0);
+  const response = (entity.questionTimeLimitsSec ?? []).reduce((total, seconds) => total + Math.max(0, seconds), 0);
+  return prep + response > 0 ? `Chuẩn bị + trả lời: ${durationText(prep + response)}` : "";
+}
+
+function assessmentInstructions(id: number, kind: "part" | "section", content: string, mode: AssessmentMode) {
+  const visible = hasVisibleRichContent(content);
+  if (!visible && mode === "preview") return "";
+  const fieldKind = kind === "part" ? "part-description" : "section-instructions";
+  const label = documentEntity("paper-instructions-label", id, "<p>Instructions</p>", { locked: mode === "editor" });
+  const field = documentEntity("field", id, content || "<p></p>", { fieldKind });
+  return documentEntity("paper-instructions", id, label + field);
+}
+
+function assessmentPartLead(part: AssessmentPart, formats: AllowedQuestionType[], mode: AssessmentMode) {
+  const number = documentEntity("paper-part-number", part.id, `<p>Part</p><p><strong>${String(part.partNo).padStart(2, "0")}</strong></p>`,
+    { locked: mode === "editor" });
+  const title = documentEntity("field", part.id, `<h2>${escapeHtml(part.title)}</h2>`, { fieldKind: "part-title" });
+  const overview = assessmentOverview(part.id, [
+    assessmentStat("Thời lượng", Math.ceil(partTimeLimitSec(part) / 60), part.timeLimitMode === "ESTIMATED" ? "phút · ước tính" : "phút"),
+    assessmentStat("Tổng điểm", Number(part.rawPoints), "điểm"),
+    assessmentStat("Trọng số", `${Number(part.weightPct)}%`),
+    assessmentStat("Số câu", partQuestionCount(part)),
+  ], mode);
+  const details = [
+    !part.sections.length ? allowedFormatsLabel(part.allowedQuestionTypeCodes, formats) : "",
+    preparationAndResponse(part),
+  ].filter(Boolean);
+  const supporting = details.length
+    ? documentEntity("paper-support", part.id, `<p>${escapeHtml(details.join(" · "))}</p>`, { locked: mode === "editor" })
+    : "";
+  const instructions = assessmentInstructions(part.id, "part", part.description || "", mode);
+  return documentEntity("paper-part-lead", part.id, number + title + overview + supporting + instructions);
+}
+
+function assessmentSectionLead(part: AssessmentPart, section: AssessmentSection, formats: AllowedQuestionType[], mode: AssessmentMode) {
+  const title = documentEntity("field", section.id, `<h3>${escapeHtml(sectionTitleSuffix(section.code, section.title))}</h3>`, { fieldKind: "section-title" });
+  const code = documentEntity("paper-section-code", section.id, `<p>${escapeHtml(section.code)}</p>`, { locked: mode === "editor" });
+  const metrics = [
+    `<strong>${section.maxPoints}</strong> điểm`,
+    `<strong>${safeQuestionCount(section.questionCount)}</strong> câu`,
+    escapeHtml(allowedFormatsLabel(section.allowedQuestionTypeCodes, formats)),
+    !hasPartTimeOverride(part) ? durationText(section.timeLimitSec) : "",
+    preparationAndResponse(section),
+  ].filter(Boolean);
+  const summary = documentEntity("paper-summary", section.id, `<p>${metrics.join(" · ")}</p>`, { locked: mode === "editor" });
+  return documentEntity("paper-section-lead", section.id,
+    code + title + summary + assessmentInstructions(section.id, "section", section.instructions, mode));
+}
+
 function buildExamDocumentHtml(template: TemplateDetail, contentBySection: SectionContentMap, formats: AllowedQuestionType[]) {
-  const parts = [...template.parts].sort((a, b) => a.partNo - b.partNo).map((part) => {
-    const sections = sortSections(part.sections).map((section) => {
-      const key = sectionDraftKey(section.id);
-      const sectionTitle = sectionTitleSuffix(section.code, section.title);
-      const sectionPrefix = `${section.code}${sectionTitle ? " – " : " "}`;
-      const formatLabel = allowedFormatsLabel(section.allowedQuestionTypeCodes, formats);
-      const sectionPrepAnswerSec = Math.max(0, Number(section.prepTimeSec) || 0) + (section.questionTimeLimitsSec ?? []).reduce((sum, seconds) => sum + (seconds > 0 ? seconds : 0), 0);
-      return documentEntity("section", section.id, [
-        documentEntity("field", section.id, `<h2>${documentPrefix(sectionPrefix)}${escapeHtml(sectionTitle)}</h2>`, { fieldKind: "section-title" }),
-        documentEntity("meta", section.id, `<p>${hasPartTimeOverride(part) ? "" : `${Math.ceil(section.timeLimitSec / 60)} phút · `}${section.maxPoints} pts. · ${safeQuestionCount(section.questionCount)} câu${sectionPrepAnswerSec ? ` · Chuẩn bị + trả lời: ${durationText(sectionPrepAnswerSec)}` : ""} · Dạng: ${escapeHtml(formatLabel)}</p>`, { locked: true }),
-        ...(hasVisibleRichContent(section.instructions || "") ? [documentEntity("meta", section.id, "<p><strong>Instructions:</strong>&nbsp;</p>", { fieldKind: "section-instruction-label", locked: true })] : []),
-        documentEntity("field", section.id, section.instructions || "<p><br></p>", { fieldKind: "section-instructions" }),
-        documentEntity("field", section.id, contentBySection[key] || "<p></p>", { fieldKind: "section-content" }),
-      ].join(""));
-    }).join("");
-    const formatMeta = part.sections.length ? "" : ` · Dạng: ${escapeHtml(allowedFormatsLabel(part.allowedQuestionTypeCodes, formats))}`;
-    const partPrepAnswerSec = (part.prepTimeSec ?? 0) + (part.questionTimeLimitsSec ?? []).reduce((sum, seconds) => sum + (seconds > 0 ? seconds : 0), 0);
-    return documentEntity("part", part.id, [
-      documentEntity("field", part.id, `<h1>${documentPrefix(`Part ${part.partNo} – `)}${escapeHtml(part.title)}</h1>`, { fieldKind: "part-title" }),
-      documentEntity("meta", part.id, `<p>${Math.ceil(partTimeLimitSec(part) / 60)} phút · ${Number(part.rawPoints)} pts. · ${Number(part.weightPct)}% · ${partQuestionCount(part)} câu${formatMeta}${partPrepAnswerSec ? ` · Chuẩn bị + trả lời: ${durationText(partPrepAnswerSec)}` : ""}</p>`, { locked: true }),
-      ...(hasVisibleRichContent(part.description || "") ? [documentEntity("meta", part.id, "<p><strong>Instructions:</strong>&nbsp;</p>", { fieldKind: "part-instruction-label", locked: true })] : []),
-      documentEntity("field", part.id, part.description || "<p><br></p>", { fieldKind: "part-description" }),
-      sections,
-    ].join(""));
-  }).join("");
-  return [
-    documentEntity("document-title", template.id, `<h1>${escapeHtml(template.name)}</h1><p>${escapeHtml(template.subject.code)} · ${escapeHtml(template.code)} · ${template.testingMinutes} phút</p>`, { locked: true }),
-    parts,
-  ].join("");
+  const orderedParts = [...template.parts].sort((a, b) => a.partNo - b.partNo);
+  const parts = orderedParts.map((part) => {
+    const sections = sortSections(part.sections).map((section) => documentEntity("section", section.id,
+      assessmentSectionLead(part, section, formats, "editor") + documentEntity("field", section.id,
+        contentBySection[sectionDraftKey(section.id)] || "<p></p>", { fieldKind: "section-content" })));
+    return documentEntity("part", part.id, assessmentPartLead(part, formats, "editor") + sections.join(""));
+  });
+  return assessmentMasthead(template, orderedParts, "editor") + parts.join("");
 }
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -303,8 +365,8 @@ function ChoiceEditor({ question, onChange }: { question: BuilderQuestion; onCha
   </div>;
 }
 
-function Preview({ document, onClose }: {
-  document: TemplateSnapshot; onClose: () => void;
+function Preview({ document, onClose, formats }: {
+  document: TemplateSnapshot; onClose: () => void; formats: AllowedQuestionType[];
 }) {
   const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
   const [studentMode, setStudentMode] = useState(false);
@@ -313,7 +375,6 @@ function Preview({ document, onClose }: {
   const paperRef = useRef<HTMLDivElement>(null);
   const setAnswer = (id: string, value: string | string[]) => setAnswers((current) => ({ ...current, [id]: value }));
   const orderedParts = [...document.parts].sort((a, b) => a.partNo - b.partNo);
-  const questionCount = orderedParts.reduce((sum, part) => sum + partQuestionCount(part), 0);
   const exportPdf = async () => {
     if (!paperRef.current || exporting) return;
     setExporting(true);
@@ -321,13 +382,17 @@ function Preview({ document, onClose }: {
     try {
       const { default: html2pdf } = await import("html2pdf.js");
       const fileName = (document.name.trim() || "exam-template").replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-");
+      const paper = paperRef.current.cloneNode(true) as HTMLDivElement;
+      paper.classList.add(styles.pdfPaper);
+      const pagination = { pagebreak: { mode: ["css"], avoid: ['[data-entity-type$="-lead"]', '[data-entity-type="document-title"]'] } };
       await html2pdf().set({
-        margin: [12, 12, 14, 12],
+        ...pagination,
+        margin: [16, 16, 16, 16],
         filename: `${fileName}.pdf`,
         image: { type: "jpeg", quality: 0.98 },
         html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff", scrollY: 0 },
         jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
-      }).from(paperRef.current).save();
+      }).from(paper).save();
     } catch {
       setExportError("Không thể xuất PDF. Vui lòng thử lại.");
     } finally {
@@ -338,17 +403,16 @@ function Preview({ document, onClose }: {
     <section className={styles.previewModal} role="dialog" aria-modal="true" aria-label="Xem trước bài thi">
       <header className={styles.previewHeader}><div><span className={styles.previewBrand}><BookOpen size={16} />{studentMode ? "MÔ PHỎNG THÍ SINH" : "BẢN XEM TRƯỚC"}</span><h2>{document.name}</h2><p>{document.subject.code} · {document.testingMinutes} phút làm bài · {document.totalMinutes} phút trong khung giờ</p></div><div><button type="button" className={styles.secondaryButton} onClick={() => setStudentMode((current) => !current)}><Eye size={14} />{studentMode ? "Xem bản đề" : "Mô phỏng thí sinh"}</button><button type="button" className={styles.secondaryButton} onClick={() => void exportPdf()} disabled={exporting}><FileDown size={14} />{exporting ? "Đang xuất…" : "Xuất PDF"}</button><button type="button" className={styles.iconButton} aria-label="Đóng xem trước" onClick={onClose}><X size={17} /></button></div></header>
       <main className={styles.previewScroll}>
-        <div className={styles.previewPaper} ref={paperRef}>
-          <header className={styles.previewDocumentTitle}><span>{document.subject.code} · {document.code}</span><h1>{document.name}</h1><p>{document.description || "Đọc kỹ hướng dẫn của từng phần trước khi thực hiện."}</p><dl><div><dt>Thời gian làm bài</dt><dd>{document.testingMinutes} phút</dd></div><div><dt>Số phần</dt><dd>{orderedParts.length} phần</dd></div><div><dt>Số câu hỏi</dt><dd>{questionCount}</dd></div></dl></header>
+        <div className={`${styles.previewPaper} ${styles.assessmentPaper}`} ref={paperRef}>
+          <div dangerouslySetInnerHTML={{ __html: assessmentMasthead(document, orderedParts, "preview") }} />
           {orderedParts.map((part) => {
             const orderedSections = sortSections(part.sections);
-            return <section className={styles.previewPart} key={part.id}><header><span>Part {part.partNo}</span><h2>{part.title}</h2><p>{partSkillLabels[part.skill]} · {Math.ceil(partTimeLimitSec(part) / 60)} phút{part.prepTimeSec ? ` · ${part.prepTimeSec} giây chuẩn bị` : ""} · {Number(part.rawPoints)} pts. · {Number(part.weightPct)}% · {partQuestionCount(part)} câu</p></header>
-            {plainText(part.description ?? "") && <div className={styles.previewInstructions}><b>Instructions:&nbsp;</b><div dangerouslySetInnerHTML={{ __html: part.description ?? "" }} /></div>}
-            {orderedSections.map((section, sectionIndex) => {
+            return <section data-entity-type="part" key={part.id}>
+              <div dangerouslySetInnerHTML={{ __html: assessmentPartLead(part, formats, "preview") }} />
+              {orderedSections.map((section, sectionIndex) => {
                 const questionOffset = orderedSections.slice(0, sectionIndex).reduce((sum, earlier) => sum + safeQuestionCount(earlier.questionCount), 0);
-                const sectionTitle = sectionTitleSuffix(section.code, section.title);
-            return <article className={styles.previewSection} key={section.id}><header className={styles.previewSectionHeader}><h3>{section.code}{sectionTitle ? ` · ${sectionTitle}` : ""}</h3><span>{hasPartTimeOverride(part) ? "" : `${Math.ceil(section.timeLimitSec / 60)} phút · `}{section.maxPoints} điểm</span></header>
-                  {plainText(section.instructions) && <div className={styles.previewTaskInstruction}><b>Instructions:&nbsp;</b><div dangerouslySetInnerHTML={{ __html: section.instructions }} />{section.prepTimeSec ? <small>Thời gian chuẩn bị: {section.prepTimeSec} giây</small> : null}</div>}
+                return <article data-entity-type="section" key={section.id}>
+                  <div dangerouslySetInnerHTML={{ __html: assessmentSectionLead(part, section, formats, "preview") }} />
                   {hasVisibleRichContent(section.content) && <div className={styles.previewPassage} dangerouslySetInnerHTML={{ __html: section.content }} />}
                   {section.questions.map((question, index) => <div className={styles.previewQuestion} key={question.id}><div className={styles.previewQuestionHeading}><b>{questionOffset + index + 1}.</b><span>{question.points} điểm</span></div><div dangerouslySetInnerHTML={{ __html: question.prompt }} />
                 {question.type === "LISTENING" && question.answerConfiguration.mediaUrl && <audio className={styles.previewAudio} controls preload="none" src={question.answerConfiguration.mediaUrl}>Trình duyệt không hỗ trợ phát audio.</audio>}
@@ -360,7 +424,6 @@ function Preview({ document, onClose }: {
             })}
           </section>;
           })}
-          <div className={styles.previewFinish}><span>{studentMode ? "Đã đến cuối bài thi." : "Hết nội dung template."}</span></div>
         </div>
       </main>
       <footer className={styles.previewFooter}><span role={exportError ? "alert" : undefined}>{exportError || (studentMode ? "Mô phỏng thí sinh · câu trả lời không được lưu" : "Bản đề theo thứ tự Part và Section của template")}</span><button type="button" onClick={onClose}>Quay lại chỉnh sửa</button></footer>
@@ -434,15 +497,15 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
       for (const partId of partIds) {
         const part = current.parts.find((item) => item.id === partId);
         if (!part) continue;
-        tasks.push(apiFetch(`/api/v1/template-parts/${part.id}`, { method: "PATCH", body: JSON.stringify({ partNo: part.partNo, title: part.title, skill: part.skill, description: part.description ?? "", prepTimeSec: part.prepTimeSec ?? null, timeLimitSec: configuredPartTimeSec(part), weightPct: Number(part.weightPct), rawPoints: Number(part.rawPoints), ...(part.sections.length === 0 ? { questionCount: safeQuestionCount(part.questionCount), allowedQuestionTypeCodes: part.allowedQuestionTypeCodes ?? [], questionTimeLimitsSec: part.questionTimeLimitsSec ?? [] } : {}) }) }).then(() => dirtyParts.current.delete(partId)));
+        tasks.push(apiFetch(`/api/v1/template-parts/${part.id}`, { method: "PATCH", body: JSON.stringify({ partNo: part.partNo, title: part.title, skill: part.skill, description: part.description ?? "", prepTimeSec: part.prepTimeSec ?? null, timeLimitSec: configuredPartTimeSec(part), timeLimitMode: part.timeLimitMode ?? "HARD_LIMIT", executionMode: part.executionMode ?? "FREE_ORDER", allowBackNavigation: part.allowBackNavigation ?? true, weightPct: Number(part.weightPct), rawPoints: Number(part.rawPoints), ...(part.sections.length === 0 ? { questionCount: safeQuestionCount(part.questionCount), allowedQuestionTypeCodes: part.allowedQuestionTypeCodes ?? [], questionTimeLimitsSec: part.questionTimeLimitsSec ?? [] } : {}) }) }).then(() => dirtyParts.current.delete(partId)));
       }
       for (const sectionId of sectionIds) {
         const part = current.parts.find((item) => item.sections.some((section) => section.id === sectionId));
         const section = part?.sections.find((item) => item.id === sectionId);
         if (!part || !section) continue;
-        tasks.push(apiFetch(`/api/v1/template-sections/${section.id}`, { method: "PATCH", body: JSON.stringify({ code: section.code, orderNo: section.orderNo, title: section.title, instructions: section.instructions, prepTimeSec: section.prepTimeSec, timeLimitSec: section.timeLimitSec, maxPoints: Number(section.maxPoints), questionCount: section.questionCount, allowedQuestionTypeCodes: section.allowedQuestionTypeCodes ?? [], questionTimeLimitsSec: section.questionTimeLimitsSec ?? [] }) }).then(() => dirtySections.current.delete(sectionId)));
+        tasks.push(apiFetch(`/api/v1/template-sections/${section.id}`, { method: "PATCH", body: JSON.stringify({ code: section.code, orderNo: section.orderNo, title: section.title, instructions: section.instructions, prepTimeSec: section.prepTimeSec, timeLimitSec: section.timeLimitSec, timeLimitMode: section.timeLimitMode ?? "HARD_LIMIT", executionMode: section.executionMode ?? "FREE_ORDER", allowBackNavigation: section.allowBackNavigation ?? true, maxPoints: Number(section.maxPoints), questionCount: section.questionCount, allowedQuestionTypeCodes: section.allowedQuestionTypeCodes ?? [], questionTimeLimitsSec: section.questionTimeLimitsSec ?? [] }) }).then(() => dirtySections.current.delete(sectionId)));
       }
-      if (saveMeta) tasks.push(apiFetch(`/api/v1/templates/${current.id}`, { method: "PATCH", body: JSON.stringify({ code: current.code, name: current.name, description: current.description ?? "", totalMinutes: current.totalMinutes, testingMinutes: current.testingMinutes, isActive: current.isActive }) }).then(() => { metaDirty.current = false; }));
+      if (saveMeta) tasks.push(apiFetch(`/api/v1/templates/${current.id}`, { method: "PATCH", body: JSON.stringify({ code: current.code, name: current.name, description: current.description ?? "", totalMinutes: current.totalMinutes, testingMinutes: current.testingMinutes, prepTimeCountsTowardTestingMinutes: current.prepTimeCountsTowardTestingMinutes ?? false, isActive: current.isActive }) }).then(() => { metaDirty.current = false; }));
       await Promise.all(tasks);
       setSaveState("saved");
     } catch (cause) {
@@ -558,16 +621,13 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
     ? orderedSelectedSections.slice(0, orderedSelectedSections.findIndex((section) => section.id === selectedSection.id)).reduce((sum, section) => sum + (questionMap[sectionDraftKey(section.id)]?.length ?? 0), 0) + 1
     : 1;
   const documentHtml = useMemo(() => template ? buildExamDocumentHtml(template, sectionContent, allowedQuestionTypes) : "", [template, sectionContent, allowedQuestionTypes]);
+  const selectedDocumentType = selected.kind === "template" ? "document-title" : selected.kind;
+  const selectedDocumentId = selected.kind === "template" ? String(templateId) : selected.kind === "question" ? selected.questionId : String(selected.kind === "part" ? selected.partId : selected.sectionId);
   useEffect(() => {
-    if (selected.kind === "template") return;
-    const entityType = selected.kind === "question" ? "question" : selected.kind;
-    const entityId = selected.kind === "question" ? selected.questionId : String(selected.kind === "part" ? selected.partId : selected.sectionId);
     const root = document.querySelector<HTMLElement>(`[data-editor-id="exam-document-${templateId}"]`);
-    root?.querySelectorAll(".documentEntitySelected").forEach((element) => element.classList.remove("documentEntitySelected"));
-    const entity = Array.from(root?.querySelectorAll<HTMLElement>(`[data-entity-type="${entityType}"]`) ?? []).find((element) => element.dataset.entityId === entityId);
-    entity?.classList.add("documentEntitySelected");
-    entity?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [selected, templateId]);
+    const entity = root?.querySelector<HTMLElement>(`[data-entity-type="${selectedDocumentType}"][data-entity-id="${CSS.escape(selectedDocumentId)}"]`);
+    entity?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [selectedDocumentType, selectedDocumentId, templateId]);
   const validationIssues = useMemo(() => {
     const issues: Array<{ id: string; label: string; partId?: number; sectionId?: number }> = [];
     if (!template?.parts.length) issues.push({ id: "no-parts", label: "Thêm ít nhất một Part vào template." });
@@ -589,12 +649,16 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
 
   const updateTemplate = useCallback((patch: Partial<TemplateDetail>) => {
     const current = templateRef.current;
-    if (current && patch.testingMinutes !== undefined) {
+    if (current && patch.totalMinutes !== undefined) {
       const partTime = current.parts.reduce((sum, part) => sum + partTimeLimitSec(part), 0);
-      if (partTime > Math.max(0, Number(current.totalMinutes) || 0) * 60) {
+      if (partTime > Math.max(0, Number(patch.totalMinutes) || 0) * 60) {
         setError("Tổng thời lượng các Part không thể vượt khung giờ đã cấu hình.");
         return false;
       }
+    }
+    if (current && patch.testingMinutes !== undefined && Number(patch.testingMinutes) > Number(patch.totalMinutes ?? current.totalMinutes)) {
+      setError("Thời gian làm bài không thể vượt tổng thời lượng của đề.");
+      return false;
     }
     setError("");
     metaDirty.current = true;
@@ -740,6 +804,7 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
 
   const selectDocumentEntity = useCallback((entityType: string, entityId: string, fieldKind?: string) => {
     const id = Number(entityId);
+    if (entityType === "document-title") { setSelected({ kind: "template" }); return; }
     if (entityType === "part" || fieldKind === "part-title" || fieldKind === "part-description") {
       setSelected({ kind: "part", partId: id });
       return;
@@ -761,7 +826,7 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
     setError("");
     try {
       const partNo = Math.max(0, ...template.parts.map((item) => item.partNo)) + 1;
-      const part = await apiFetch<TemplatePartSaveResponse>(`/api/v1/templates/${template.id}/parts`, { method: "POST", body: JSON.stringify({ partNo, title: "New", skill: "VOCAB_GRAMMAR", description: "", prepTimeSec: null, timeLimitSec: 0, weightPct: 0, rawPoints: 0, questionCount: 0, allowedQuestionTypeCodes: [], questionTimeLimitsSec: [] }) });
+      const part = await apiFetch<TemplatePartSaveResponse>(`/api/v1/templates/${template.id}/parts`, { method: "POST", body: JSON.stringify({ partNo, title: "New", skill: "VOCAB_GRAMMAR", description: "", prepTimeSec: null, timeLimitSec: 0, executionMode: "FREE_ORDER", allowBackNavigation: true, weightPct: 0, rawPoints: 0, questionCount: 0, allowedQuestionTypeCodes: [], questionTimeLimitsSec: [] }) });
       setTemplate((current) => current ? { ...current, parts: [...current.parts, { ...part, questionCount: safeQuestionCount(part.questionCount), allowedQuestionTypeCodes: part.allowedQuestionTypeCodes ?? [], questionTimeLimitsSec: part.questionTimeLimitsSec ?? [], sections: part.sections ?? [] }] } : current);
       setSelected({ kind: "part", partId: part.id });
       setExpanded((current) => ({ ...current, [part.id]: true }));
@@ -772,7 +837,7 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
     setError("");
     const orderNo = Math.max(0, ...part.sections.map((section) => section.orderNo)) + 1;
     const sectionCode = `${part.partNo}.${orderNo}`;
-    const section = await apiFetch<TemplateSectionSaveResponse>(`/api/v1/template-parts/${part.id}/sections`, { method: "POST", body: JSON.stringify({ code: sectionCode, orderNo, title: "New", instructions: "", prepTimeSec: 0, timeLimitSec: 0, maxPoints: 0, questionCount: 0, allowedQuestionTypeCodes: [], questionTimeLimitsSec: [] }) }).catch((cause: unknown) => { setError(errorMessage(cause)); return null; });
+    const section = await apiFetch<TemplateSectionSaveResponse>(`/api/v1/template-parts/${part.id}/sections`, { method: "POST", body: JSON.stringify({ code: sectionCode, orderNo, title: "New", instructions: "", prepTimeSec: 0, timeLimitSec: 0, executionMode: "FREE_ORDER", allowBackNavigation: true, maxPoints: 0, questionCount: 0, allowedQuestionTypeCodes: [], questionTimeLimitsSec: [] }) }).catch((cause: unknown) => { setError(errorMessage(cause)); return null; });
     if (!section) return null;
     setTemplate((current) => current ? { ...current, parts: current.parts.map((item) => {
       if (item.id !== part.id) return item;
@@ -790,10 +855,10 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
     const createdParts: TemplatePart[] = [];
     try {
       for (const preset of pen401SampleStructure) {
-        const savedPart = await apiFetch<TemplatePartSaveResponse>(`/api/v1/templates/${template.id}/parts`, { method: "POST", body: JSON.stringify({ partNo: preset.partNo, title: preset.title, skill: preset.skill, description: preset.description ?? "", prepTimeSec: preset.prepTimeSec ?? null, timeLimitSec: preset.timeLimitSec, weightPct: preset.weightPct, rawPoints: preset.rawPoints }) });
+        const savedPart = await apiFetch<TemplatePartSaveResponse>(`/api/v1/templates/${template.id}/parts`, { method: "POST", body: JSON.stringify({ partNo: preset.partNo, title: preset.title, skill: preset.skill, description: preset.description ?? "", prepTimeSec: preset.prepTimeSec ?? null, timeLimitSec: preset.timeLimitSec, executionMode: "FREE_ORDER", allowBackNavigation: true, weightPct: preset.weightPct, rawPoints: preset.rawPoints }) });
         const sections: TemplateSection[] = [];
         for (const [index, sectionPreset] of preset.sections.entries()) {
-          const savedSection = await apiFetch<TemplateSectionSaveResponse>(`/api/v1/template-parts/${savedPart.id}/sections`, { method: "POST", body: JSON.stringify({ code: sectionPreset.code, orderNo: index + 1, title: sectionPreset.title, instructions: sectionPreset.instructions?.trim() ?? "", prepTimeSec: sectionPreset.prepTimeSec ?? null, timeLimitSec: sectionPreset.timeLimitSec, maxPoints: sectionPreset.maxPoints, questionCount: sectionPreset.questionCount ?? 0, allowedQuestionTypeCodes: [], questionTimeLimitsSec: [] }) });
+          const savedSection = await apiFetch<TemplateSectionSaveResponse>(`/api/v1/template-parts/${savedPart.id}/sections`, { method: "POST", body: JSON.stringify({ code: sectionPreset.code, orderNo: index + 1, title: sectionPreset.title, instructions: sectionPreset.instructions?.trim() ?? "", prepTimeSec: sectionPreset.prepTimeSec ?? null, timeLimitSec: sectionPreset.timeLimitSec, executionMode: "FREE_ORDER", allowBackNavigation: true, maxPoints: sectionPreset.maxPoints, questionCount: sectionPreset.questionCount ?? 0, allowedQuestionTypeCodes: [], questionTimeLimitsSec: [] }) });
           sections.push({ ...savedSection, allowedQuestionTypeCodes: savedSection.allowedQuestionTypeCodes ?? [], questionTimeLimitsSec: savedSection.questionTimeLimitsSec ?? [] });
         }
         const created = { ...savedPart, timeLimitSec: configuredPartTimeSec(savedPart), sections };
@@ -982,7 +1047,7 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
       </aside> : <button className={styles.reopenPanel} type="button" title="Mở cấu trúc đề thi" onClick={() => setLeftCollapsed(false)}><PanelLeftOpen size={15} /><span>Cấu trúc</span></button>}
 
       <section className={styles.documentPanel} aria-label="Tài liệu đề thi">
-        <RichTextEditor id={`exam-document-${template.id}`} value={documentHtml} onChange={syncDocumentText} onEntitySelect={selectDocumentEntity} documentMode editable={!readOnly} placeholder="Bắt đầu soạn đề…" />
+        <RichTextEditor id={`exam-document-${template.id}`} value={documentHtml} onChange={syncDocumentText} onEntitySelect={selectDocumentEntity} selectedDocumentEntity={{ type: selectedDocumentType, id: selectedDocumentId }} documentMode editable={!readOnly} placeholder="Bắt đầu soạn đề…" />
       </section>
 
       {!rightCollapsed ? <aside className={styles.inspectorPanel} aria-label="Thuộc tính">
@@ -990,7 +1055,7 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
         <div className={styles.inspectorScroll} inert={readOnly}>
           {selected.kind === "template" && <>
             <InspectorGroup title="Thông tin"><Field label="Tên template"><Input className="h-9 rounded-md px-2.5 text-xs" value={template.name} onChange={(event) => updateTemplate({ name: event.target.value })} /></Field><Field label="Mô tả"><Textarea className="min-h-20 rounded-md px-2.5 py-2 text-xs" rows={3} value={template.description ?? ""} onChange={(event) => updateTemplate({ description: event.target.value })} placeholder="Mục đích và phạm vi của đề…" /></Field></InspectorGroup>
-            <InspectorGroup title="Thời gian"><div className={styles.fieldGrid}><Field label="Khung giờ tổng (phút)"><NumberInput min="1" value={template.totalMinutes} onValueChange={(value) => updateTemplate({ totalMinutes: Number(value) })} /></Field><Field label="Chuẩn bị + trả lời (phút)" hint="Tổng thời gian tối đa cho các phần chuẩn bị và trả lời; thời lượng Part có thể gồm cả thời gian đệm."><NumberInput min="1" value={template.testingMinutes} onValueChange={(value) => updateTemplate({ testingMinutes: Number(value) })} /></Field></div></InspectorGroup>
+            <InspectorGroup title="Thời gian"><div className={styles.fieldGrid}><Field label="Khung giờ tổng (phút)"><NumberInput min="1" value={template.totalMinutes} onValueChange={(value) => updateTemplate({ totalMinutes: Number(value) })} /></Field><Field label="Thời gian làm bài (phút)" hint="Ngân sách dành cho timer trả lời. Thời gian chuẩn bị chỉ tính vào đây khi bật tùy chọn bên dưới."><NumberInput min="1" value={template.testingMinutes} onValueChange={(value) => updateTemplate({ testingMinutes: Number(value) })} /></Field></div><div className={styles.toggleField}><span><b>Tính thời gian chuẩn bị vào thời gian làm bài</b><small>Tắt: chuẩn bị chỉ tính trong khung giờ tổng.</small></span><Checkbox checked={template.prepTimeCountsTowardTestingMinutes ?? false} onCheckedChange={(checked) => updateTemplate({ prepTimeCountsTowardTestingMinutes: checked === true })} aria-label="Tính thời gian chuẩn bị vào thời gian làm bài" /></div></InspectorGroup>
             {examTimeWarning(template) && <p className={styles.allocationWarning}><AlertCircle size={13} />{examTimeWarning(template)}</p>}
             {prepAnswerTimeWarning(template) && <p className={styles.allocationWarning}><AlertCircle size={13} />{prepAnswerTimeWarning(template)}</p>}
             <div className={styles.toggleField}><span><b>Template đang hoạt động</b><small>Cho phép tạo bộ đề mới</small></span><Checkbox checked={template.isActive} onCheckedChange={(checked) => updateTemplate({ isActive: checked === true })} aria-label="Template đang hoạt động" /></div>
@@ -998,6 +1063,7 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
           {selected.kind === "part" && selectedPart && <>
             <InspectorGroup title="Nhận diện"><div className={styles.fieldGrid}><Field label="Mã Part"><Input className="h-9 rounded-md px-2.5 text-xs" value={`Part ${selectedPart.partNo}`} readOnly /></Field><Field label="Tên Part"><Input className="h-9 rounded-md px-2.5 text-xs" value={selectedPart.title} onChange={(event) => updatePart(selectedPart.id, { title: event.target.value })} /></Field></div></InspectorGroup>
             <InspectorGroup title="Hướng dẫn"><Field label="Instructions:"><Textarea className="min-h-24 rounded-md px-2.5 py-2 text-xs leading-relaxed" data-instruction-inspector spellCheck={false} rows={5} value={htmlToEditorText(selectedPart.description ?? "")} placeholder="Viết hướng dẫn cho Part…" onChange={(event) => updatePart(selectedPart.id, { description: editorTextToHtml(event.target.value) })} /></Field></InspectorGroup>
+            <InspectorGroup title="Cách thực hiện Section"><Field label="Thứ tự làm"><Select value={selectedPart.executionMode ?? "FREE_ORDER"} onValueChange={(value) => updatePart(selectedPart.id, { executionMode: value as NonNullable<TemplatePart["executionMode"]> })}><SelectTrigger className="h-9 w-full rounded-md text-xs"><SelectValue /></SelectTrigger><SelectContent align="start"><SelectItem value="SEQUENTIAL">Tuần tự theo thứ tự đã xếp</SelectItem><SelectItem value="PARALLEL">Chạy song song, timer cùng chạy</SelectItem><SelectItem value="FREE_ORDER">Tự do chọn Section tiếp theo</SelectItem></SelectContent></Select></Field><p className={styles.inspectorHint}>Tuần tự và tự do tính tổng timer các Section. Song song khởi chạy tất cả cùng lúc và tính theo Section lâu nhất.</p><Field label="Được quay lại Section trước"><Select value={(selectedPart.allowBackNavigation ?? true) ? "true" : "false"} onValueChange={(value) => updatePart(selectedPart.id, { allowBackNavigation: value === "true" })}><SelectTrigger className="h-9 w-full rounded-md text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="true">Có, được quay lại</SelectItem><SelectItem value="false">Không, chỉ đi tiếp</SelectItem></SelectContent></Select></Field></InspectorGroup>
             <InspectorGroup title="Cấu hình"><Field label="Kỹ năng"><Select value={selectedPart.skill} onValueChange={(value) => updatePart(selectedPart.id, { skill: value as PartSkill })}><SelectTrigger className="h-9 w-full rounded-md text-xs"><SelectValue /></SelectTrigger><SelectContent align="start" alignItemWithTrigger={false} className="max-w-[calc(100vw-24px)]">{skills.map((skill) => <SelectItem key={skill} value={skill}>{partSkillLabels[skill]}</SelectItem>)}</SelectContent></Select></Field>
             <Field label="Trọng số (%)"><NumberInput min="0" max="100" value={Number(selectedPart.weightPct)} onValueChange={(value) => updatePart(selectedPart.id, { weightPct: Number(value) })} /></Field>
             <Field label="Tổng điểm Part"><NumberInput min="0" step="0.5" value={Number(selectedPart.rawPoints)} onValueChange={(value) => updatePart(selectedPart.id, { rawPoints: Number(value) })} /></Field>
@@ -1010,11 +1076,21 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
               })}</fieldset></div>
             </div>}
             </InspectorGroup>
-            <InspectorGroup title="Thời gian"><Field label="Thời lượng Part (phút)" hint={selectedPart.sections.length ? "Ưu tiên thời lượng Part; nhập 0 để dùng tổng thời lượng Section." : undefined}><NumberInput min={0} step={1} value={Math.round(configuredPartTimeSec(selectedPart) / 60)} onValueChange={(value) => updatePart(selectedPart.id, { timeLimitSec: Number(value) * 60 })} /></Field><Field label="Chuẩn bị cho Part (giây)" hint="Thời gian này được tính trước khi bắt đầu Part."><NumberInput min="0" value={selectedPart.prepTimeSec ?? ""} emptyValueOnBlur={null} placeholder="Không giới hạn" onValueChange={(value) => updatePart(selectedPart.id, { prepTimeSec: value === "" ? null : Number(value) })} /></Field>{selectedPart.sections.length === 0 && <QuestionTimeLimitsEditor count={partQuestionCount(selectedPart)} values={selectedPart.questionTimeLimitsSec} onChange={(questionTimeLimitsSec) => updatePart(selectedPart.id, { questionTimeLimitsSec })} />}</InspectorGroup>
+            <InspectorGroup title="Thời gian"><Field label="Thời lượng Part (phút)" hint={selectedPart.sections.length ? "Ưu tiên thời lượng Part; nhập 0 để dùng tổng thời lượng Section." : undefined}><NumberInput min={0} step={1} value={Math.round(configuredPartTimeSec(selectedPart) / 60)} onValueChange={(value) => updatePart(selectedPart.id, { timeLimitSec: Number(value) * 60 })} /></Field><Field label="Cách áp dụng thời lượng"><Select value={selectedPart.timeLimitMode ?? "HARD_LIMIT"} onValueChange={(value) => updatePart(selectedPart.id, { timeLimitMode: value as NonNullable<TemplatePart["timeLimitMode"]> })}><SelectTrigger className="h-9 w-full rounded-md text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="HARD_LIMIT">Giới hạn bắt buộc</SelectItem><SelectItem value="ESTIMATED">Thời gian ước tính</SelectItem></SelectContent></Select></Field><Field label="Chuẩn bị cho Part (giây)" hint="Thời gian này được tính trước khi bắt đầu Part."><NumberInput min="0" value={selectedPart.prepTimeSec ?? ""} emptyValueOnBlur={null} placeholder="Không giới hạn" onValueChange={(value) => updatePart(selectedPart.id, { prepTimeSec: value === "" ? null : Number(value) })} /></Field>{selectedPart.sections.length === 0 && <QuestionTimeLimitsEditor count={partQuestionCount(selectedPart)} values={selectedPart.questionTimeLimitsSec} onChange={(questionTimeLimitsSec) => updatePart(selectedPart.id, { questionTimeLimitsSec })} />}</InspectorGroup>
           </>}
           {selected.kind === "section" && selectedSection && selectedPart && <>
+            <div className={styles.sectionInspectorIntro}><span className={styles.sectionInspectorNumber}>{selectedSection.code}</span><span className={styles.sectionInspectorTitle}><small>SECTION</small><b>{selectedSection.title}</b></span><span className={styles.sectionInspectorCount}>{safeQuestionCount(selectedSection.questionCount)} câu</span></div>
+            <InspectorGroup title="Cách thực hiện câu hỏi"><div className={styles.executionModeChoices} role="group" aria-label="Thứ tự làm câu">{([
+              { value: "SEQUENTIAL", title: "Tuần tự", detail: "Timer chạy lần lượt theo thứ tự câu." },
+              { value: "PARALLEL", title: "Song song", detail: "Timer chạy đồng thời; dùng câu lâu nhất." },
+              { value: "FREE_ORDER", title: "Tự do chọn câu", detail: "Đổi thứ tự câu; timer vẫn chạy nối tiếp." },
+            ] as const).map((option) => { const active = (selectedSection.executionMode ?? "FREE_ORDER") === option.value; return <button key={option.value} type="button" className={`${styles.executionModeChoice} ${active ? styles.executionModeChoiceActive : ""}`} aria-pressed={active} onClick={() => updateSection(selectedSection.id, { executionMode: option.value })}><span><b>{option.title}</b><small>{option.detail}</small></span>{active && <Check size={14} aria-hidden="true" />}</button>; })}</div><Field label="Quay lại câu trước"><div className={styles.navigationChoice} role="group" aria-label="Quay lại câu trước"><button type="button" aria-pressed={selectedSection.allowBackNavigation ?? true} onClick={() => updateSection(selectedSection.id, { allowBackNavigation: true })}>Cho phép</button><button type="button" aria-pressed={!(selectedSection.allowBackNavigation ?? true)} onClick={() => updateSection(selectedSection.id, { allowBackNavigation: false })}>Không cho phép</button></div></Field></InspectorGroup>
             <InspectorGroup title="Nhận diện"><div className={styles.fieldGrid}><Field label="Mã Section"><Input className="h-9 rounded-md px-2.5 text-xs" value={selectedSection.code} onChange={(event) => updateSection(selectedSection.id, { code: event.target.value.toUpperCase() })} /></Field><Field label="Tên Section"><Input className="h-9 rounded-md px-2.5 text-xs" value={selectedSection.title} onChange={(event) => updateSection(selectedSection.id, { title: event.target.value })} /></Field></div></InspectorGroup>
-            <InspectorGroup title="Hướng dẫn"><Field label="Instructions:"><Textarea className="min-h-24 rounded-md px-2.5 py-2 text-xs leading-relaxed" data-instruction-inspector spellCheck={false} rows={5} value={htmlToEditorText(selectedSection.instructions)} placeholder="Viết hướng dẫn cho Section…" onChange={(event) => updateSection(selectedSection.id, { instructions: editorTextToHtml(event.target.value) })} /></Field></InspectorGroup>
+            <InspectorGroup title="Hướng dẫn"><Field label="Nội dung hướng dẫn"><Textarea className="min-h-24 rounded-md px-2.5 py-2 text-xs leading-relaxed" data-instruction-inspector spellCheck={false} rows={5} value={htmlToEditorText(selectedSection.instructions)} placeholder="Viết hướng dẫn cho Section…" onChange={(event) => updateSection(selectedSection.id, { instructions: editorTextToHtml(event.target.value) })} /></Field></InspectorGroup>
+            <InspectorGroup title="Quan hệ thực thi"><Field label="Phụ thuộc vào Section"><Select value={selectedSection.dependsOnTemplateSectionId ? String(selectedSection.dependsOnTemplateSectionId) : "none"} onValueChange={(value) => updateSection(selectedSection.id, { dependsOnTemplateSectionId: value === "none" ? null : Number(value), dependencyType: value === "none" ? null : selectedSection.dependencyType ?? "COMPLETE_BEFORE" })}><SelectTrigger className="h-9 w-full rounded-md text-xs"><SelectValue /></SelectTrigger><SelectContent align="start"> <SelectItem value="none">Không phụ thuộc</SelectItem>{template.parts.flatMap((part) => part.sections).filter((section) => section.id !== selectedSection.id).map((section) => <SelectItem key={section.id} value={String(section.id)}>{section.code} · {section.title}</SelectItem>)}</SelectContent></Select></Field>
+              {selectedSection.dependsOnTemplateSectionId != null && <Field label="Ý nghĩa phụ thuộc"><Select value={selectedSection.dependencyType ?? "COMPLETE_BEFORE"} onValueChange={(value) => updateSection(selectedSection.id, { dependencyType: value as NonNullable<TemplateSection["dependencyType"]> })}><SelectTrigger className="h-9 w-full rounded-md text-xs"><SelectValue /></SelectTrigger><SelectContent align="start"><SelectItem value="COMPLETE_BEFORE">Hoàn thành trước</SelectItem><SelectItem value="ANSWER_BEFORE">Cần câu trả lời trước</SelectItem><SelectItem value="UNLOCK_CONDITION">Mở khóa theo điều kiện</SelectItem><SelectItem value="USE_PREVIOUS_RESPONSE">Dùng câu trả lời trước làm ngữ cảnh</SelectItem></SelectContent></Select></Field>}
+              <p className={styles.inspectorHint}>Chia sẻ cùng stimulus/case không phải dependency; giữ nó ở liên kết stimulus.</p>
+            </InspectorGroup>
             <InspectorGroup title="Cấu hình câu hỏi"><Field label="Số câu hỏi"><NumberInput min="0" step="1" value={safeQuestionCount(selectedSection.questionCount)} onValueChange={(value) => updateSection(selectedSection.id, { questionCount: safeQuestionCount(value) })} /></Field>
             <div className={styles.allowedFormatField}><span>Dạng câu hỏi được phép</span><small>Không chọn dạng nào thì cho phép tất cả.</small>
               <div className={styles.allowedFormatGroups}><fieldset><legend>Dạng đang hoạt động</legend>{allowedQuestionTypes.map((type) => {
@@ -1022,7 +1098,8 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
                 return <label key={type.code}><Checkbox checked={selectedFormats.includes(type.code)} onCheckedChange={(checked) => updateSection(selectedSection.id, { allowedQuestionTypeCodes: checked ? [...selectedFormats, type.code] : selectedFormats.filter((code) => code !== type.code) })} /><span>{type.label}</span></label>;
               })}</fieldset></div>
             </div></InspectorGroup>
-            <InspectorGroup title="Thời gian"><QuestionTimeLimitsEditor count={safeQuestionCount(selectedSection.questionCount)} values={selectedSection.questionTimeLimitsSec} onChange={(questionTimeLimitsSec) => updateSection(selectedSection.id, { questionTimeLimitsSec })} /><Field label="Thời gian Section (phút)" hint={hasPartTimeOverride(selectedPart) ? "Để 0 nếu Section không cần thời lượng riêng; Part vẫn áp dụng thời gian chung." : "Để 0 nếu Section không cần thời lượng riêng."}><NumberInput min="0" value={Math.round(selectedSection.timeLimitSec / 60)} onValueChange={(value) => updateSection(selectedSection.id, { timeLimitSec: Number(value) * 60 })} /></Field><Field label="Thời gian chuẩn bị (giây)"><NumberInput min="0" value={selectedSection.prepTimeSec ?? ""} emptyValueOnBlur={null} placeholder="Không giới hạn" onValueChange={(value) => updateSection(selectedSection.id, { prepTimeSec: value === "" ? null : Number(value) })} /></Field></InspectorGroup>
+            <InspectorGroup title="Thời gian"><QuestionTimeLimitsEditor count={safeQuestionCount(selectedSection.questionCount)} values={selectedSection.questionTimeLimitsSec} onChange={(questionTimeLimitsSec) => updateSection(selectedSection.id, { questionTimeLimitsSec })} /><Field label="Thời gian Section (phút)" hint={hasPartTimeOverride(selectedPart) ? "Để 0 nếu Section không cần thời lượng riêng; Part vẫn áp dụng thời gian chung." : "Để 0 nếu Section không cần thời lượng riêng."}><NumberInput min="0" value={Math.round(selectedSection.timeLimitSec / 60)} onValueChange={(value) => updateSection(selectedSection.id, { timeLimitSec: Number(value) * 60 })} /></Field><Field label="Cách áp dụng thời lượng"><Select value={selectedSection.timeLimitMode ?? "HARD_LIMIT"} onValueChange={(value) => updateSection(selectedSection.id, { timeLimitMode: value as NonNullable<TemplateSection["timeLimitMode"]> })}><SelectTrigger className="h-9 w-full rounded-md text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="HARD_LIMIT">Giới hạn bắt buộc</SelectItem><SelectItem value="ESTIMATED">Thời gian ước tính</SelectItem></SelectContent></Select></Field><Field label="Thời gian chuẩn bị (giây)"><NumberInput min="0" value={selectedSection.prepTimeSec ?? ""} emptyValueOnBlur={null} placeholder="Không giới hạn" onValueChange={(value) => updateSection(selectedSection.id, { prepTimeSec: value === "" ? null : Number(value) })} /></Field></InspectorGroup>
+            <InspectorGroup title="Chọn câu hỏi"><Field label="Chế độ chọn"><Select value={selectedSection.selectionMode ?? "FIXED"} onValueChange={(value) => updateSection(selectedSection.id, { selectionMode: value as NonNullable<TemplateSection["selectionMode"]>, selectionCount: value === "FIXED" ? null : Math.min(selectedSection.selectionCount ?? 1, Math.max(1, safeQuestionCount(selectedSection.questionCount))) })}><SelectTrigger className="h-9 w-full rounded-md text-xs"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="FIXED">Dùng tất cả câu</SelectItem><SelectItem value="CANDIDATE_CHOICE">Thí sinh chọn N câu</SelectItem><SelectItem value="RANDOM_N">Máy chọn ngẫu nhiên N câu</SelectItem></SelectContent></Select></Field>{(selectedSection.selectionMode ?? "FIXED") !== "FIXED" && <Field label="Số câu cần chọn (N)" hint="Điểm tối đa của Section phải bằng tổng điểm N câu được chọn. Mỗi câu là một đơn vị nguyên vẹn, giữ liên kết stimulus."><NumberInput min="1" max={Math.max(1, safeQuestionCount(selectedSection.questionCount))} value={selectedSection.selectionCount ?? 1} onValueChange={(value) => updateSection(selectedSection.id, { selectionCount: Number(value) })} /></Field>}</InspectorGroup>
             <InspectorGroup title="Điểm"><Field label="Điểm tối đa"><NumberInput min="0" step="0.5" value={Number(selectedSection.maxPoints)} onValueChange={(value) => updateSection(selectedSection.id, { maxPoints: Number(value) })} /></Field></InspectorGroup>
           </>}
           {selected.kind === "question" && selectedQuestion && selectedSection && <>
@@ -1061,6 +1138,6 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
       onCancel={() => setPendingStructureDelete(null)}
       onConfirm={() => void confirmStructureDelete()}
     />}
-    {preview && <Preview document={buildTemplateSnapshot(template, sectionContent)} onClose={() => setPreview(false)} />}
+    {preview && <Preview document={buildTemplateSnapshot(template, sectionContent)} formats={allowedQuestionTypes} onClose={() => setPreview(false)} />}
   </div>;
 }
