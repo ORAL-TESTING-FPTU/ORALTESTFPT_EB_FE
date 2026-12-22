@@ -333,10 +333,11 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
     && (previewQuestion.originType === "LEGACY"
       || (!previewQuestion.originType && !previewQuestion.isFromExam)
       || (previewQuestion.originType === "QUESTION_BANK" && previewQuestion.sourceQuestionBankId != null)));
-  const editingPassage = editingBankQuestion?.hostStimulusId
+  const editingHost = editingBankQuestion?.hostStimulusId
     ? template?.parts.flatMap((part) => part.sections).find((section) => section.id === editingBankQuestion.sectionId)
-      ?.stimuli.find((stimulus) => stimulus.id === editingBankQuestion.hostStimulusId && stimulus.type === "TEXT")
+      ?.stimuli.find((stimulus) => stimulus.id === editingBankQuestion.hostStimulusId)
     : undefined;
+  const editingPassage = editingHost?.type === "TEXT" ? editingHost : undefined;
 
   const passageUsedByOtherQuestions = Boolean(editingPassage && template?.parts.some((part) =>
     part.sections.some((section) => section.items.some((item) =>
@@ -955,7 +956,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
       />}
       {editingBankQuestion && <Portal><div className="modal-backdrop builder-preview-backdrop"><section className="question-modal builder-question-detail" role="dialog" aria-modal="true" aria-labelledby="bank-question-edit-title">
         <header className="modal-header"><div><h2 id="bank-question-edit-title">Sửa câu {editingBankQuestion.itemNo} trong đề</h2>{editingBankQuestion.sourceQuestionBankId != null && <p>Câu nguồn #{editingBankQuestion.sourceQuestionBankId}</p>}</div></header>
-        <ExamBankQuestionEditor item={editingBankQuestion} sharedPassage={editingPassage ?? undefined} passageUsedByOtherQuestions={passageUsedByOtherQuestions} onCancel={() => setEditingBankQuestion(null)} onSaved={() => {
+        <ExamBankQuestionEditor item={editingBankQuestion} courseCode={template?.courseCode ?? ""} hostStimulus={editingHost} passageUsedByOtherQuestions={passageUsedByOtherQuestions} onCancel={() => setEditingBankQuestion(null)} onSaved={() => {
           setEditingBankQuestion(null);
           setNotice("Đã lưu chỉnh sửa trong đề.");
           void loadTemplate({ quiet: true });
@@ -979,6 +980,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
             {previewStimuli.map((stimulus) => <article className="builder-question-detail-stimulus" key={stimulus.id}>
               <b>{stimulus.title || stimulus.type}</b>
               {stimulus.content && <p>{stimulus.content}</p>}
+              {stimulus.imageUrl && <img className="builder-question-detail-image" src={stimulus.imageUrl} alt={stimulus.title || "Hình ảnh đính kèm"} />}
               {stimulus.audioUrl && <audio controls preload="metadata" src={stimulus.audioUrl}>Trình duyệt không hỗ trợ audio.</audio>}
               {stimulus.audioScript && <details><summary>Kịch bản audio</summary><p>{stimulus.audioScript}</p></details>}
             </article>)}

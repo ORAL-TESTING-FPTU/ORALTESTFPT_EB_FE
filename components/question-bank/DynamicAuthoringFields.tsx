@@ -11,7 +11,7 @@ export function defaultAuthoringData(fields: QuestionAuthoringField[]): Record<s
   return Object.fromEntries(fields.map((field) => [field.key, field.defaultValue ?? (field.type === "BOOLEAN" ? false : field.type === "GROUP" ? defaultAuthoringData(field.children ?? []) : field.type === "REPEATABLE_GROUP" ? [] : "")]));
 }
 
-function shown(field: QuestionAuthoringField, values: Record<string, unknown>) {
+export function isAuthoringFieldVisible(field: QuestionAuthoringField, values: Record<string, unknown>) {
   return (field.displayConditions ?? []).every((condition) => condition.notEquals !== undefined ? values[condition.field] !== condition.notEquals : condition.equals === undefined || values[condition.field] === condition.equals);
 }
 
@@ -27,10 +27,11 @@ export default function DynamicAuthoringFields({ fields, value, onChange, level 
   const set = (key: string, next: unknown) => onChange({ ...value, [key]: next });
 
   return <div className={level ? "dynamic-field-children" : "dynamic-authoring-fields"}>
-    {[...fields].sort((a, b) => a.displayOrder - b.displayOrder).filter((field) => shown(field, value)).map((field) => {
+    {[...fields].sort((a, b) => a.displayOrder - b.displayOrder).filter((field) => isAuthoringFieldVisible(field, value)).map((field) => {
       const current = value[field.key];
       const fieldId = `${idPrefix}-${field.key}`;
       const descriptionId = `${fieldId}-description`;
+      const numberStep = field.key === "correctAnswer" || field.key === "tolerance" ? "any" : undefined;
 
       if (field.type === "GROUP") return <fieldset className="dynamic-field-group" key={field.key} aria-describedby={field.description ? descriptionId : undefined}>
         <legend>{field.label}{field.required ? " *" : ""}</legend>
@@ -44,7 +45,7 @@ export default function DynamicAuthoringFields({ fields, value, onChange, level 
         const max = Number(field.validation?.maxItems ?? 50);
         const constraintsId = `${fieldId}-constraints`;
 
-        return <fieldset className="dynamic-field-group" key={field.key} aria-describedby={[field.description ? descriptionId : null, constraintsId].filter(Boolean).join(" ")}>
+        return <fieldset className="dynamic-field-group" data-field-key={field.key} key={field.key} aria-describedby={[field.description ? descriptionId : null, constraintsId].filter(Boolean).join(" ")}>
           <legend>{field.label}{field.required ? " *" : ""}</legend>
           {field.description && <small id={descriptionId}>{field.description}</small>}
           {rows.map((row, index) => {
@@ -84,7 +85,7 @@ export default function DynamicAuthoringFields({ fields, value, onChange, level 
             ? <DropdownSelect value={currentValue} onChange={(next) => set(field.key, next)} options={[{ value: "", label: `Chọn ${field.label.toLocaleLowerCase("vi")}…` }, ...(field.options ?? [])]} ariaLabel={field.label} className="dropdown-field" />
             : field.type === "BOOLEAN"
               ? <span className="dynamic-checkbox"><input id={fieldId} type="checkbox" checked={Boolean(current)} onChange={(event) => set(field.key, event.target.checked)} aria-describedby={field.description ? descriptionId : undefined} /> Có</span>
-              : <input {...common} type={field.type === "NUMBER" ? "number" : "text"} min={typeof field.validation?.min === "number" ? field.validation.min : undefined} max={typeof field.validation?.max === "number" ? field.validation.max : undefined} />}
+              : <input {...common} type={field.type === "NUMBER" ? "number" : "text"} step={field.type === "NUMBER" ? numberStep : undefined} min={typeof field.validation?.min === "number" ? field.validation.min : undefined} max={typeof field.validation?.max === "number" ? field.validation.max : undefined} />}
         {field.description && <small id={descriptionId}>{field.description}</small>}
       </label>;
     })}
