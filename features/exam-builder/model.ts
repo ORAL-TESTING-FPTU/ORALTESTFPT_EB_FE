@@ -56,7 +56,7 @@ export type SectionContentMap = Record<string, string>;
 export type TemplateSnapshot = Pick<TemplateDetail, "id" | "code" | "name" | "description" | "totalMinutes" | "testingMinutes" | "prepTimeCountsTowardTestingMinutes"> & {
   subject: { code: string; name: string };
   parts: Array<Pick<TemplatePart, "id" | "partNo" | "title" | "skill" | "description" | "prepTimeSec" | "timeLimitSec" | "timeLimitMode" | "executionMode" | "allowBackNavigation" | "weightPct" | "rawPoints" | "questionCount" | "allowedQuestionTypeCodes" | "questionTimeLimitsSec"> & {
-    sections: Array<Pick<TemplateSection, "id" | "code" | "orderNo" | "title" | "instructions" | "prepTimeSec" | "timeLimitSec" | "timeLimitMode" | "executionMode" | "allowBackNavigation" | "selectionMode" | "selectionCount" | "maxPoints" | "questionCount" | "allowedQuestionTypeCodes" | "questionTimeLimitsSec"> & {
+    sections: Array<Pick<TemplateSection, "id" | "code" | "orderNo" | "title" | "instructions" | "prepTimeSec" | "timeLimitSec" | "timeLimitMode" | "executionMode" | "allowBackNavigation" | "selectionMode" | "selectionCount" | "dependsOnTemplateSectionId" | "dependencyType" | "maxPoints" | "questionCount" | "allowedQuestionTypeCodes" | "questionTimeLimitsSec"> & {
       content: string;
       questions: BuilderQuestion[];
     }>;
@@ -150,6 +150,8 @@ export function buildTemplateSnapshot(
         allowBackNavigation: section.allowBackNavigation ?? true,
         selectionMode: section.selectionMode ?? "FIXED",
         selectionCount: section.selectionCount ?? null,
+        dependsOnTemplateSectionId: section.dependsOnTemplateSectionId,
+        dependencyType: section.dependencyType,
         maxPoints: section.maxPoints,
         questionCount: section.questionCount,
         allowedQuestionTypeCodes: section.allowedQuestionTypeCodes,

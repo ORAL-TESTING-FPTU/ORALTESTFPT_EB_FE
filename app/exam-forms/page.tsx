@@ -18,6 +18,7 @@ import { Pagination, PaginationContent, PaginationItem } from "@/components/ui/p
 import { ApiError, apiFetch } from "@/lib/api";
 import type { Subject } from "@/lib/subjects";
 import type { ExamTemplate } from "@/lib/templates";
+import { weightToPoints } from "@/lib/exam-builder";
 import { sortSemestersNewestFirst, type AcademicSemester } from "@/lib/semesters";
 import { useGlobalSemesterSelection } from "@/lib/global-semester";
 import { clearSubjectWorkspaceCookie } from "@/lib/subject-workspace";
@@ -655,8 +656,8 @@ export default function ExamFormsPage() {
             {detail.parts.length ? <div className={modalStyles.partList}>{[...detail.parts].sort((a, b) => a.partNo - b.partNo).map((part) => <article className={modalStyles.detailPart} key={part.id}>
               <div className={modalStyles.detailPartHeading}>
                 <span className={modalStyles.partIndex}>{String(part.partNo).padStart(2, "0")}</span>
-                <div className={modalStyles.partCopy}><b>{part.title}</b><small>{examSkillLabels[part.skill] ?? part.skill} · {Math.round(part.timeLimitSec / 60)} phút · {part.sections.length} Section</small></div>
-                <span className={modalStyles.detailPoints}>{Number(part.rawPoints).toLocaleString("vi-VN")} điểm</span>
+                <div className={modalStyles.partCopy}><b>{part.title}</b><small>{examSkillLabels[part.skill] ?? part.skill} · {Math.round(part.timeLimitSec / 60)} phút · {part.sections.length} Section · {Number(part.rawPoints).toLocaleString("vi-VN")} điểm thô</small></div>
+                <span className={modalStyles.detailPoints}>{weightToPoints(part.weightPct).toLocaleString("vi-VN")} điểm</span>
               </div>
               {part.sections.length > 0 && <div className={modalStyles.detailSections}>{part.sections.map((section) => <div className={modalStyles.detailSectionRow} key={section.id}>
                 <span className={modalStyles.sectionCode}>{section.code}</span><span className={modalStyles.sectionName}>{section.title || "Chưa đặt tên"}</span><small>{section.items.length} câu</small>

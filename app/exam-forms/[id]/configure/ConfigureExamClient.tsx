@@ -24,6 +24,7 @@ import ExamBankQuestionEditor from "@/components/exam/ExamBankQuestionEditor";
 import IndependentQuestionBank from "@/components/question-bank/IndependentQuestionBank";
 import { isExamLocked, lifecycleErrors, lockedMessage } from "@/lib/exam-lifecycle";
 import type { BuilderAnswerKey, BuilderItem, BuilderPart, BuilderSection, BuilderStimulus, ExamBuilderList, ExamBuilderTemplate } from "@/lib/exam-builder";
+import { weightToPoints } from "@/lib/exam-builder";
 import type { AcademicSemester } from "@/lib/semesters";
 
 type SourceQuestion = { item: BuilderItem; section: BuilderSection; partId: number; partNo: number; partTitle: string; formTitle: string };
@@ -843,7 +844,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
                         <h2>{part.title}</h2>
                         <dl className={`${styles.paperStats} ${styles.partStats}`}>
                           <div><dt>Thời lượng</dt><dd>{Math.round(part.timeLimitSec / 60)} <small>phút</small></dd></div>
-                          <div><dt>Tổng điểm</dt><dd>{Number(part.rawPoints).toLocaleString("vi-VN")} <small>điểm</small></dd></div>
+                          <div><dt>Tổng điểm</dt><dd>{weightToPoints(part.weightPct).toLocaleString("vi-VN")} <small>điểm</small></dd></div>
                           <div><dt>Trọng số</dt><dd>{part.weightPct}%</dd></div>
                           <div><dt>Số câu</dt><dd>{part.questionCount ?? part.sections.reduce((sum, section) => sum + (section.questionCount ?? section.items.length), 0)}</dd></div>
                         </dl>

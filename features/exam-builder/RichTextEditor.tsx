@@ -91,6 +91,8 @@ const extensions = [
         fieldKind: { default: "", parseHTML: (element) => element.getAttribute("data-field-kind"), renderHTML: (attributes) => attributes.fieldKind ? { "data-field-kind": attributes.fieldKind } : {} },
         subId: { default: "", parseHTML: (element) => element.getAttribute("data-sub-id"), renderHTML: (attributes) => attributes.subId ? { "data-sub-id": attributes.subId } : {} },
         locked: { default: false, parseHTML: (element) => element.getAttribute("contenteditable") === "false", renderHTML: (attributes) => attributes.locked ? { contenteditable: "false" } : {} },
+        editField: { default: "", parseHTML: (element) => element.getAttribute("data-edit-field"), renderHTML: (attributes) => attributes.editField ? { "data-edit-field": attributes.editField } : {} },
+        editGroup: { default: "", parseHTML: (element) => element.getAttribute("data-edit-group"), renderHTML: (attributes) => attributes.editGroup ? { "data-edit-group": attributes.editGroup } : {} },
       };
     },
     parseHTML() { return [{ tag: 'div[data-exam-entity="true"]' }]; },
@@ -121,6 +123,7 @@ type Props = {
   onEditorFocus?: (editor: Editor) => void;
   selectedDocumentEntity?: DocumentEntity;
   onEntitySelect?: (entityType: string, entityId: string, fieldKind?: string) => void;
+  onEditRequest?: (request: { editField: string; editGroup: string; entityType: string; entityId: string }) => void;
 };
 
 function ToolButton({
@@ -225,7 +228,7 @@ export function RichTextToolbar({ editor, disabled = false }: { editor: Editor |
   );
 }
 
-export default function RichTextEditor({ id, value, onChange, compact = false, editable = true, placeholder, documentMode = false, sharedToolbar = false, editorLabel, onEditorFocus, onEntitySelect, selectedDocumentEntity }: Props) {
+export default function RichTextEditor({ id, value, onChange, compact = false, editable = true, placeholder, documentMode = false, sharedToolbar = false, editorLabel, onEditorFocus, onEntitySelect, onEditRequest, selectedDocumentEntity }: Props) {
   const onChangeRef = useRef(onChange);
   const [slashOpen, setSlashOpen] = useState(false);
   const [slashPosition, setSlashPosition] = useState<number | null>(null);
@@ -289,6 +292,17 @@ export default function RichTextEditor({ id, value, onChange, compact = false, e
   return (
     <div className={`${styles.richText} ${compact ? styles.richTextCompact : ""} ${editable ? "" : styles.richTextReadOnly} ${documentMode ? styles.documentRichText : ""}`} data-editor-id={id} onFocus={() => { if (editable) onEditorFocus?.(editor); }} onClick={(event) => {
       const target = event.target instanceof HTMLElement ? event.target : null;
+      const editAnchor = editable && documentMode ? target?.closest<HTMLElement>("[data-edit-field]") : null;
+      if (editAnchor && onEditRequest) {
+        const owner = editAnchor.closest<HTMLElement>('[data-entity-type="part"], [data-entity-type="section"], [data-entity-type="document-title"]');
+        editor.commands.blur();
+        onEditRequest({
+          editField: editAnchor.dataset.editField ?? "",
+          editGroup: editAnchor.dataset.editGroup ?? "",
+          entityType: owner?.dataset.entityType ?? "document-title",
+          entityId: owner?.dataset.entityId ?? "",
+        });
+      }
       const question = target?.closest<HTMLElement>('[data-entity-type="question"]');
       const section = target?.closest<HTMLElement>('[data-entity-type="section"]');
       const part = target?.closest<HTMLElement>('[data-entity-type="part"]');

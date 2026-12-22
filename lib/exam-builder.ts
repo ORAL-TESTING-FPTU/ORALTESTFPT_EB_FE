@@ -1,5 +1,12 @@
 import type { QuestionTypeDefinitionConfig } from "./question-engine";
 
+/** Final grading scale shared with the backend (src/lib/limits.ts FINAL_SCORE_SCALE). */
+export const FINAL_SCORE_SCALE = 10;
+export const WEIGHT_PCT_MAX = 100;
+/** Part weight percentage converted to points on the final scale (20% = 2 points). */
+export const weightToPoints = (weightPct: number | string): number => Math.round(((Number(weightPct) || 0) / WEIGHT_PCT_MAX) * FINAL_SCORE_SCALE * 100) / 100;
+export const totalWeightPct = (parts: Array<{ weightPct: number | string }>): number => Math.round(parts.reduce((sum, part) => sum + (Number(part.weightPct) || 0), 0) * 100) / 100;
+
 export type BuilderStimulus = {
   id: number;
   orderNo: number;
