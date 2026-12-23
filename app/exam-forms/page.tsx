@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
-  BookOpenCheck, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Copy, Eye, FileText,
+  BookOpenCheck, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Copy, Eye, FileText, LoaderCircle,
   Layers3, Plus, Search, Send, Settings2, Target, Trash2, Upload, X, Info,
 } from "lucide-react";
 import WorkspaceSidebar, { type WorkspaceAccount } from "@/components/WorkspaceSidebar";
@@ -423,14 +423,14 @@ export default function ExamFormsPage() {
           </section>
 
           <section className="question-panel exam-panel">
-            <div className="panel-heading"><div><div className="panel-title-line"><h2>{canReview ? "Bộ đề cần quản lý" : "Bộ đề của tôi"}</h2><span className="count-pill">{filteredForms.length}</span></div><p>{canReview ? "Xem bộ đề đã gửi trong các môn được phân công; duyệt để cấp phiên bản cho hệ thống thi." : "Theo dõi bộ đề theo học kỳ và gửi bản nháp cho quản lý duyệt khi đã hoàn tất."}</p></div><div className="exam-form-list-tools"><label className="table-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm mã đề hoặc tiêu đề..." /></label></div></div>
+            <div className="panel-heading"><div><div className="panel-title-line"><h2>{canReview ? "Bộ đề cần quản lý" : "Bộ đề của tôi"}</h2><span className="count-pill">{loading ? "…" : filteredForms.length}</span></div><p>{canReview ? "Xem bộ đề đã gửi trong các môn được phân công; duyệt để cấp phiên bản cho hệ thống thi." : "Theo dõi bộ đề theo học kỳ và gửi bản nháp cho quản lý duyệt khi đã hoàn tất."}</p></div><div className="exam-form-list-tools"><label className="table-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm mã đề hoặc tiêu đề..." /></label></div></div>
             <div className="section-tabs exam-review-tabs" aria-label="Lọc trạng thái bộ đề">
               {visibleStatusFilters.map(({ value, label }) => {
-                const count = value === "ALL" ? Object.values(statusCounts).reduce((sum, total) => sum + total, 0) : statusCounts[value];
+                const count = loading ? "…" : value === "ALL" ? Object.values(statusCounts).reduce((sum, total) => sum + total, 0) : statusCounts[value];
                 return <button key={value} type="button" aria-pressed={activeStatusFilter === value} className={activeStatusFilter === value ? "tab-active" : ""} onClick={() => { setStatusFilter(value); setPage(1); }}>{label}<span className="exam-review-count">{count}</span></button>;
               })}
             </div>
-            <div className="table-scroll"><table className="mobile-card-table exam-table"><thead><tr><th>MÃ BỘ ĐỀ</th><th>TÊN BỘ ĐỀ</th><th>TEMPLATE</th><th>HỌC KỲ</th><th>THỜI LƯỢNG</th><th>ĐIỂM</th><th>TRẠNG THÁI</th><th>CẤU TRÚC</th><th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>
+            <div className="table-scroll" aria-busy={loading}><table className="mobile-card-table exam-table"><thead><tr><th>MÃ BỘ ĐỀ</th><th>TÊN BỘ ĐỀ</th><th>TEMPLATE</th><th>HỌC KỲ</th><th>THỜI LƯỢNG</th><th>ĐIỂM</th><th>TRẠNG THÁI</th><th>CẤU TRÚC</th><th><span className="sr-only">Thao tác</span></th></tr></thead><tbody>
               {filteredForms.map((form) => <tr key={form.id}><td data-label="Mã bộ đề"><span className="exam-code">{form.formNo}</span><ExamFormSourceId form={form} onCopy={(row) => void copySourceId(row)} /></td><td data-label="Tên bộ đề"><button className="exam-title-link" onClick={() => router.push(`/exam-forms/${form.id}/configure`)} title="Cấu hình câu hỏi trong bộ đề">{form.title}</button></td><td data-label="Template">{form.template?<span className="exam-code">{form.template.code} · {form.template.name}</span>:<span className="management-muted">Không dùng</span>}</td><td data-label="Học kỳ"><span>{form.semester ? `${form.semester.name} (${form.semester.code})` : "Chưa gắn học kỳ"}</span></td><td data-label="Thời lượng"><div className="exam-cell-stack"><span>{form.totalMinutes} phút</span><small>{form.testingMinutes} phút làm bài</small></div></td><td data-label="Điểm"><div className="exam-cell-stack"><b>{Number(form.totalPoints).toLocaleString("vi-VN")}</b><small>điểm</small></div></td><td data-label="Trạng thái"><ExamStatusBadge status={form.status ?? "DRAFT"} approvedRevisionNo={form.approvedRevisionNo} /></td><td data-label="Cấu trúc"><div className="exam-structure-summary"><span className="exam-structure">{form._count?.parts ?? 0} phần</span><small>{form._count?.rules ?? 0} quy định</small></div></td><td data-label="Thao tác"><div className="row-actions exam-actions">{account?.role === "LECTURER" && (form.status ?? "DRAFT") === "DRAFT" && <button type="button" className="exam-review-action" disabled={transitioningFormId === form.id} onClick={() => void sendForReview(form)} title="Gửi bộ đề cho quản lý duyệt">{transitioningFormId === form.id ? <Clock3 size={14} className="exam-review-spinner" /> : <Send size={14} />}{transitioningFormId === form.id ? "Đang gửi" : "Gửi quản lý"}</button>}{canReview && (form.status ?? "DRAFT") === "SUBMITTED" && <button type="button" className="exam-review-action is-review" onClick={() => router.push(`/exam-forms/${form.id}/configure`)} title="Mở bộ đề để duyệt hoặc từ chối"><CheckCircle2 size={14} />Xem xét</button>}{account && <ExamExportMenu compact examFormId={form.id} formNo={form.formNo} role={account.role} approvedRevisionNo={form.approvedRevisionNo} />}<button aria-label={`Báo cáo CLO ${form.formNo}`} title="Báo cáo độ phủ CLO" onClick={() => router.push(`/exam-forms/${form.id}/coverage`)}><Target size={15} /></button><button aria-label={`Cấu hình ${form.formNo}`} title="Cấu hình template đề" onClick={() => router.push(`/exam-forms/${form.id}/configure`)}><Settings2 size={15} /></button><button aria-label={`Xem ${form.formNo}`} title="Xem cấu trúc" onClick={() => void openDetail(form)}><Eye size={15} /></button><button aria-label={`Sửa ${form.formNo}`} title="Sửa thông tin" onClick={() => { setSelectedCourseCode(form.courseCode); setFormNumberInput(formNumberFromCode(form.formNo)); setFormNoAvailability("checking"); setFormNoAvailabilityMessage("Đang kiểm tra mã bộ đề..."); setEditing(form); }}><FileText size={15} /></button><button aria-label={`Xóa ${form.formNo}`} title="Xóa bộ đề" onClick={() => setConfirmDeleteForm(form)}><Trash2 size={15} /></button></div></td></tr>)}
               {!loading && filteredForms.length === 0 && (
                 <tr>
@@ -455,11 +455,12 @@ export default function ExamFormsPage() {
                   </td>
                 </tr>
               )}
-              {loading && <tr><td colSpan={9}><div className="empty-state">Đang tải bộ đề từ backend...</div></td></tr>}
-            </tbody></table></div>
+            </tbody></table>
+              {loading && <div className="exam-table-loading" role="status"><LoaderCircle size={18} className="exam-table-loading-spinner" />Đang tải danh sách bộ đề...</div>}
+            </div>
             <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border px-3 py-2 sm:px-5">
               <span className="text-xs text-muted-foreground" aria-live="polite">
-                Trang <b>{page}</b> · Hiển thị <b>{filteredForms.length}</b> trong <b>{totalForms}</b> bộ đề
+                Trang <b>{page}</b> · Hiển thị <b>{loading ? "…" : filteredForms.length}</b> trong <b>{loading ? "…" : totalForms}</b> bộ đề
               </span>
               <Pagination aria-label="Phân trang bộ đề thi" className="mr-0 ml-auto w-auto">
                 <PaginationContent className="gap-1">

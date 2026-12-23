@@ -21,6 +21,7 @@ export type BuilderStimulus = {
   audioDurationSec: number | null;
   playCount: number | null;
   voices: string | null;
+  videoUrl?: string | null;
 };
 
 export type BuilderAnswerKey = {
@@ -128,7 +129,7 @@ export type ExamBuilderTemplate = {
   semesterId?: number | null;
   semester?: { id: number; code: string; name: string; academicYear?: string | null } | null;
   templateId?: number | null;
-  template?: { id: number; code: string; name: string } | null;
+  template?: { id: number; code: string; name: string; description?: string | null } | null;
   courseCode: string;
   formNo: string;
   title: string;

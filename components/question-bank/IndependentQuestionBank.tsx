@@ -19,7 +19,6 @@ import { useSubjectWorkspace } from "@/lib/subject-workspace";
 import type { Subject } from "@/lib/subjects";
 import type { QuestionFormatGroup, QuestionSkill } from "@/lib/question-formats";
 import { sortSemestersNewestFirst, type AcademicSemester } from "@/lib/semesters";
-import { useGlobalSemesterSelection } from "@/lib/global-semester";
 import { createSpeakingConfiguration, validateQuestionAuthoringFields, validateSpeakingConfiguration, type QuestionAuthoringField, type QuestionTypeDefinition, type QuestionTypeDefinitionConfig, type SpeakingPrompt, type SpeakingQuestionConfiguration } from "@/lib/question-engine";
 import type { CognitiveLevel, Difficulty, ItemType, SkillTag } from "@/lib/questions";
 import styles from "./IndependentQuestionBank.module.css";
@@ -181,8 +180,6 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
   const [lecturerViewMode, setLecturerViewMode] = useState<LecturerViewMode>("mine");
   const [pendingReviewCount, setPendingReviewCount] = useState(0);
   const [semesters, setSemesters] = useState<AcademicSemester[]>([]);
-  const [localSemesterFilter, setLocalSemesterFilter] = useState("CURRENT");
-  const [globalSemesterId] = useGlobalSemesterSelection();
   const [editor, setEditor] = useState<Editor>(null);
   const [detail, setDetail] = useState<BankQuestion | null>(null);
   const [rejecting, setRejecting] = useState<BankQuestion | null>(null);
@@ -218,23 +215,17 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
   const orderedSemesters = useMemo(() => sortSemestersNewestFirst(semesters.filter((semester) => semester.isActive)), [semesters]);
   const currentSemester = orderedSemesters.find((semester) => semester.isCurrent) ?? orderedSemesters[0] ?? null;
   const currentSemesterId = currentSemester?.id;
-  const globalSemesterFilter = globalSemesterId === "ALL" ? "ALL" : globalSemesterId && orderedSemesters.some((semester) => String(semester.id) === globalSemesterId) ? globalSemesterId : "CURRENT";
-  const semesterFilter = createFlow ? globalSemesterFilter : localSemesterFilter;
   const currentSubjectId = current?.id;
   useEffect(() => {
-    if (createOnly || !currentSubjectId || (role !== "ADMIN" && role !== "MANAGER") || (semesterFilter === "CURRENT" && !currentSemesterId)) return;
+    if (createOnly || !currentSubjectId || (role !== "ADMIN" && role !== "MANAGER")) return;
     let active = true;
     const params = new URLSearchParams({ subjectId: String(currentSubjectId), page: "1", limit: "1", workflowStatus: "SUBMITTED" });
-    if (semesterFilter !== "ALL") {
-      const semesterId = semesterFilter === "CURRENT" ? currentSemesterId : Number(semesterFilter);
-      if (semesterId) params.set("semesterId", String(semesterId));
-    }
     void apiFetch<BankResponse>("/api/v1/question-bank?" + params)
       .then((result) => { if (active) setPendingReviewCount(result.total); })
       .catch(() => { if (active) setPendingReviewCount(0); });
     return () => { active = false; };
-  }, [createOnly, currentSubjectId, role, semesterFilter, currentSemesterId]);
-  const selectedSemesterId = examSectionId ? String(examSemesterId ?? "") : semesterFilter === "ALL" || semesterFilter === "CURRENT" ? String(currentSemesterId ?? "") : semesterFilter;
+  }, [createOnly, currentSubjectId, role]);
+  const selectedSemesterId = examSectionId ? String(examSemesterId ?? "") : String(currentSemesterId ?? "");
   const inheritedCloIds = units.find((unit) => String(unit.id) === selectedUnitId)?.cloIds ?? [];
   const activeTypes = useMemo(() => questionTypes.filter((type) => type.status === "ACTIVE" && Boolean(type.implementationKey)), [questionTypes]);
   const allowedFormats = examTarget?.allowedFormats;
@@ -280,7 +271,6 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
   const load = useCallback(async () => {
     if (examTarget) { setLoading(false); return; }
     if (!current) { setRows([]); setTotal(0); setLoading(false); return; }
-    if (semesterFilter === "CURRENT" && !currentSemesterId) { setRows([]); setTotal(0); setLoading(false); return; }
     setLoading(true); setError("");
     try {
       const params = new URLSearchParams({ subjectId: String(current.id), page: String(page), limit: String(limit) });
@@ -289,18 +279,13 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
       if (format) params.set("questionTypeCode", format);
       if (workflowStatus) params.set("workflowStatus", workflowStatus);
       if (role === "ADMIN" || role === "MANAGER") params.set("archiveStatus", archiveStatus);
-      if (semesterFilter !== "ALL") {
-        const selectedFilterSemesterId = semesterFilter === "CURRENT" ? currentSemesterId : Number(semesterFilter);
-        if (selectedFilterSemesterId) params.set("semesterId", String(selectedFilterSemesterId));
-      }
       const result = await apiFetch<BankResponse>("/api/v1/question-bank?" + params);
       setRows(result.data); setTotal(result.total);
     } catch (cause) { setError(errText(cause)); }
     finally { setLoading(false); }
-  }, [examTarget, current, page, search, format, workflowStatus, archiveStatus, role, lecturerViewMode, semesterFilter, currentSemesterId]);
+  }, [examTarget, current, page, search, format, workflowStatus, archiveStatus, role, lecturerViewMode]);
 
   useEffect(() => { const timer = window.setTimeout(() => setSearch(query.trim()), 250); return () => window.clearTimeout(timer); }, [query]);
-  useEffect(() => { const timer = window.setTimeout(() => setPage(1), 0); return () => window.clearTimeout(timer); }, [semesterFilter]);
   useEffect(() => {
     if (!current) return;
     let active = true;
@@ -602,20 +587,12 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
         <label className={`table-search ${styles.search}`}><Search size={16} /><input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Tìm nội dung hoặc mã Q_123..." aria-label="Tìm câu hỏi hoặc mã Q_number" /></label>
      </div></header>
     {role === "LECTURER" && <div className={styles.lecturerViewModes} role="group" aria-label="Chế độ xem kho câu hỏi"><span className={styles.lecturerViewLabel}>Phạm vi xem</span><div className={styles.lecturerViewSwitch}><button type="button" aria-pressed={lecturerViewMode === "mine"} className={lecturerViewMode === "mine" ? styles.lecturerViewActive : ""} onClick={() => { setLecturerViewMode("mine"); setWorkflowStatus(""); setPage(1); }}>Câu hỏi của tôi</button><button type="button" aria-pressed={lecturerViewMode === "shared"} className={lecturerViewMode === "shared" ? styles.lecturerViewActive : ""} onClick={() => { setLecturerViewMode("shared"); setWorkflowStatus(""); setPage(1); }}>Kho chung <small>Đã duyệt</small></button></div></div>}
-    <div className={styles.semesterTabs} role="group" aria-label="Lọc câu hỏi theo học kỳ">
-      <button type="button" aria-pressed={semesterFilter === "ALL"} className={`${styles.semesterTab}${semesterFilter === "ALL" ? ` ${styles.semesterTabActive}` : ""}`} onClick={() => { setLocalSemesterFilter("ALL"); setFormat(""); setPage(1); }}>Tất cả học kỳ</button>
-      {orderedSemesters.map((semester) => {
-        const value = semester.id === currentSemesterId ? "CURRENT" : String(semester.id);
-        const selected = semesterFilter === value || (semesterFilter === "CURRENT" && semester.id === currentSemesterId);
-        return <button key={semester.id} type="button" aria-pressed={selected} className={`${styles.semesterTab}${selected ? ` ${styles.semesterTabActive}` : ""}`} onClick={() => { setLocalSemesterFilter(value);  setFormat(""); setPage(1); }}><span>{semester.name}</span><small>{semester.code}{semester.id === currentSemesterId ? " · Hiện tại" : ""}</small></button>;
-      })}
-    </div>
     <div className={styles.questionTypeTabs} role="group" aria-label="Question Type">
       <button type="button" aria-pressed={!format} className={`${styles.questionTypeTab}${!format ? ` ${styles.questionTypeTabActive}` : ""}`} onClick={() => { setFormat(""); setPage(1); }}>Tất cả loại câu hỏi</button>
       {activeTypes.map((type) => <button key={type.code} type="button" aria-pressed={format === type.code} className={`${styles.questionTypeTab}${format === type.code ? ` ${styles.questionTypeTabActive}` : ""}`} onClick={() => { setFormat(type.code); setPage(1); }}>{type.name}</button>)}
     </div>
     {loading ? <div className="builder-loading"><LoaderCircle size={19} />Đang tải kho câu hỏi…</div> : rows.length === 0 ? <div className="builder-empty"><FileQuestion size={23} /><b>{error ? "Không tải được dữ liệu" : role === "LECTURER" && lecturerViewMode === "shared" ? "Không tìm thấy câu hỏi phù hợp trong kho chung" : workflowStatus === "SUBMITTED" ? "Chưa có câu hỏi chờ duyệt" : "Kho môn học chưa có câu hỏi"}</b><span>{error || (role === "LECTURER" && lecturerViewMode === "shared" ? "Kho chung chỉ hiển thị câu hỏi đã được phê duyệt." : workflowStatus === "SUBMITTED" ? "Câu hỏi Giảng viên gửi duyệt sẽ xuất hiện tại đây." : "Tạo câu hỏi đầu tiên cho môn học này.")}</span></div> : <div className={styles.tableScroll}><table className={styles.questionTable}>
-      <thead><tr><th>Mã</th><th>Câu hỏi</th><th>Dạng câu hỏi</th><th>Độ khó</th><th>Mức độ tư duy</th><th>Unit</th><th>CLO</th><th>Trạng thái</th></tr></thead>
+      <thead><tr><th>Mã</th><th>Câu hỏi</th><th>Dạng câu hỏi</th><th>Độ khó</th><th>Mức độ tư duy</th><th>Unit</th><th>CLO</th><th>Người tạo</th><th>Trạng thái</th></tr></thead>
       <tbody>{rows.map((row) => {
         const formatLabel = questionTypes.find((type) => type.code === row.questionTypeCode)?.name ?? row.questionFormatSnapshot?.name ?? options.find((item) => item.value === row.questionFormatCode)?.label ?? row.questionFormatSnapshot?.label ?? row.questionFormatCode;
         const q = row.data.question;
@@ -631,6 +608,7 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
           <td><span className={`${styles.levelBadge} ${cognitiveTone(q.cognitiveLevel)}`}>{cognitiveLevelLabel(q.cognitiveLevel)}</span></td>
           <td className={styles.unitCell}>{unit ? "U" + unit.unitNo + " · " + unit.unitName : "—"}</td>
           <td><div className={styles.cloCell} title={questionClos.map((clo) => `${clo.code} · ${clo.name}`).join("\n")}>{questionClos.length ? <><span>{questionClos[0].code}</span>{questionClos.length > 1 && <span className={styles.cloMore}>+{questionClos.length - 1}</span>}</> : "—"}</div></td>
+          <td className={styles.creatorCell}><span title={row.createdBy?.fullName ?? undefined}>{row.createdBy?.fullName ?? "Không rõ"}</span>{row.createdBy?.email && <small title={row.createdBy.email}>{row.createdBy.email}</small>}</td>
           <td><span className={`${styles.statusBadge} ${styles["workflow" + (row.workflowStatus ?? "APPROVED")]}`} title={row.rejectionReason ?? undefined}><i />{workflowStatusLabels[row.workflowStatus ?? "APPROVED"]}{row.rejectionReason ? " · Lý do" : ""}</span></td>
         </tr>;
       })}</tbody>
@@ -639,7 +617,7 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
     </section>}
     {detail && detailQuestion && <Portal><div className={`modal-backdrop ${styles.questionDetailBackdrop}`} onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setDetail(null); }}><section className={styles.questionDetailDrawer} role="dialog" aria-modal="true" aria-labelledby="question-detail-title"><header className={styles.questionDetailHeader}><div><span className="modal-kicker">{current?.code ?? "KHO CÂU HỎI"} · CÂU HỎI #{detail.id}</span><h2 id="question-detail-title">Chi tiết câu hỏi</h2><span className={`${styles.statusBadge} ${styles["workflow" + detail.workflowStatus]}`}><i />{workflowStatusLabels[detail.workflowStatus]}</span></div><button type="button" className="icon-button" onClick={() => setDetail(null)} aria-label="Đóng chi tiết"><X size={18} /></button></header><div className={styles.questionDetailTimes}><span><Clock3 size={12} /><b>Được tạo</b><time dateTime={detail.createdAt}>{formatQuestionTimestamp(detail.createdAt)}</time></span><span><Clock3 size={12} /><b>Chỉnh sửa gần nhất</b><time dateTime={detail.updatedAt}>{formatQuestionTimestamp(detail.updatedAt)}</time></span></div><div className={styles.questionDetailContent}><section><h3>Nội dung câu hỏi</h3><QuestionCandidatePreview questionTypeLabel={detail.questionFormatSnapshot?.name ?? detail.questionFormatSnapshot?.label ?? detail.questionFormatCode} prompt={detail.promptText ?? detailQuestion.promptText ?? ""} responseMode={audioResponseModes.has(detailQuestion.responseMode) ? "AUDIO" : "TEXT"} attachedText={typeof detailTextAttachment === "string" ? detailTextAttachment : undefined} imageUrl={detailImageUrl || undefined} audioUrl={detailAudioUrl || undefined} videoUrl={detailVideoUrl} /></section><section><h3>Thông tin</h3><dl className={styles.questionDetailMeta}><div><dt>Dạng câu hỏi</dt><dd>{detail.questionFormatSnapshot?.name ?? detail.questionFormatSnapshot?.label ?? detail.questionFormatCode}</dd></div><div><dt>Loại</dt><dd>{types.find((item) => item.value === detailQuestion.type)?.label ?? detailQuestion.type}</dd></div><div><dt>Độ khó</dt><dd>{difficultyLabel(detailQuestion.difficulty)}</dd></div><div><dt>Mức độ tư duy</dt><dd>{cognitiveLevelLabel(detailQuestion.cognitiveLevel)}</dd></div><div><dt>Kỹ năng</dt><dd>{detailQuestion.skillTag ?? detail.skillTag ?? "—"}</dd></div><div><dt>Học kỳ</dt><dd>{detail.semester ? `${detail.semester.name} (${detail.semester.code})` : "Chưa gắn kỳ"}</dd></div><div><dt>Unit</dt><dd>{units.find((item) => item.id === detailQuestion.unitId)?.unitName ?? "—"}</dd></div><div><dt>CLO</dt><dd>{detailClos.map((clo) => clo.code).join(", ") || "—"}</dd></div><div><dt>Điểm tối đa</dt><dd>{detailQuestion.maxPoints}</dd></div></dl></section>{detail.data.answerKeys.length > 0 && <section><h3>Đáp án và hướng dẫn chấm</h3><div className={styles.questionDetailAnswers}>{detail.data.answerKeys.map((answer, index) => <article key={index}><b>Đáp án {index + 1}</b><p>{answer.fullMarkAnswer || "Chưa có đáp án mẫu."}</p>{answer.acceptedVariants?.length ? <small>Đáp án tương đương: {answer.acceptedVariants.join(" · ")}</small> : null}{answer.notes && <small>{answer.notes}</small>}</article>)}</div></section>}</div>{(role === "ADMIN" || role === "MANAGER") && <section className={styles.questionArchivePanel}><div><b>{detail.archivedAt ? "Câu hỏi đang được archive" : "Trạng thái lưu trữ"}</b><small>{detail.archivedAt ? "Câu hỏi đã ẩn khỏi Giảng viên và không thể thêm vào đề mới." : "Archive sẽ ẩn câu hỏi khỏi Giảng viên và danh sách chọn vào đề mới."}</small></div><button type="button" className="secondary-button" onClick={() => void archiveAction(detail)} disabled={busy}>{detail.archivedAt ? "Khôi phục câu hỏi" : "Archive câu hỏi"}</button></section>}<footer className={styles.questionDetailFooter}><button type="button" className="secondary-button" onClick={() => setDetail(null)} disabled={busy}>Đóng</button>{(role === "ADMIN" || role === "MANAGER") && detail.workflowStatus === "SUBMITTED" ? <><button type="button" className="secondary-button" onClick={() => { setRejecting(detail); setRejectionReason(""); setError(""); }} disabled={busy}>Từ chối</button><button type="button" className="primary-button" onClick={() => void reviewAction(detail, "approve")} disabled={busy}>{busy ? <><LoaderCircle size={14} /> Đang xử lý</> : <><Check size={14} /> Phê duyệt</>}</button></> : <>{detail.workflowStatus !== "SUBMITTED" && canEditDetail && <button type="button" className="secondary-button" onClick={() => { setDetail(null); startEdit(detail); }} disabled={busy}><Pencil size={14} /> Chỉnh sửa</button>}{canEditDetail && detail.workflowStatus === "DRAFT" && <button type="button" className="secondary-button" onClick={() => void reviewAction(detail, "submit")} disabled={busy}><ClipboardCheck size={14} /> Gửi duyệt</button>}{canEditDetail && (detail.workflowStatus === "DRAFT" || detail.workflowStatus === "REJECTED") && <button type="button" className={`secondary-button ${styles.questionDetailDelete}`} onClick={() => void remove(detail)} disabled={busy}><Trash2 size={14} /> Xóa</button>}</>}</footer></section></div></Portal>}
     {rejecting && <Portal><div className={`modal-backdrop ${styles.rejectDialogBackdrop}`} onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setRejecting(null); }}><section className={styles.rejectDialog} role="alertdialog" aria-modal="true" aria-labelledby="reject-question-title" aria-describedby="reject-question-description"><header><div><span className="modal-kicker">XÁC NHẬN TỪ CHỐI</span><h2 id="reject-question-title">Từ chối câu hỏi #{rejecting.id}?</h2></div><button type="button" className="icon-button" aria-label="Đóng" onClick={() => setRejecting(null)} disabled={busy}><X size={17} /></button></header><p id="reject-question-description">Câu hỏi sẽ được chuyển về trạng thái bị từ chối. Bạn có thể ghi lý do để người tạo biết cần chỉnh sửa nội dung nào.</p><label>Lý do từ chối <span>(không bắt buộc)</span><textarea rows={4} maxLength={1000} value={rejectionReason} onChange={(event) => setRejectionReason(event.target.value)} placeholder="Nhập lý do từ chối..." autoFocus /></label>{error && <div className="api-error" role="alert">{error}</div>}<footer><button type="button" className="secondary-button" onClick={() => setRejecting(null)} disabled={busy}>Hủy</button><button type="button" className={`secondary-button ${styles.rejectConfirmButton}`} disabled={busy} onClick={async () => { if (await reviewAction(rejecting, "reject", rejectionReason)) { setRejecting(null); setRejectionReason(""); } }}>{busy ? <><LoaderCircle size={14} /> Đang xử lý</> : "Xác nhận từ chối"}</button></footer></section></div></Portal>}
-    {editor && <Portal inline={standaloneCreatePage}><div className={`${standaloneCreatePage ? "" : "modal-backdrop"} ${styles.editDrawerBackdrop} ${standaloneCreatePage ? styles.createPageBackdrop : ""} ${!standaloneCreatePage ? styles.createDialogBackdrop : ""}`} onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) { if (createFlow) closeCreateFlow(); else setEditor(null); } }}><section className={`question-modal ${styles.editDrawer} ${createFlow ? styles.createPageDialog : ""} ${createDialog ? styles.createQuestionDialog : ""} ${!createFlow && !standaloneCreatePage ? styles.editQuestionDialog : ""}`} role="dialog" aria-modal="true" aria-labelledby="bank-editor-title"><header className={`modal-header ${styles.editDrawerHeader}`}><div><h2 id="bank-editor-title">{editor === "new" ? "Tạo câu hỏi" : "Cập nhật câu hỏi"}</h2>{editor !== "new" && <p>Câu hỏi #{editor.id}</p>}</div><button className="icon-button" onClick={() => createFlow ? closeCreateFlow() : setEditor(null)} disabled={busy} aria-label="Đóng"><X size={17} /></button></header>
+    {editor && <Portal inline={standaloneCreatePage}><div className={`${standaloneCreatePage ? "" : "modal-backdrop"} ${styles.editDrawerBackdrop} ${standaloneCreatePage ? styles.createPageBackdrop : ""} ${!standaloneCreatePage ? styles.createDialogBackdrop : ""}`} onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) { if (createFlow) closeCreateFlow(); else setEditor(null); } }}><section className={`question-modal ${styles.editDrawer} ${createFlow ? styles.createPageDialog : ""} ${createDialog ? styles.createQuestionDialog : ""} ${!createFlow && !standaloneCreatePage ? styles.editQuestionDialog : ""}`} role="dialog" aria-modal="true" aria-labelledby="bank-editor-title"><header className={`modal-header ${styles.editDrawerHeader}`}><div><h2 id="bank-editor-title">{editor === "new" ? "Tạo câu hỏi" : "Cập nhật câu hỏi"}</h2>{editor === "new" ? <p>{current?.code ? `${current.code} · ` : ""}Tạo nội dung, phân loại và thiết lập chấm điểm cho câu hỏi.</p> : <p>Câu hỏi #{editor.id}</p>}</div><button className="icon-button" onClick={() => createFlow ? closeCreateFlow() : setEditor(null)} disabled={busy} aria-label="Đóng"><X size={17} /></button></header>
       {error && <div className={`api-error ${editor !== "new" ? styles.editDrawerError : ""}`} role="alert">{error}</div>}
       {!createFlow && <nav className={styles.editTabs} role="tablist" aria-label="Nhóm thông tin câu hỏi">
         <button type="button" role="tab" aria-selected={editTab === "content"} className={editTab === "content" ? styles.editTabActive : ""} onClick={() => setEditTab("content")}><FileQuestion size={15} /><span>Nội dung</span></button>
@@ -649,6 +627,7 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
       </nav>}
     <form id={createFlow ? "question-create-form" : undefined} className={`form-grid ${styles.editDrawerForm}`} onSubmit={handleFormSubmit}>
         <div className={`form-full ${styles.editTabPanel} ${styles.editContentPanel}`} role={createFlow ? undefined : "tabpanel"} hidden={!createFlow && editTab !== "content"}>
+        {createFlow && <div className={`form-full ${styles.formSectionHeading}`}><h3>Nội dung câu hỏi</h3><p>Chọn dạng câu hỏi rồi nhập nội dung hiển thị cho thí sinh.</p></div>}
         {editor !== "new" && <label>Học kỳ<input className={styles.readOnlyField} readOnly aria-readonly="true" value={editor.semester ? `${editor.semester.name} (${editor.semester.code})` : "Chưa gắn kỳ (dữ liệu cũ)"} /></label>}
         {editor === "new" ? <label className={!configMode && responseModeChoices.length > 1 ? undefined : "form-full"}>Dạng câu hỏi<DropdownSelect ariaLabel="Dạng câu hỏi" value={configMode ? `config:${questionConfigurationId}` : formatCode} onChange={(value) => value.startsWith("config:") ? changeConfiguration(value.slice("config:".length)) : changeFormat(value)} options={[
           ...authorableTypes.map((type) => ({ value: type.code, label: `${type.name} · ${type.code}` })),
