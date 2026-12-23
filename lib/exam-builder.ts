@@ -1,4 +1,5 @@
 import type { QuestionTypeDefinitionConfig } from "./question-engine";
+import type { AudioPlaybackPolicy } from "./templates";
 
 /** Final grading scale shared with the backend (src/lib/limits.ts FINAL_SCORE_SCALE). */
 export const FINAL_SCORE_SCALE = 10;
@@ -11,6 +12,7 @@ export type BuilderStimulus = {
   id: number;
   orderNo: number;
   type: "TEXT" | "NOTICE" | "AUDIO" | "IMAGE" | "VIDEO" | "ROLE_CARD" | "WRITING_PROMPT";
+  originType?: string | null;
   title: string | null;
   content: string | null;
   imageUrl?: string | null;
@@ -79,7 +81,7 @@ export type BuilderItem = {
   stimuli: Array<{ stimulusId: number; stimulus: BuilderStimulus }>;
 };
 
-export type BuilderSection = {
+export type BuilderSection = AudioPlaybackPolicy & {
   id: number;
   templateSectionId?: number | null;
   code: string;
@@ -105,7 +107,7 @@ export type BuilderSection = {
   prompts: Array<{ id: number }>;
 };
 
-export type BuilderPart = {
+export type BuilderPart = AudioPlaybackPolicy & {
   id: number;
   partNo: number;
   title: string;

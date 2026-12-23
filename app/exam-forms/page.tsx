@@ -1,12 +1,13 @@
 "use client";
 import Portal from "@/components/exam/Portal";
+import ExamNoticeToast from "@/components/exam/ExamNoticeToast";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   BookOpenCheck, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Copy, Eye, FileText, LoaderCircle,
-  Layers3, Plus, Search, Send, Settings2, Target, Trash2, Upload, X, Info,
+  Layers3, Plus, Search, Send, Settings2, Target, Trash2, Upload, X,
 } from "lucide-react";
 import WorkspaceSidebar, { type WorkspaceAccount } from "@/components/WorkspaceSidebar";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
@@ -171,6 +172,7 @@ export default function ExamFormsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const dismissNotice = useCallback(() => setNotice(""), []);
   const [editing, setEditing] = useState<ExamForm | "new" | null>(null);
   const [formNumberInput, setFormNumberInput] = useState("");
   const [formNoAvailability, setFormNoAvailability] = useState<FormNoAvailability>("idle");
@@ -413,7 +415,7 @@ export default function ExamFormsPage() {
             <div className="heading-actions"><Link className="secondary-button" href="/exam-forms/import"><Upload size={16} />Nhập JSON</Link><button className="primary-button" onClick={() => { setSelectedCourseCode(workspace.current?.code ?? ""); setSelectedTemplateId(""); setFormNumberInput(""); setFormNoAvailability("idle"); setFormNoAvailabilityMessage(""); setEditing("new"); }} disabled={!workspace.current}><Plus size={17} />Tạo bộ đề</button></div>
           </div>
           {error && <div className="api-error" role="alert">{error}</div>}
-          {notice && <div className="management-notice"><Info size={15} />{notice}<button onClick={() => setNotice("")} aria-label="Đóng thông báo"><X size={14} /></button></div>}
+          <ExamNoticeToast message={notice} onDismiss={dismissNotice} />
 
           <section className="stats-grid exam-stats" aria-label="Thống kê bộ đề">
             <article className="stat-card"><div className="stat-top"><span>{canReview && activeStatusFilter === "SUBMITTED" ? "Bộ đề chờ duyệt" : "Bộ đề trong danh sách"}</span><span className="stat-icon violet"><FileText size={17} /></span></div><div className="stat-value">{totalForms}<span className="stat-unit">đề</span></div><div className="stat-foot">Theo học kỳ và trạng thái đang lọc</div></article>
