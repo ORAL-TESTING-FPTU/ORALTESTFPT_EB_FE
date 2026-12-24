@@ -382,6 +382,10 @@
   padding: 0 0 3px;
 }
 
+:is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-part-lead"] > [data-entity-type="paper-overview"]:where(:has(> :nth-child(6)))) {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
 :is(.assessmentPaper, .documentRichText .editorCanvas :global(.tiptap)) :global([data-entity-type="paper-support"] > p) {
   margin: 5px 0 0;
   color: var(--assessment-muted);
@@ -523,7 +527,7 @@
 }
 
 @media screen {
-  .documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap :is([data-entity-type="document-title"] > [data-entity-type="paper-overview"], [data-entity-type="paper-summary"]):hover) {
+  .documentRichText:not(.richTextReadOnly) .editorCanvas :global(.tiptap [data-entity-type="paper-summary"]:hover) {
     outline: 1px solid #8dbaae;
     outline-offset: 2px;
     cursor: pointer;

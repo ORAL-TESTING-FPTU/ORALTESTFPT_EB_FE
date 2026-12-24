@@ -1,5 +1,6 @@
 "use client";
 import Portal from "@/components/exam/Portal";
+import ExamNoticeToast from "@/components/exam/ExamNoticeToast";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -11,7 +12,7 @@ import builder from "@/features/exam-builder/ExamTemplateBuilder.module.css";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft, Check, FileQuestion,
-  ListChecks, LoaderCircle, Sparkles, Trash2, X,
+  ListChecks, LoaderCircle, Trash2, X,
 } from "@/lib/icons";
 import type { WorkspaceAccount } from "@/components/WorkspaceSidebar";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
@@ -25,6 +26,7 @@ import IndependentQuestionBank from "@/components/question-bank/IndependentQuest
 import { isExamLocked, lifecycleErrors } from "@/lib/exam-lifecycle";
 import { weightToPoints } from "@/lib/exam-builder";
 import type { BuilderItem, BuilderPart, BuilderSection, BuilderStimulus, ExamBuilderTemplate } from "@/lib/exam-builder";
+import type { AudioPlaybackPolicy } from "@/lib/templates";
 import BankPickerSidebar, { BANK_DRAG_MIME, belongsToSemester, skillNames, typeNames, type BankQuestion } from "./BankPickerSidebar";
 import ValidationInspector, { type ValidationGroup, type ValidationTarget, type ValidationStatus } from "@/features/exam-builder/ValidationInspector";
 
@@ -147,6 +149,40 @@ function orderedSections(sections: BuilderSection[]) {
   return [...sections].sort((left, right) => left.orderNo - right.orderNo || left.code.localeCompare(right.code, "vi", { numeric: true }));
 }
 
+function questionAudioSources(item: BuilderItem, stimuli: ReadonlyMap<number, BuilderStimulus>) {
+  const sources = new Map<string, string>();
+  const host = item.hostStimulusId == null ? undefined : stimuli.get(item.hostStimulusId);
+  for (const stimulus of [host, ...(item.stimuli ?? []).map(({ stimulus }) => stimulus)]) {
+    const url = stimulus?.audioUrl?.trim();
+    if (url) sources.set(url, stimulus?.title?.trim() ?? "");
+  }
+  const directUrl = item.audioUrl?.trim();
+  if (directUrl && !sources.has(directUrl)) sources.set(directUrl, "");
+  return sources;
+}
+
+function sharedSectionAudio(section: BuilderSection) {
+  const stimuli = new Map(section.stimuli.map((stimulus) => [stimulus.id, stimulus]));
+  const audio = new Map<string, { uses: number; title: string }>();
+  for (const item of section.items) {
+    for (const [url, title] of questionAudioSources(item, stimuli)) {
+      const previous = audio.get(url);
+      audio.set(url, { uses: (previous?.uses ?? 0) + 1, title: previous?.title || title });
+    }
+  }
+  return new Map([...audio].filter(([, { uses }]) => uses > 1));
+}
+
+function AudioPlaybackSummary({ policy, section }: { policy: AudioPlaybackPolicy; section?: BuilderSection }) {
+  const hasAudio = section?.stimuli.some(({ audioUrl }) => Boolean(audioUrl))
+    || section?.items.some((item) => item.audioUrl || item.stimuli?.some(({ stimulus }) => stimulus.audioUrl));
+  if (!hasAudio && policy.audioPlaybackMode !== "ON_START" && policy.audioPlayLimit == null) return null;
+  return <p className={styles.executionRule}>
+    <b>Audio:</b> {policy.audioPlaybackMode === "ON_START" ? "Tự phát khi bắt đầu phần" : "Sinh viên tự bấm phát"}
+    {" · "}{policy.audioPlayLimit == null ? "Không giới hạn lượt nghe" : `${policy.audioPlayLimit} lượt nghe mỗi audio`}.
+  </p>;
+}
+
 function isPartQuestionSection(section: BuilderSection, partNo?: number) {
   return Boolean(section.isPartQuestionSection || (
     section.title.trim().toLowerCase() === "questions" &&
@@ -237,6 +273,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
   const [highlightedQuestionId, setHighlightedQuestionId] = useState("");
   const [notice, setNotice] = useState("");
   const [selectionProgress, setSelectionProgress] = useState("");
+  const dismissNotice = useCallback(() => setNotice(""), []);
   const [bankSectionId, setBankSectionId] = useState<number | null>(null);
   const [dragOverSectionId, setDragOverSectionId] = useState<number | null>(null);
   const [sourceError, setSourceError] = useState("");
@@ -434,6 +471,12 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
       .filter(({ stimulusId }) => stimulusId !== previewHostStimulus?.id)
       .map(({ stimulus }) => stimulus),
   ];
+  const previewSharedAudio = previewSection && !isPartQuestionSection(previewSection) ? sharedSectionAudio(previewSection) : undefined;
+  const previewAudioIsShared = (url: string | null | undefined) => Boolean(url && previewSharedAudio?.has(url.trim()));
+  const previewUsesSharedAudio = previewAudioIsShared(previewQuestion?.audioUrl)
+    || previewStimuli.some(({ audioUrl }) => previewAudioIsShared(audioUrl));
+  const visiblePreviewStimuli = previewStimuli.filter(({ audioUrl, content, imageUrl, audioScript }) => !previewAudioIsShared(audioUrl) || content || imageUrl || audioScript);
+  const playingAudio = useRef<HTMLAudioElement | null>(null);
   const questionCount = template?.parts.reduce((sum, part) => sum + part.sections.reduce((sectionSum, section) => sectionSum + section.items.length, 0), 0) ?? 0;
   const addedBankQuestionIds = useMemo(() => new Set((template?.parts.flatMap((part) => part.sections.flatMap((section) => section.items)) ?? []).map((item) => item.sourceQuestionBankId).filter((id): id is number => typeof id === "number")), [template]);
   const isBankQuestionAdded = (questionId: number) => addedBankQuestionIds.has(questionId);
@@ -466,6 +509,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
     setValidationCollapsed(false);
     setSourceError("");
   }
+
 
   async function addBankQuestionById(questionId: number, sectionId: number) {
     const target = template?.parts.flatMap((part) => part.sections).find((section) => section.id === sectionId);
@@ -673,11 +717,15 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
     );
   }
 
-  function renderSectionStimuli(stimuli: BuilderStimulus[]) {
-    const visible = [...stimuli].sort((left, right) => left.orderNo - right.orderNo).filter((stimulus) => stimulus.content?.trim() || stimulus.imageUrl || stimulus.audioUrl || stimulus.audioScript?.trim() || stimulus.videoUrl);
+  function renderSectionStimuli(section: BuilderSection, sharedAudio: ReturnType<typeof sharedSectionAudio>) {
+    const visible = section.stimuli
+      .filter((stimulus) => !stimulus.originType)
+      .filter((stimulus) => stimulus.type !== "AUDIO" || !stimulus.audioUrl || !sharedAudio.has(stimulus.audioUrl.trim()))
+      .filter((stimulus) => stimulus.content?.trim() || stimulus.imageUrl || stimulus.audioUrl || stimulus.audioScript?.trim() || stimulus.videoUrl)
+      .sort((left, right) => left.orderNo - right.orderNo);
     const seen = new Set<string>();
     const unique = visible.filter((stimulus) => {
-      const identity = JSON.stringify([
+      const identity = stimulus.type === "AUDIO" && stimulus.audioUrl ? `AUDIO:${stimulus.audioUrl.trim()}` : JSON.stringify([
         stimulus.type,
         stimulus.title?.trim() ?? "",
         stimulus.content?.replace(/\s+/g, " ").trim() ?? "",
@@ -705,13 +753,14 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
     ))}</div>;
   }
 
-  function renderQuestionRow(item: BuilderItem, index: number, section: BuilderSection, locked: boolean) {
+  function renderQuestionRow(item: BuilderItem, index: number, section: BuilderSection, locked: boolean, sharedAudio?: ReturnType<typeof sharedSectionAudio>) {
     const targetId = questionValidationTargetId(section.id, item.itemNo);
     const itemHasIssues = validationGroups.some((group) => group.targets.some((target) => target.id === targetId));
+    const itemAudioIsShared = Boolean(item.audioUrl && sharedAudio?.has(item.audioUrl.trim()));
     return <div className={`exam-document-question-row ${itemHasIssues ? styles.questionRowWithIssues : ""}`} key={item.id}>
       <article id={targetId} className={`exam-document-question is-clickable ${itemHasIssues ? styles.questionHasIssues : ""} ${highlightedQuestionId === targetId ? styles.questionHighlighted : ""}`} role="button" tabIndex={0} aria-label={`Xem chi tiết câu ${item.itemNo}`} onClick={(event) => { event.stopPropagation(); setPreviewQuestion(item); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewQuestion(item); } }}>
           <span className={itemHasIssues ? styles.questionNumberWithIssue : undefined}>{itemHasIssues && <AlertTriangle size={12} aria-label="Có lỗi validation" />}{index + 1}.</span>
-          <div><p>{item.promptText || "Câu hỏi chưa có nội dung hiển thị."}</p>{(item.imageUrl || item.audioUrl) && <div className={styles.questionMedia} onClick={(event) => event.stopPropagation()}>{item.imageUrl && <img src={item.imageUrl} alt="Hình ảnh câu hỏi" />}{item.audioUrl && <audio controls preload="none" src={item.audioUrl} />}</div>}<small>{typeNames[item.type]} · {skillNames[item.skillTag]}{item.unit ? ` · Unit ${item.unit.unitNo}` : ""} · {itemOriginLabel(item)}{questionEditedTag(item)}</small></div>
+          <div><p>{item.promptText || "Câu hỏi chưa có nội dung hiển thị."}</p>{(item.imageUrl || (item.audioUrl && !itemAudioIsShared)) && <div className={styles.questionMedia} onClick={(event) => event.stopPropagation()}>{item.imageUrl && <img src={item.imageUrl} alt="Hình ảnh câu hỏi" />}{item.audioUrl && !itemAudioIsShared && <audio controls preload="none" src={item.audioUrl} />}</div>}<small>{typeNames[item.type]} · {skillNames[item.skillTag]}{item.unit ? ` · Unit ${item.unit.unitNo}` : ""} · {itemOriginLabel(item)}{questionEditedTag(item)}</small></div>
           <b>{Number(item.maxPoints).toLocaleString("vi-VN")} điểm</b>
       </article>
       <button type="button" className="exam-document-question-delete" aria-label={`Xóa câu ${item.itemNo} khỏi đề`} title="Xóa câu khỏi đề" disabled={locked} onClick={(event) => { event.stopPropagation(); setPendingDeleteItem({ item, sectionCode: section.code }); }}><Trash2 size={14} /></button>
@@ -721,15 +770,20 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
   function handlePreflightError(message: string) {
     setValidationGroups(parsePreflightIssues(message, template));
     setValidationStatus("invalid");
+    setRightPanelTab("validation");
+    setValidationCollapsed(false);
   }
 
   function selectValidationTarget(targetId: string) {
+    setRightPanelTab("validation");
+    setValidationCollapsed(false);
     if (targetId.startsWith("question-")) {
       const match = targetId.match(/^question-(\d+)-(\d+)$/);
       const sectionId = Number(match?.[1]);
       const part = template?.parts.find((candidate) => candidate.sections.some((section) => section.id === sectionId));
       if (part) {
         setCollapsedParts((current) => current.filter((id) => id !== part.id));
+        setSelectedSectionId(sectionId);
         setPaperSelection({ kind: "section", id: sectionId });
       }
     } else if (targetId.startsWith("paper-section-")) {
@@ -737,6 +791,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
       const part = template?.parts.find((candidate) => candidate.sections.some((section) => section.id === sectionId));
       if (part) {
         setCollapsedParts((current) => current.filter((id) => id !== part.id));
+        setSelectedSectionId(sectionId);
         setPaperSelection({ kind: "section", id: sectionId });
       }
     } else if (targetId.startsWith("paper-part-")) {
@@ -755,19 +810,21 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
   }
 
   return (
-    <div className={`${builder.builderPage} ${styles.shell}`}>
+    <div className={`${builder.builderPage} ${styles.shell}`} onPlayCapture={(event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLAudioElement)) return;
+      if (playingAudio.current !== target) playingAudio.current?.pause();
+      playingAudio.current = target;
+    }}>
       <main className={styles.mainArea}>
         <div className={styles.page}>
           {error && <div className="api-error" role="alert">{error}</div>}
-          {notice && <div className={`management-notice${busy && selectionProgress ? " is-selecting" : ""}`} role="status" aria-live="polite">
-            {busy && selectionProgress ? <span className="selection-progress-icon" aria-hidden="true"><Sparkles size={16} /></span> : <Sparkles size={15} />}
-            <span className="management-notice-copy"><b>{busy ? "Đang chọn câu hỏi" : notice}</b>{busy && selectionProgress && <small>{selectionProgress}</small>}</span>
-            {busy && selectionProgress ? <span className="selection-progress-track" aria-hidden="true"><i /></span> : !busy && <button onClick={() => setNotice("")} aria-label="Đóng thông báo"><X size={14} /></button>}
-          </div>}
+          <ExamNoticeToast message={notice} progress={selectionProgress} onDismiss={dismissNotice} />
 
           {loading ? <div className="builder-loading"><LoaderCircle size={20} />Đang tải bộ đề...</div> : template ? <>
             {account ? <ExamLifecycleBar
               examFormId={template.id}
+              templateReviewHref={template.templateId ? `/templates/${template.templateId}` : undefined}
               status={template.status ?? "DRAFT"}
               approvedRevisionNo={template.approvedRevisionNo}
               role={account.role}
@@ -858,40 +915,55 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
                     ) : null}
                   </header>
                   {[...template.parts].sort((left, right) => left.partNo - right.partNo).map((part) => {
+                    const sections = orderedSections(part.sections).filter((section) => !isPartQuestionSection(section, part.partNo));
+                    const hasSections = sections.length > 0;
+                    const configuredQuestions = hasSections
+                      ? sections.reduce((total, section) => total + (section.questionCount ?? section.items.length), 0)
+                      : part.questionCount ?? part.sections.reduce((total, section) => total + (section.questionCount ?? section.items.length), 0);
+                    const placedQuestions = sections.reduce((total, section) => total + section.items.length, 0);
                     const partQuestionTarget = part.sections.find((section) => isPartQuestionSection(section, part.partNo));
-                    const partDropAllowed = Boolean(partQuestionTarget && partQuestionTarget.id === bankSectionId) && !part.sections.some((section) => !isPartQuestionSection(section, part.partNo)) && !(busy || examLocked || paperPreview || savingPaper) && !(partQuestionTarget ? isSectionAtLimit(partQuestionTarget) : Math.max(0, Number(part.questionCount) || 0) === 0);
-                    return <section className={`exam-document-part ${styles.paperPart}${dragOverSectionId === part.id ? ` ${styles.dropHover}` : ""}`} key={part.id} id={`paper-part-${part.id}`} onClick={async (event) => { if (busy || examLocked || paperPreview || savingPaper || part.sections.some((section) => !isPartQuestionSection(section, part.partNo))) return; if (event.target instanceof Element && event.target.closest("button, [contenteditable='true'], audio, video, .exam-document-question")) return; const target = partQuestionTarget ?? await ensurePartQuestionSection(part.id); if (target) openBankPicker(target.id, target); }} onDragOver={(event) => { if (partDropAllowed) bankDragOver(event, part.id, true); }} onDragLeave={() => bankDragLeave(part.id)} onDrop={(event) => { if (partDropAllowed) void partBankDrop(event, part.id); }}>
+                    const partDropAllowed = Boolean(partQuestionTarget && partQuestionTarget.id === bankSectionId) && !hasSections && !(busy || examLocked || paperPreview || savingPaper) && !(partQuestionTarget ? isSectionAtLimit(partQuestionTarget) : Math.max(0, Number(part.questionCount) || 0) === 0);
+                    return <section className={`exam-document-part ${styles.paperPart}${dragOverSectionId === part.id ? ` ${styles.dropHover}` : ""}`} key={part.id} id={`paper-part-${part.id}`} onClick={async (event) => { if (busy || examLocked || paperPreview || savingPaper || hasSections) return; if (event.target instanceof Element && event.target.closest("button, [contenteditable='true'], audio, video, .exam-document-question")) return; const target = partQuestionTarget ?? await ensurePartQuestionSection(part.id); if (target) openBankPicker(target.id, target); }} onDragOver={(event) => { if (partDropAllowed) bankDragOver(event, part.id, true); }} onDragLeave={() => bankDragLeave(part.id)} onDrop={(event) => { if (partDropAllowed) void partBankDrop(event, part.id); }}>
                     <span className={styles.paperPartNumber}><span>Part</span><b>{String(part.partNo).padStart(2, "0")}</b></span>
                     <header className="exam-document-part-heading">
                       <div className="w-full">
                         <h2>{part.title}</h2>
-                        <dl className={`${styles.paperStats} ${styles.partStats}`}>
+                        <dl className={`${styles.paperStats} ${styles.partStats}${hasSections ? ` ${styles.partStatsWithSections}` : ""}`}>
                           <div><dt>Thời lượng</dt><dd>{Math.round(part.timeLimitSec).toLocaleString("vi-VN")} <small>giây</small></dd></div>
                           <div><dt>Tổng điểm</dt><dd>{weightToPoints(part.weightPct).toLocaleString("vi-VN")} <small>điểm</small></dd></div>
                           <div><dt>Trọng số</dt><dd>{part.weightPct}%</dd></div>
-                          <div><dt>Số câu</dt><dd>{part.questionCount ?? part.sections.reduce((sum, section) => sum + (section.questionCount ?? section.items.length), 0)}</dd></div>
+                          {hasSections && <div><dt>Số Section</dt><dd>{sections.length}</dd></div>}
+                          <div><dt>Số câu</dt><dd>{configuredQuestions}{hasSections && placedQuestions !== configuredQuestions && <small> · {placedQuestions} đã xếp</small>}</dd></div>
                         </dl>
                         <p className={styles.executionRule}><b>Thứ tự Part:</b> {executionModeLabel(part.executionMode, "section")} · {timeLimitModeLabel(part.timeLimitMode)} · {navigationLabel(part.allowBackNavigation)}{prepTimeLabel(part.prepTimeSec) ? ` · ${prepTimeLabel(part.prepTimeSec)}` : ""}.</p>
                       </div>
                     </header>
+                    {!hasSections && <AudioPlaybackSummary policy={part} section={partQuestionTarget} />}
                     {renderInstructions(part)}
-                    {orderedSections(part.sections).filter((section) => !isPartQuestionSection(section, part.partNo)).map((section) => {
+                    {sections.map((section) => {
+                      const sharedAudio = sharedSectionAudio(section);
                       const atLimit = isSectionAtLimit(section);
                       const limit = section.templateSectionId ? Math.max(0, Number(section.questionCount) || 0) : null;
                       const locked = busy || examLocked || paperPreview || savingPaper;
                       return <section className={`exam-document-section ${styles.sectionAddTarget}${dragOverSectionId === section.id ? ` ${styles.dropHover}` : ""}`} key={section.id} id={`paper-section-${section.id}`} data-config-section={section.id} onClick={(event) => { if (locked || (event.target instanceof Element && event.target.closest("button, [contenteditable='true'], audio, video, .exam-document-question"))) return; openBankPicker(section.id); }} onDragOver={(event) => { bankDragOver(event, section.id, !locked && !atLimit); event.stopPropagation(); }} onDragLeave={() => bankDragLeave(section.id)} onDrop={(event) => void bankDrop(event, section.id)}>
                         <header className="exam-document-section-heading"><div><h3 className={styles.sectionTitle}>{sectionDocumentTitle(section)}</h3><div className={styles.sectionRuleLine}><small>{timeLimitLabel(section.timeLimitSec)} · {Number(section.maxPoints).toLocaleString("vi-VN")} điểm{prepTimeLabel(section.prepTimeSec) ? ` · ${prepTimeLabel(section.prepTimeSec)}` : ""}</small><small>{executionModeLabel(section.executionMode, "question")} · {timeLimitModeLabel(section.timeLimitMode)} · {navigationLabel(section.allowBackNavigation)} · {sectionSelectionLabel(section)}</small></div></div><span>{section.items.length}{limit === null ? " câu" : ` / ${limit} câu`}</span></header>
                         {renderInstructions(part, section)}
-                        {renderSectionStimuli(section.stimuli)}
-                        {section.items.length > 0 && <div className="exam-document-questions">{section.items.map((item, index) => renderQuestionRow(item, index, section, locked))}</div>}
+                        <AudioPlaybackSummary policy={section} section={section} />
+                        {renderSectionStimuli(section, sharedAudio)}
+                        {sharedAudio.size > 0 && <div className={styles.sectionStimulus}>
+                          <b className={styles.sectionStimulusTitle}>Audio dùng chung</b>
+                          {[...sharedAudio].map(([url, { title }]) => <audio key={url} aria-label={title || "Audio dùng chung của Section"} controls preload="none" src={url} />)}
+                        </div>}
+                        {section.items.length > 0 && <div className="exam-document-questions">{section.items.map((item, index) => renderQuestionRow(item, index, section, locked, sharedAudio))}</div>}
                       </section>;
                     })}
-                    {!part.sections.some((section) => !isPartQuestionSection(section, part.partNo)) && (() => {
-                      const target = part.sections.find((section) => isPartQuestionSection(section, part.partNo));
+                    {!hasSections && (() => {
+                      const target = partQuestionTarget;
                       const locked = busy || examLocked || paperPreview || savingPaper;
+                      const sharedAudio = target ? sharedSectionAudio(target) : undefined;
                       return <>
-                        {target ? renderSectionStimuli(target.stimuli) : null}
-                        {target?.items.length ? <div className="exam-document-questions">{target.items.map((item, index) => renderQuestionRow(item, index, target, locked))}</div> : null}
+                        {target ? renderSectionStimuli(target, sharedAudio ?? new Map()) : null}
+                        {target?.items.length ? <div className="exam-document-questions">{target.items.map((item, index) => renderQuestionRow(item, index, target, locked, sharedAudio))}</div> : null}
                       </>;
                     })()}
                   </section>;
@@ -980,14 +1052,15 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
             {(previewQuestion.blankPrefix || previewQuestion.blankLength !== null) && <p className="builder-question-detail-note"><b>Gợi ý điền từ:</b> {previewQuestion.blankPrefix || "—"}{previewQuestion.blankLength !== null ? ` · ${previewQuestion.blankLength} ký tự` : ""}</p>}
           </section>
           {previewQuestion.imageUrl && <section className="builder-question-detail-section"><h3>Hình ảnh</h3><img className="builder-question-detail-image" src={previewQuestion.imageUrl} alt="Hình ảnh câu hỏi" /></section>}
-          {previewQuestion.audioUrl && <section className="builder-question-detail-section"><h3>Audio</h3><audio className="builder-question-detail-audio" controls preload="metadata" src={previewQuestion.audioUrl}>Trình duyệt không hỗ trợ audio.</audio></section>}
-          {previewStimuli.length > 0 && <section className="builder-question-detail-section">
+          {previewUsesSharedAudio && <p className="builder-question-detail-note">Câu này dùng audio chung ở đầu Section.</p>}
+          {previewQuestion.audioUrl && !previewAudioIsShared(previewQuestion.audioUrl) && <section className="builder-question-detail-section"><h3>Audio</h3><audio className="builder-question-detail-audio" controls preload="metadata" src={previewQuestion.audioUrl}>Trình duyệt không hỗ trợ audio.</audio></section>}
+          {visiblePreviewStimuli.length > 0 && <section className="builder-question-detail-section">
             <h3>Tư liệu đi kèm</h3>
-            {previewStimuli.map((stimulus) => <article className="builder-question-detail-stimulus" key={stimulus.id}>
+            {visiblePreviewStimuli.map((stimulus) => <article className="builder-question-detail-stimulus" key={stimulus.id}>
               <b>{stimulus.title || stimulus.type}</b>
               {stimulus.content && <p>{stimulus.content}</p>}
               {stimulus.imageUrl && <img className="builder-question-detail-image" src={stimulus.imageUrl} alt={stimulus.title || "Hình ảnh đính kèm"} />}
-              {stimulus.audioUrl && <audio controls preload="metadata" src={stimulus.audioUrl}>Trình duyệt không hỗ trợ audio.</audio>}
+              {stimulus.audioUrl && !previewAudioIsShared(stimulus.audioUrl) && <audio controls preload="metadata" src={stimulus.audioUrl}>Trình duyệt không hỗ trợ audio.</audio>}
               {stimulus.audioScript && <details><summary>Kịch bản audio</summary><p>{stimulus.audioScript}</p></details>}
             </article>)}
           </section>}

@@ -17,6 +17,7 @@ import { ExamDocumentPanel, ExamOutlinePanel } from "@/features/exam-builder/Exa
 import DropdownSelect from "@/components/DropdownSelect";
 import {
   partSkillLabels,
+  type AudioPlaybackPolicy,
   type PartSkill,
   type TemplateDetail,
   type TemplatePart,
@@ -108,14 +109,13 @@ function partAllocationWarnings(part: TemplatePart) {
   return warnings;
 }
 function examTimeWarning(template: TemplateDetail) {
-  const partsTime = template.parts.reduce((sum, part) => sum + partTimeLimitSec(part), 0);
   const slotTime = Math.max(0, Number(template.totalMinutes) || 0) * 60;
-  const usedTime = partsTime + prepAnswerTimeSummary(template).prepSeconds;
-  if (!slotTime || usedTime === slotTime) return "";
-  const differenceSeconds = Math.abs(slotTime - usedTime);
-  return usedTime < slotTime
-    ? `Các Part còn thiếu tổng ${differenceSeconds} giây so với khung giờ.`
-    : `Tổng thời lượng Part vượt khung giờ ${differenceSeconds} giây.`;
+  const { sessionSeconds } = prepAnswerTimeSummary(template);
+  if (!slotTime || sessionSeconds === slotTime) return "";
+  if (sessionSeconds < slotTime) {
+    return `Đã phân bổ ${secondsLabel(sessionSeconds)} trong khung giờ toàn bài ${secondsLabel(slotTime)}. Còn thiếu ${secondsLabel(slotTime - sessionSeconds)}.`;
+  }
+  return `Thời lượng toàn bài ${secondsLabel(sessionSeconds)} vượt khung giờ ${secondsLabel(slotTime)}.`;
 }
 function templateWeightWarning(template: TemplateDetail) {
   const total = totalWeightPct(template.parts);
@@ -127,40 +127,65 @@ const aggregateTimeSec = (values: number[], mode?: string) => {
   return mode === "PARALLEL" ? Math.max(0, ...nonNegative) : nonNegative.reduce((sum, value) => sum + value, 0);
 };
 function prepAnswerTimeSummary(template: TemplateDetail) {
-  let prepSeconds = 0;
+  let workSeconds = 0;
   let answerSeconds = 0;
+  let sessionSeconds = 0;
   let unansweredTimeCount = 0;
   for (const part of template.parts) {
-    const partHard = (part.timeLimitMode ?? "HARD_LIMIT") === "HARD_LIMIT" && configuredPartTimeSec(part) > 0;
-    prepSeconds += Math.max(0, Number(part.prepTimeSec) || 0) + aggregateTimeSec(part.sections.map((section) => Math.max(0, Number(section.prepTimeSec) || 0)), part.executionMode);
-    if (!part.sections.length) {
-      const limits = questionTimeLimitsForCount(part.questionTimeLimitsSec, safeQuestionCount(part.questionCount));
-      if (!partHard) unansweredTimeCount += limits.filter((limit) => limit <= 0).length;
-      const limitTotal = limits.reduce((sum, limit) => sum + limit, 0);
-      answerSeconds += partHard ? configuredPartTimeSec(part) : Math.max(part.timeLimitMode === "ESTIMATED" ? 0 : configuredPartTimeSec(part), limitTotal);
-      continue;
-    }
-    const sectionAnswers = part.sections.map((section) => {
-      const sectionTime = Math.max(0, Number(section.timeLimitSec) || 0);
-      if ((section.timeLimitMode ?? "HARD_LIMIT") === "HARD_LIMIT" && sectionTime > 0) return sectionTime;
+    const partLimit = part.timeLimitMode === "ESTIMATED" ? 0 : configuredPartTimeSec(part);
+    const partPrep = Math.max(0, Number(part.prepTimeSec) || 0);
+    const sections = part.sections.map((section) => {
+      const limit = section.timeLimitMode === "ESTIMATED" ? 0 : Math.max(0, Number(section.timeLimitSec) || 0);
+      const prep = Math.max(0, Number(section.prepTimeSec) || 0);
       const limits = questionTimeLimitsForCount(section.questionTimeLimitsSec, safeQuestionCount(section.questionCount));
-      if (!partHard) unansweredTimeCount += limits.filter((limit) => limit <= 0).length;
-      const limitTotal = limits.reduce((sum, limit) => sum + limit, 0);
-      return section.timeLimitMode === "ESTIMATED" ? limitTotal : Math.max(sectionTime, limitTotal);
+      if (!partLimit && !limit) unansweredTimeCount += limits.filter((seconds) => seconds <= 0).length;
+      const answer = aggregateTimeSec(limits, section.executionMode) || Math.max(0, limit - prep);
+      return { answer, work: answer + prep, session: Math.max(limit, answer + prep) };
     });
-    const children = aggregateTimeSec(sectionAnswers, part.executionMode);
-    answerSeconds += partHard ? configuredPartTimeSec(part) : Math.max(part.timeLimitMode === "ESTIMATED" ? 0 : configuredPartTimeSec(part), children);
+    const partItemLimits = sections.length ? [] : questionTimeLimitsForCount(part.questionTimeLimitsSec, safeQuestionCount(part.questionCount));
+    if (!partLimit) unansweredTimeCount += partItemLimits.filter((seconds) => seconds <= 0).length;
+
+    const childAnswer = aggregateTimeSec(sections.map(({ answer }) => answer), part.executionMode);
+    const childWork = aggregateTimeSec(sections.map(({ work }) => work), part.executionMode);
+    const childSession = aggregateTimeSec(sections.map(({ session }) => session), part.executionMode);
+    const directAnswer = aggregateTimeSec(partItemLimits);
+    const fallbackAnswer = childAnswer || directAnswer ? 0 : Math.max(0, partLimit - partPrep - childWork);
+    answerSeconds += childAnswer + directAnswer + fallbackAnswer;
+    workSeconds += partPrep + childWork + directAnswer + fallbackAnswer;
+    sessionSeconds += Math.max(partLimit, partPrep + childSession + directAnswer);
   }
-  return { seconds: answerSeconds + (template.prepTimeCountsTowardTestingMinutes ? prepSeconds : 0), prepSeconds, unansweredTimeCount };
+  return { answerSeconds, workSeconds, sessionSeconds, unansweredTimeCount };
 }
+
+function testingTimeBudget(template: TemplateDetail, { answerSeconds, workSeconds } = prepAnswerTimeSummary(template)) {
+  return {
+    limit: Math.max(0, Number(template.testingMinutes) || 0) * 60,
+    used: template.prepTimeCountsTowardTestingMinutes ? workSeconds : answerSeconds,
+  };
+}
+
+function testingTimeOverage(template: TemplateDetail, budget = testingTimeBudget(template)) {
+  const { limit, used } = budget;
+  if (!limit || used <= limit) return "";
+
+  const breakdown = template.prepTimeCountsTowardTestingMinutes
+    ? `${secondsLabel(used)} (chuẩn bị và trả lời)`
+    : `${secondsLabel(used)} trả lời`;
+  return `Đã cấu hình ${breakdown}. Giới hạn làm bài là ${secondsLabel(limit)}, phần vượt là ${secondsLabel(used - limit)}.`;
+}
+
 function prepAnswerTimeWarning(template: TemplateDetail) {
-  const target = Math.max(0, Number(template.testingMinutes) || 0) * 60;
-  if (!target) return "";
-  const { seconds, unansweredTimeCount } = prepAnswerTimeSummary(template);
+  const summary = prepAnswerTimeSummary(template);
+  const { unansweredTimeCount } = summary;
   const messages: string[] = [];
   if (unansweredTimeCount) messages.push(`Còn ${unansweredTimeCount} câu chưa cấu hình thời gian trả lời.`);
-  if (seconds < target) messages.push(`Thời gian chuẩn bị + trả lời còn thiếu ${secondsLabel(target - seconds)} so với mục tiêu ${template.testingMinutes * 60} giây.`);
-  if (seconds > target) messages.push(`Thời gian chuẩn bị + trả lời vượt ${secondsLabel(seconds - target)} so với mục tiêu ${template.testingMinutes * 60} giây.`);
+  const budget = testingTimeBudget(template, summary);
+  const overage = testingTimeOverage(template, budget);
+  if (overage) messages.push(overage);
+  if (budget.limit > budget.used) {
+    const label = template.prepTimeCountsTowardTestingMinutes ? "Thời gian chuẩn bị và trả lời" : "Thời gian trả lời";
+    messages.push(`${label} đã cấu hình ${secondsLabel(budget.used)} trên ${secondsLabel(budget.limit)}. Còn thiếu ${secondsLabel(budget.limit - budget.used)}.`);
+  }
   return messages.join(" ");
 }
 const plainText = (value: string) => value.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").trim();
@@ -281,6 +306,7 @@ function assessmentPartLead(part: AssessmentPart, formats: AllowedQuestionType[]
     assessmentStat("Tổng điểm", weightToPoints(part.weightPct), "điểm"),
     assessmentStat("Điểm thô", Number(part.rawPoints), "điểm", { entityId: part.id, field: "part.rawPoints" }),
     assessmentStat("Trọng số", `${Number(part.weightPct)}%`, "", { entityId: part.id, field: "part.weightPct" }),
+    ...(part.sections.length ? [assessmentStat("Số Section", part.sections.length)] : []),
     assessmentStat("Số câu", partQuestionCount(part), "", part.sections.length ? undefined : { entityId: part.id, field: "part.questionCount" }),
   ], mode);
   const details = [
@@ -357,6 +383,36 @@ type InlineEditTarget = { field: string; group: string; entityType: string; enti
 
 const executionModeOptions = (["SEQUENTIAL", "PARALLEL", "FREE_ORDER"] as const).map((value) => ({ value, label: executionModeLabels[value] }));
 const timeModeOptions = [{ value: "HARD_LIMIT", label: "Giới hạn bắt buộc" }, { value: "ESTIMATED", label: "Thời gian ước tính" }];
+
+function AudioPlaybackFields({ policy, onChange }: { policy: AudioPlaybackPolicy; onChange: (patch: AudioPlaybackPolicy) => void }) {
+  return <InspectorGroup title="Audio">
+    <Field label="Cách phát">
+      <DropdownSelect
+        className="dropdown-field"
+        matchTriggerWidth
+        ariaLabel="Cách phát audio"
+        value={policy.audioPlaybackMode ?? "MANUAL"}
+        options={[{ value: "MANUAL", label: "Sinh viên tự bấm phát" }, { value: "ON_START", label: "Tự phát khi bắt đầu phần" }]}
+        onChange={(value) => onChange({ audioPlaybackMode: value === "ON_START" ? "ON_START" : "MANUAL" })}
+      />
+    </Field>
+    <Field label="Số lượt nghe mỗi audio" hint="Audio dùng chung tính lượt nghe chung cho các câu.">
+      <NumberInput
+        min={1}
+        max={2147483647}
+        step={1}
+        value={policy.audioPlayLimit ?? ""}
+        placeholder="Không giới hạn"
+        emptyValueOnBlur={null}
+        onValueChange={(value) => {
+          const limit = value === "" ? null : Number(value);
+          if (limit !== null && (!Number.isInteger(limit) || limit < 1 || limit > 2147483647)) return false;
+          onChange({ audioPlayLimit: limit });
+        }}
+      />
+    </Field>
+  </InspectorGroup>;
+}
 
 const inlineTitles: Record<string, string> = {
   "template.time": "Thời gian template", "template.name": "Tên template", "template.description": "Mô tả template",
@@ -609,11 +665,10 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
     if (readOnly || saving.current) return;
     const current = templateRef.current;
     if (!current) return;
-    const workingTimeTarget = Math.max(0, Number(current.testingMinutes) || 0) * 60;
-    const configuredWorkingTime = prepAnswerTimeSummary(current).seconds;
-    if (workingTimeTarget > 0 && configuredWorkingTime > workingTimeTarget) {
+    const overage = testingTimeOverage(current);
+    if (overage) {
       setSaveState("error");
-      setError(`Không thể lưu: thời gian chuẩn bị + trả lời (${secondsLabel(configuredWorkingTime)}) vượt mục tiêu ${current.testingMinutes * 60} giây.`);
+      setError(`Chưa lưu được template. ${overage}`);
       return;
     }
     const partIds = [...dirtyParts.current];
@@ -631,13 +686,13 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
       for (const partId of partIds) {
         const part = current.parts.find((item) => item.id === partId);
         if (!part) continue;
-        tasks.push(apiFetch(`/api/v1/template-parts/${part.id}`, { method: "PATCH", body: JSON.stringify({ partNo: part.partNo, title: part.title, skill: part.skill, description: part.description ?? "", prepTimeSec: part.prepTimeSec ?? null, timeLimitSec: configuredPartTimeSec(part), timeLimitMode: part.timeLimitMode ?? "HARD_LIMIT", executionMode: part.executionMode ?? "FREE_ORDER", allowBackNavigation: part.allowBackNavigation ?? true, weightPct: Number(part.weightPct), rawPoints: Number(part.rawPoints), ...(part.sections.length === 0 ? { questionCount: safeQuestionCount(part.questionCount), allowedQuestionTypeCodes: part.allowedQuestionTypeCodes ?? [], questionTimeLimitsSec: part.questionTimeLimitsSec ?? [] } : {}) }) }).then(() => dirtyParts.current.delete(partId)));
+        tasks.push(apiFetch(`/api/v1/template-parts/${part.id}`, { method: "PATCH", body: JSON.stringify({ partNo: part.partNo, title: part.title, skill: part.skill, description: part.description ?? "", prepTimeSec: part.prepTimeSec ?? null, timeLimitSec: configuredPartTimeSec(part), timeLimitMode: part.timeLimitMode ?? "HARD_LIMIT", executionMode: part.executionMode ?? "FREE_ORDER", audioPlaybackMode: part.audioPlaybackMode, audioPlayLimit: part.audioPlayLimit, allowBackNavigation: part.allowBackNavigation ?? true, weightPct: Number(part.weightPct), rawPoints: Number(part.rawPoints), ...(part.sections.length === 0 ? { questionCount: safeQuestionCount(part.questionCount), allowedQuestionTypeCodes: part.allowedQuestionTypeCodes ?? [], questionTimeLimitsSec: part.questionTimeLimitsSec ?? [] } : {}) }) }).then(() => dirtyParts.current.delete(partId)));
       }
       for (const sectionId of sectionIds) {
         const part = current.parts.find((item) => item.sections.some((section) => section.id === sectionId));
         const section = part?.sections.find((item) => item.id === sectionId);
         if (!part || !section) continue;
-        tasks.push(apiFetch(`/api/v1/template-sections/${section.id}`, { method: "PATCH", body: JSON.stringify({ code: section.code, orderNo: section.orderNo, title: section.title, instructions: section.instructions, prepTimeSec: section.prepTimeSec, timeLimitSec: section.timeLimitSec, timeLimitMode: section.timeLimitMode ?? "HARD_LIMIT", executionMode: section.executionMode ?? "FREE_ORDER", allowBackNavigation: section.allowBackNavigation ?? true, maxPoints: Number(section.maxPoints), questionCount: section.questionCount, allowedQuestionTypeCodes: section.allowedQuestionTypeCodes ?? [], questionTimeLimitsSec: section.questionTimeLimitsSec ?? [] }) }).then(() => dirtySections.current.delete(sectionId)));
+        tasks.push(apiFetch(`/api/v1/template-sections/${section.id}`, { method: "PATCH", body: JSON.stringify({ code: section.code, orderNo: section.orderNo, title: section.title, instructions: section.instructions, prepTimeSec: section.prepTimeSec, timeLimitSec: section.timeLimitSec, timeLimitMode: section.timeLimitMode ?? "HARD_LIMIT", executionMode: section.executionMode ?? "FREE_ORDER", audioPlaybackMode: section.audioPlaybackMode, audioPlayLimit: section.audioPlayLimit, allowBackNavigation: section.allowBackNavigation ?? true, maxPoints: Number(section.maxPoints), questionCount: section.questionCount, allowedQuestionTypeCodes: section.allowedQuestionTypeCodes ?? [], questionTimeLimitsSec: section.questionTimeLimitsSec ?? [] }) }).then(() => dirtySections.current.delete(sectionId)));
       }
       if (saveMeta) tasks.push(apiFetch(`/api/v1/templates/${current.id}`, { method: "PATCH", body: JSON.stringify({ code: current.code, name: current.name, description: current.description ?? "", totalMinutes: current.totalMinutes, testingMinutes: current.testingMinutes, prepTimeCountsTowardTestingMinutes: current.prepTimeCountsTowardTestingMinutes ?? false, isActive: current.isActive }) }).then(() => { metaDirty.current = false; }));
       await Promise.all(tasks);
@@ -1240,6 +1295,7 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
             </div>}
             </InspectorGroup>
             <InspectorGroup title="Thời gian"><Field label="Thời lượng Part (giây)" hint={selectedPart.sections.length ? "Ưu tiên thời lượng Part; nhập 0 để dùng tổng thời lượng Section." : undefined}><NumberInput min={0} step={1} value={configuredPartTimeSec(selectedPart)} onValueChange={(value) => updatePart(selectedPart.id, { timeLimitSec: Number(value) })} /></Field><Field label="Cách áp dụng thời lượng"><DropdownSelect className="dropdown-field" ariaLabel="Cách áp dụng thời lượng" value={selectedPart.timeLimitMode ?? "HARD_LIMIT"} onChange={(value) => updatePart(selectedPart.id, { timeLimitMode: value as NonNullable<TemplatePart["timeLimitMode"]> })} options={timeModeOptions} /></Field><Field label="Chuẩn bị cho Part (giây)" hint="Thời gian này được tính trước khi bắt đầu Part."><NumberInput min="0" value={selectedPart.prepTimeSec ?? ""} emptyValueOnBlur={null} placeholder="Không giới hạn" onValueChange={(value) => updatePart(selectedPart.id, { prepTimeSec: value === "" ? null : Number(value) })} /></Field>{selectedPart.sections.length === 0 && <QuestionTimeLimitsEditor count={partQuestionCount(selectedPart)} values={selectedPart.questionTimeLimitsSec} onChange={(questionTimeLimitsSec) => updatePart(selectedPart.id, { questionTimeLimitsSec })} />}</InspectorGroup>
+            {!selectedPart.sections.length && <AudioPlaybackFields policy={selectedPart} onChange={(patch) => updatePart(selectedPart.id, patch)} />}
           </>}
           {selected.kind === "section" && selectedSection && selectedPart && <>
             <div className={styles.sectionInspectorIntro}><span className={styles.sectionInspectorNumber}>{selectedSection.code}</span><span className={styles.sectionInspectorTitle}><small>SECTION</small><b>{selectedSection.title}</b></span><span className={styles.sectionInspectorCount}>{safeQuestionCount(selectedSection.questionCount)} câu</span></div>
@@ -1262,6 +1318,7 @@ export default function ExamTemplateBuilder({ templateId }: { templateId: number
               })}</fieldset></div>
             </div></InspectorGroup>
             <InspectorGroup title="Thời gian"><QuestionTimeLimitsEditor count={safeQuestionCount(selectedSection.questionCount)} values={selectedSection.questionTimeLimitsSec} onChange={(questionTimeLimitsSec) => updateSection(selectedSection.id, { questionTimeLimitsSec })} /><Field label="Thời gian Section (giây)" hint={hasPartTimeOverride(selectedPart) ? "Để 0 nếu Section không cần thời lượng riêng; Part vẫn áp dụng thời gian chung." : "Để 0 nếu Section không cần thời lượng riêng."}><NumberInput min="0" value={selectedSection.timeLimitSec} onValueChange={(value) => updateSection(selectedSection.id, { timeLimitSec: Number(value) })} /></Field><Field label="Cách áp dụng thời lượng"><DropdownSelect className="dropdown-field" ariaLabel="Cách áp dụng thời lượng" value={selectedSection.timeLimitMode ?? "HARD_LIMIT"} onChange={(value) => updateSection(selectedSection.id, { timeLimitMode: value as NonNullable<TemplateSection["timeLimitMode"]> })} options={timeModeOptions} /></Field><Field label="Thời gian chuẩn bị (giây)"><NumberInput min="0" value={selectedSection.prepTimeSec ?? ""} emptyValueOnBlur={null} placeholder="Không giới hạn" onValueChange={(value) => updateSection(selectedSection.id, { prepTimeSec: value === "" ? null : Number(value) })} /></Field></InspectorGroup>
+            <AudioPlaybackFields policy={selectedSection} onChange={(patch) => updateSection(selectedSection.id, patch)} />
             <InspectorGroup title="Chọn câu hỏi"><Field label="Chế độ chọn"><DropdownSelect className="dropdown-field" ariaLabel="Chế độ chọn" value={selectedSection.selectionMode ?? "FIXED"} onChange={(value) => updateSection(selectedSection.id, { selectionMode: value as NonNullable<TemplateSection["selectionMode"]>, selectionCount: value === "FIXED" ? null : Math.min(selectedSection.selectionCount ?? 1, Math.max(1, safeQuestionCount(selectedSection.questionCount))) })} options={[{ value: "FIXED", label: "Dùng tất cả câu" }, { value: "CANDIDATE_CHOICE", label: "Thí sinh chọn N câu" }, { value: "RANDOM_N", label: "Máy chọn ngẫu nhiên N câu" }]} /></Field>{(selectedSection.selectionMode ?? "FIXED") !== "FIXED" && <Field label="Số câu cần chọn (N)" hint="Điểm tối đa của Section phải bằng tổng điểm N câu được chọn. Mỗi câu là một đơn vị nguyên vẹn, giữ liên kết stimulus."><NumberInput min="1" max={Math.max(1, safeQuestionCount(selectedSection.questionCount))} value={selectedSection.selectionCount ?? 1} onValueChange={(value) => updateSection(selectedSection.id, { selectionCount: Number(value) })} /></Field>}</InspectorGroup>
             <InspectorGroup title="Điểm"><Field label="Điểm tối đa"><NumberInput min="0" step="0.5" value={Number(selectedSection.maxPoints)} onValueChange={(value) => updateSection(selectedSection.id, { maxPoints: Number(value) })} /></Field></InspectorGroup>
           </>}

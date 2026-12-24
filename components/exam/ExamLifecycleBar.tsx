@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import Link from "next/link";
 import { CheckCircle2, History, Lock, Power, RotateCcw, Send, XCircle } from "@/lib/icons";
 import { CodedApiError, errorText } from "@/lib/api-code";
 import { actionMeta, allowedActions, isExamLocked, lockedMessage, lifecycleErrors, runLifecycleAction, type ExamStatus, type LifecycleAction, type Role } from "@/lib/exam-lifecycle";
@@ -12,29 +13,52 @@ import styles from "./exam.module.css";
 const icons: Record<LifecycleAction, typeof Send> = { submit: Send, approve: CheckCircle2, reject: XCircle, deactivate: Power, reopen: RotateCcw };
 const successText: Record<LifecycleAction, string> = { submit: "Đã gửi bộ đề đi duyệt.", approve: "Đã duyệt bộ đề.", reject: "Đã từ chối bộ đề.", deactivate: "Đã ngừng sử dụng bộ đề.", reopen: "Đã mở lại bộ đề thành bản nháp." };
 
-export default function ExamLifecycleBar({ examFormId, status, approvedRevisionNo, role, onChanged, onPreflightError, toolbar = false, leadingContent, children, extraActions, actionsDisabled = false }: {
+function submissionIssueText(line: string) {
+  const issue = line.replace(/^BR-[A-Z]+-\d+ · /u, "");
+  const rubric = /^(.+) · Item (\d+): this Question Type requires a valid rubric snapshot before submit\.$/u.exec(issue);
+  if (rubric) return `${rubric[1]} · Câu ${rubric[2]} thiếu rubric chấm điểm hợp lệ.`;
+  const partPoints = /^(.+): Section points \(([^)]+)\) must equal Part raw points \(([^)]+)\)/u.exec(issue);
+  if (partPoints) return `${partPoints[1]}: Tổng điểm các Section là ${partPoints[2]}, điểm thô của Part là ${partPoints[3]}. Hai giá trị phải bằng nhau.`;
+  const testingTime = /^Form: configured (?:hard )?answer time( plus preparation)? \((\d+)s\) exceeds the testing budget \((\d+)s\)\.$/u.exec(issue);
+  if (testingTime) return `Thời gian ${testingTime[1] ? "chuẩn bị và trả lời" : "trả lời"} là ${testingTime[2]} giây, vượt giới hạn ${testingTime[3]} giây.`;
+  return issue;
+}
+
+export default function ExamLifecycleBar({ examFormId, status, approvedRevisionNo, role, onChanged, onPreflightError, toolbar = false, leadingContent, children, extraActions, actionsDisabled = false, templateReviewHref }: {
   examFormId: number; status: ExamStatus; approvedRevisionNo?: number | null; role: Role;
   onChanged: (next: { status: ExamStatus; approvedRevisionNo: number | null }, message: string) => void;
   onPreflightError?: (message: string) => void;
   toolbar?: boolean; leadingContent?: ReactNode; children?: ReactNode; extraActions?: ReactNode; actionsDisabled?: boolean;
+  templateReviewHref?: string;
 }) {
   const [busy, setBusy] = useState<LifecycleAction | null>(null);
   const [error, setError] = useState("");
+  const [submissionIssues, setSubmissionIssues] = useState<string[]>([]);
+  const [showTemplateReviewLink, setShowTemplateReviewLink] = useState(false);
   const [dialog, setDialog] = useState<"reject" | "deactivate" | "history" | null>(null);
   const [reason, setReason] = useState("");
   const actions = allowedActions(status, role);
 
   async function run(action: LifecycleAction, text?: string) {
-    setBusy(action); setError("");
+    setBusy(action); setError(""); setSubmissionIssues([]); setShowTemplateReviewLink(false);
     try {
       const result = await runLifecycleAction(examFormId, action, text);
       setDialog(null); setReason("");
       onChanged({ status: result.status, approvedRevisionNo: result.approvedRevisionNo }, successText[action]);
     } catch (cause) {
-      if (action === "submit" && cause instanceof CodedApiError && cause.code === "EXAM_PREFLIGHT_FAILED" && onPreflightError) {
-        setError("");
-        onPreflightError(cause.message);
-      } else setError(errorText(cause, lifecycleErrors));
+      if (action === "submit" && cause instanceof CodedApiError && cause.code === "EXAM_PREFLIGHT_FAILED") {
+        if (onPreflightError) {
+          setSubmissionIssues([]);
+          setShowTemplateReviewLink(false);
+          onPreflightError(cause.message);
+        } else {
+          const issues = cause.message.split("\n").filter(Boolean);
+          setSubmissionIssues(issues.map(submissionIssueText));
+          setShowTemplateReviewLink(issues.some((issue) => /^BR-(?:SCR|TIM)-/u.test(issue)));
+        }
+      } else {
+        setError(errorText(cause, lifecycleErrors));
+      }
     }
     finally { setBusy(null); }
   }
@@ -58,6 +82,14 @@ export default function ExamLifecycleBar({ examFormId, status, approvedRevisionN
       </div>
       {isExamLocked(status) && <p className={styles.lockNote}><Lock size={13} style={{ verticalAlign: "-2px" }} /> {lockedMessage(status)}</p>}
       {error && !dialog && <p className={styles.error} role="alert" style={{ flexBasis: "100%", margin: 0 }}>{error}</p>}
+      {submissionIssues.length > 0 && <div className={`${styles.error} ${styles.submissionIssues}`} role="alert">
+        <strong>Chưa thể gửi duyệt · {submissionIssues.length} mục cần kiểm tra</strong>
+        {showTemplateReviewLink && templateReviewHref && <div><Link href={templateReviewHref} className={styles.templateReviewLink}>Kiểm tra điểm và thời gian ở template</Link></div>}
+        {submissionIssues.length > 0 && <details>
+          <summary>Xem lỗi trong bộ đề</summary>
+          <ul>{submissionIssues.map((issue, index) => <li key={`${index}-${issue}`}>{issue}</li>)}</ul>
+        </details>}
+      </div>}
     </div>
 
     {dialog === "reject" && <Portal><div className="modal-backdrop" style={{ zIndex: 1300 }}><section className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="reject-title">
