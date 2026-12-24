@@ -10,15 +10,6 @@ import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 type AudioAsset = { id: number; subjectId: number; url: string; fileName: string; contentType: string; byteSize: number; usageCount: number; archivedAt: string | null; createdAt: string };
-const MAX_BYTES = 30 * 1024 * 1024;
-function explainUploadFailure(status: number, serverMessage?: string, fileSize?: number, maxBytes = MAX_BYTES) {
-  const message = serverMessage?.trim();
-  if (status === 413) return `Tệp ${fileSize ? formatSize(fileSize) : "đã chọn"} vượt giới hạn tải lên ${formatSize(maxBytes)}. Hãy giảm dung lượng tệp. Nếu tệp nhỏ hơn giới hạn này mà vẫn bị từ chối, quản trị viên cần kiểm tra giới hạn tại reverse proxy.`;
-  if (status === 503 && /store audio in the media library/i.test(message ?? "")) return "API không lưu được audio vào thư viện. Kiểm tra kết nối kho lưu trữ MinIO và nhật ký API.";
-  if (status === 503) return message || "Dịch vụ tải audio đang tạm thời không khả dụng. Kiểm tra API và kho lưu trữ rồi thử lại.";
-  if (status >= 500) return message || `Máy chủ gặp lỗi khi tải audio (HTTP ${status}). Hãy kiểm tra nhật ký API để biết nguyên nhân.`;
-  return message || `Tải audio thất bại (HTTP ${status}).`;
-}
 const PAGE_SIZE = 10;
 const TYPES = new Set(["audio/mpeg", "audio/wav", "audio/ogg", "audio/webm", "audio/mp4"]);
 const formatSize = (bytes: number) => bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -90,12 +81,21 @@ export default function AudioLibraryPage() {
             : null;
         if (validationError) { failures.push(`${file.name}: ${validationError}`); continue; }
         try {
-          const params = new URLSearchParams({ subjectId: String(current.id), fileName: file.name });
-          const response = await fetch(`/api/v1/audio-library?${params}`, { method: "POST", headers: { "Content-Type": file.type }, body: file });
-          if (!response.ok) {
-            const payload = await response.json().catch(() => null) as { error?: string } | null;
-            throw new ApiError(explainUploadFailure(response.status, payload?.error, file.size, maxUploadMb * 1024 * 1024), response.status);
+          const ticket = await apiFetch<{ uploadUrl: string; fields: Record<string, string>; ticket: string; expiresAt: string }>("/api/v1/audio-library/upload-ticket", {
+            method: "POST",
+            body: JSON.stringify({ subjectId: current.id, fileName: file.name, contentType: file.type, byteSize: file.size }),
+          });
+          const formData = new FormData();
+          for (const [name, value] of Object.entries(ticket.fields)) formData.append(name, value);
+          formData.append("file", file);
+          const uploadResponse = await fetch(ticket.uploadUrl, { method: "POST", body: formData });
+          if (!uploadResponse.ok) {
+            throw new ApiError(`MinIO từ chối tải tệp (HTTP ${uploadResponse.status}). Kiểm tra endpoint upload và CORS MinIO.`, uploadResponse.status);
           }
+          await apiFetch("/api/v1/audio-library/complete", {
+            method: "POST",
+            body: JSON.stringify({ ticket: ticket.ticket }),
+          });
           uploaded += 1;
         } catch (cause) {
           failures.push(`${file.name}: ${cause instanceof Error ? cause.message : "Không tải được tệp"}`);
