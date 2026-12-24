@@ -24,9 +24,10 @@ function submissionIssueText(line: string) {
   return issue;
 }
 
-export default function ExamLifecycleBar({ examFormId, status, approvedRevisionNo, role, onChanged, toolbar = false, leadingContent, children, extraActions, actionsDisabled = false, templateReviewHref }: {
+export default function ExamLifecycleBar({ examFormId, status, approvedRevisionNo, role, onChanged, onPreflightError, toolbar = false, leadingContent, children, extraActions, actionsDisabled = false, templateReviewHref }: {
   examFormId: number; status: ExamStatus; approvedRevisionNo?: number | null; role: Role;
   onChanged: (next: { status: ExamStatus; approvedRevisionNo: number | null }, message: string) => void;
+  onPreflightError?: (message: string) => void;
   toolbar?: boolean; leadingContent?: ReactNode; children?: ReactNode; extraActions?: ReactNode; actionsDisabled?: boolean;
   templateReviewHref?: string;
 }) {
@@ -46,9 +47,15 @@ export default function ExamLifecycleBar({ examFormId, status, approvedRevisionN
       onChanged({ status: result.status, approvedRevisionNo: result.approvedRevisionNo }, successText[action]);
     } catch (cause) {
       if (action === "submit" && cause instanceof CodedApiError && cause.code === "EXAM_PREFLIGHT_FAILED") {
-        const issues = cause.message.split("\n").filter(Boolean);
-        setSubmissionIssues(issues.map(submissionIssueText));
-        setShowTemplateReviewLink(issues.some((issue) => /^BR-(?:SCR|TIM)-/u.test(issue)));
+        if (onPreflightError) {
+          setSubmissionIssues([]);
+          setShowTemplateReviewLink(false);
+          onPreflightError(cause.message);
+        } else {
+          const issues = cause.message.split("\n").filter(Boolean);
+          setSubmissionIssues(issues.map(submissionIssueText));
+          setShowTemplateReviewLink(issues.some((issue) => /^BR-(?:SCR|TIM)-/u.test(issue)));
+        }
       } else {
         setError(errorText(cause, lifecycleErrors));
       }
