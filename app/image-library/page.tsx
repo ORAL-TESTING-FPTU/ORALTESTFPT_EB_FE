@@ -8,7 +8,6 @@ import { useSubjectWorkspace } from "@/lib/subject-workspace";
 import styles from "./ImageLibrary.module.css";
 
 type ImageAsset = { id: number; subjectId: number; url: string; fileName: string; contentType: string; byteSize: number; usageCount: number; archivedAt: string | null; createdAt: string };
-const MAX_BYTES = 12 * 1024 * 1024;
 const PAGE_SIZE = 12;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const formatSize = (bytes: number) => bytes >= 1024 * 1024 ? (bytes / 1024 / 1024).toFixed(1) + " MB" : Math.max(1, Math.round(bytes / 1024)) + " KB";
@@ -23,6 +22,7 @@ const formatRelativeTime = (date: string) => {
 export default function ImageLibraryPage() {
   const { current } = useSubjectWorkspace();
   const [items, setItems] = useState<ImageAsset[]>([]);
+  const [maxUploadMb, setMaxUploadMb] = useState(12);
   const [search, setSearch] = useState("");
   const [includeArchived, setIncludeArchived] = useState(false);
   const [page, setPage] = useState(1);
@@ -41,8 +41,9 @@ export default function ImageLibraryPage() {
       const params = new URLSearchParams({ subjectId: String(current.id) });
       if (search.trim()) params.set("search", search.trim());
       if (includeArchived) params.set("includeArchived", "true");
-      const response = await apiFetch<{ data: ImageAsset[] }>("/api/v1/image-library?" + params);
+      const response = await apiFetch<{ data: ImageAsset[]; maxUploadMb?: number }>("/api/v1/image-library?" + params);
       setItems(response.data);
+      if (Number.isFinite(response.maxUploadMb) && response.maxUploadMb! > 0) setMaxUploadMb(Math.min(12, response.maxUploadMb!));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Không tải được thư viện ảnh.");
     } finally { setLoading(false); }
@@ -75,8 +76,8 @@ export default function ImageLibraryPage() {
         setUploadProgress({ current: index + 1, total: files.length, fileName: file.name });
         const invalid = !IMAGE_TYPES.has(file.type)
           ? "Chỉ hỗ trợ JPG, PNG hoặc WebP."
-          : !file.size || file.size > MAX_BYTES
-            ? "Ảnh phải lớn hơn 0 byte và không vượt quá 12 MB."
+          : !file.size || file.size > maxUploadMb * 1024 * 1024
+            ? `Ảnh phải lớn hơn 0 byte và không vượt quá ${maxUploadMb} MB.`
             : null;
         if (invalid) { failures.push(file.name + ": " + invalid); continue; }
         try {
@@ -84,7 +85,10 @@ export default function ImageLibraryPage() {
           const response = await fetch("/api/v1/image-library?" + params, { method: "POST", headers: { "Content-Type": file.type }, body: file });
           if (!response.ok) {
             const payload = await response.json().catch(() => null) as { error?: string } | null;
-            throw new ApiError(payload?.error ?? "Tải ảnh thất bại (" + response.status + ").", response.status);
+            const detail = response.status === 413
+              ? `Tệp ${formatSize(file.size)} vượt giới hạn tải lên ${maxUploadMb} MB. Hãy giảm dung lượng. Nếu tệp nhỏ hơn giới hạn này mà vẫn bị từ chối, quản trị viên cần kiểm tra giới hạn tại reverse proxy.`
+              : payload?.error ?? `Máy chủ gặp lỗi khi tải ảnh (HTTP ${response.status}).`;
+            throw new ApiError(detail, response.status);
           }
           uploaded += 1;
         } catch (cause) {
@@ -124,7 +128,7 @@ export default function ImageLibraryPage() {
           ) : (
             <>
               <section className={"question-panel audio-library-upload " + styles.upload}>
-                <div className="audio-library-upload-copy"><span className="audio-library-icon"><ImageIcon size={18} /></span><span><b>Thêm ảnh vào {current.code}</b><small>Chọn nhiều tệp cùng lúc · JPG, PNG hoặc WebP · Tối đa 12 MB/tệp</small></span></div>
+                <div className="audio-library-upload-copy"><span className="audio-library-icon"><ImageIcon size={18} /></span><span><b>Thêm ảnh vào {current.code}</b><small>Chọn nhiều tệp cùng lúc · JPG, PNG hoặc WebP · Tối đa {maxUploadMb} MB/tệp</small></span></div>
                 <div className="audio-library-upload-actions">
                   <label className={"primary-button audio-library-upload-button " + styles.uploadButton + (uploading ? " is-disabled" : "")}>
                     <input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={(event) => { if (event.currentTarget.files) void uploadFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />

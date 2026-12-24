@@ -11,6 +11,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 type AudioAsset = { id: number; subjectId: number; url: string; fileName: string; contentType: string; byteSize: number; usageCount: number; archivedAt: string | null; createdAt: string };
 const MAX_BYTES = 30 * 1024 * 1024;
+function explainUploadFailure(status: number, serverMessage?: string, fileSize?: number, maxBytes = MAX_BYTES) {
+  const message = serverMessage?.trim();
+  if (status === 413) return `Tệp ${fileSize ? formatSize(fileSize) : "đã chọn"} vượt giới hạn tải lên ${formatSize(maxBytes)}. Hãy giảm dung lượng tệp. Nếu tệp nhỏ hơn giới hạn này mà vẫn bị từ chối, quản trị viên cần kiểm tra giới hạn tại reverse proxy.`;
+  if (status === 503 && /store audio in the media library/i.test(message ?? "")) return "API không lưu được audio vào thư viện. Kiểm tra kết nối kho lưu trữ MinIO và nhật ký API.";
+  if (status === 503) return message || "Dịch vụ tải audio đang tạm thời không khả dụng. Kiểm tra API và kho lưu trữ rồi thử lại.";
+  if (status >= 500) return message || `Máy chủ gặp lỗi khi tải audio (HTTP ${status}). Hãy kiểm tra nhật ký API để biết nguyên nhân.`;
+  return message || `Tải audio thất bại (HTTP ${status}).`;
+}
 const PAGE_SIZE = 10;
 const TYPES = new Set(["audio/mpeg", "audio/wav", "audio/ogg", "audio/webm", "audio/mp4"]);
 const formatSize = (bytes: number) => bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -26,6 +34,7 @@ const formatRelativeTime = (date: string) => {
 export default function AudioLibraryPage() {
   const { current } = useSubjectWorkspace();
   const [items, setItems] = useState<AudioAsset[]>([]);
+  const [maxUploadMb, setMaxUploadMb] = useState(30);
   const [search, setSearch] = useState("");
   const [includeArchived, setIncludeArchived] = useState(false);
   const [formatFilter, setFormatFilter] = useState("all");
@@ -43,7 +52,9 @@ export default function AudioLibraryPage() {
       const params = new URLSearchParams({ subjectId: String(current.id) });
       if (search.trim()) params.set("search", search.trim());
       if (includeArchived) params.set("includeArchived", "true");
-      setItems((await apiFetch<{ data: AudioAsset[] }>(`/api/v1/audio-library?${params}`)).data);
+      const result = await apiFetch<{ data: AudioAsset[]; maxUploadMb?: number }>(`/api/v1/audio-library?${params}`);
+      setItems(result.data);
+      if (Number.isFinite(result.maxUploadMb) && result.maxUploadMb! > 0) setMaxUploadMb(Math.min(30, result.maxUploadMb!));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Không tải được thư viện audio."); }
     finally { setLoading(false); }
   }, [current, includeArchived, search]);
@@ -74,8 +85,8 @@ export default function AudioLibraryPage() {
         setUploadProgress({ current: index + 1, total: files.length, fileName: file.name });
         const validationError = !TYPES.has(file.type)
           ? "Định dạng không được hỗ trợ"
-          : !file.size || file.size > MAX_BYTES
-            ? "Tệp phải lớn hơn 0 byte và không vượt quá 30 MB"
+          : !file.size || file.size > maxUploadMb * 1024 * 1024
+            ? `Tệp phải lớn hơn 0 byte và không vượt quá ${maxUploadMb} MB`
             : null;
         if (validationError) { failures.push(`${file.name}: ${validationError}`); continue; }
         try {
@@ -83,7 +94,7 @@ export default function AudioLibraryPage() {
           const response = await fetch(`/api/v1/audio-library?${params}`, { method: "POST", headers: { "Content-Type": file.type }, body: file });
           if (!response.ok) {
             const payload = await response.json().catch(() => null) as { error?: string } | null;
-            throw new ApiError(payload?.error ?? `Upload thất bại (${response.status}).`, response.status);
+            throw new ApiError(explainUploadFailure(response.status, payload?.error, file.size, maxUploadMb * 1024 * 1024), response.status);
           }
           uploaded += 1;
         } catch (cause) {
@@ -120,7 +131,7 @@ export default function AudioLibraryPage() {
           ) : (
             <>
               <section className="question-panel audio-library-upload">
-                <div className="audio-library-upload-copy"><span className="audio-library-icon"><Music2 size={18} /></span><span><b>Thêm audio vào {current.code}</b><small>Chọn nhiều tệp cùng lúc · MP3, WAV, OGG, WebM hoặc MP4 · Tối đa 30 MB/tệp</small></span></div>
+                <div className="audio-library-upload-copy"><span className="audio-library-icon"><Music2 size={18} /></span><span><b>Thêm audio vào {current.code}</b><small>Chọn nhiều tệp cùng lúc · MP3, WAV, OGG, WebM hoặc MP4 · Tối đa {maxUploadMb} MB/tệp</small></span></div>
                 <div className="audio-library-upload-actions">
                   <label className={`primary-button audio-library-upload-button${uploading ? " is-disabled" : ""}`}><input type="file" multiple accept="audio/mpeg,audio/wav,audio/ogg,audio/webm,audio/mp4" disabled={uploading} onChange={(event) => { if (event.currentTarget.files) void uploadFiles(event.currentTarget.files); event.currentTarget.value = ""; }} />{uploading ? <LoaderCircle size={15} className="spin" /> : <Upload size={15} />}{uploading ? "Đang tải tệp…" : "Chọn audio"}</label>
                 </div>
