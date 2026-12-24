@@ -1631,3 +1631,7 @@ body.question-tag-drawer-open .sidebar,body.question-tag-drawer-open .topbar{z-i
 .exam-table-loading{position:absolute;inset:40px 0 0;z-index:2;display:flex;min-height:180px;flex-direction:column;align-items:center;justify-content:center;gap:9px;background:rgba(255,255,255,.94);color:#697789;font-size:11px;font-weight:600}
 .exam-table-loading-spinner{color:#17675a;animation:exam-review-spin .8s linear infinite}
 @media(prefers-reduced-motion:reduce){.exam-table-loading-spinner{animation-duration:1.8s}}
+.dropdown-search-bar{position:sticky;top:-5px;z-index:2;margin:-5px -5px 5px;padding:6px;background:#fff;box-shadow:0 1px 0 #eef1f4,0 6px 10px -8px #1e293b40}
+.dropdown-search{display:block;width:100%;height:32px;margin:0;padding:0 9px;border:1px solid #e4e8ed;border-radius:7px;background:#fff;color:#263746;font-size:11px;outline:0}
+.dropdown-search:focus{border-color:#9fc8b9;box-shadow:0 0 0 3px #17675a14}
+.dropdown-empty{padding:10px 9px;color:#8a96a4;font-size:11px}
