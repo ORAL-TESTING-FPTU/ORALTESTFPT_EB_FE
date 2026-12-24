@@ -25,10 +25,10 @@
 .footer { margin-top: 0; }
 .empty { min-height: 220px; height: auto; padding: 32px 20px; color: #82908e; line-height: 1.6; }
 .lightbox { position: fixed; inset: 0; z-index: 1000; display: grid; padding: 28px; place-items: center; background: rgba(16, 24, 32, .78); }
-.lightboxDialog { position: relative; display: flex; width: min(1080px, 100%); max-height: calc(100vh - 56px); flex-direction: column; overflow: hidden; border: 1px solid #e5eaf0; border-radius: 14px; background: #fff; box-shadow: 0 22px 70px rgba(0,0,0,.22); }
+.lightboxDialog { position: relative; display: flex; width: fit-content; max-width: min(1080px, 100%); max-height: calc(100vh - 56px); flex-direction: column; overflow: hidden; border: 1px solid #e5eaf0; border-radius: 14px; background: #fff; box-shadow: 0 22px 70px rgba(0,0,0,.22); }
 .lightboxHeader { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid #edf0f3; background: #fff; color: #354456; font-size: 12px; }
 .lightboxHeader > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lightboxDialog > img { display: block; width: 100%; min-height: 0; max-height: calc(100vh - 112px); object-fit: contain; background: #fff; }
+.lightboxDialog > img { display: block; width: auto; max-width: 100%; min-height: 0; max-height: calc(100vh - 112px); object-fit: contain; background: #f5f7f8; }
 .closeButton { display: grid; width: 34px; height: 34px; flex: none; place-items: center; border: 0; border-radius: 8px; background: transparent; color: #687587; cursor: pointer; }
 .closeButton:hover,.closeButton:focus-visible { background: #f1f5f4; color: #17675a; outline: none; }
 @media (max-width: 1200px) { .grid { grid-template-columns: repeat(3, minmax(0,1fr)); } }
