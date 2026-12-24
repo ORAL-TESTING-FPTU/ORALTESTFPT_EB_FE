@@ -21,6 +21,7 @@ type DropdownSelectProps = {
   disabled?: boolean;
   placeholder?: string;
   matchTriggerWidth?: boolean;
+  searchable?: boolean;
 };
 
 type MenuPosition = { left: number; top: number; width: number; maxHeight: number; placement: "top" | "bottom" };
@@ -40,8 +41,10 @@ export default function DropdownSelect({
   disabled = false,
   placeholder = "Chọn một mục",
   matchTriggerWidth = false,
+  searchable = false,
 }: DropdownSelectProps) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const [internalValue, setInternalValue] = useState(defaultValue ?? options[0]?.value ?? "");
   const [internalValues, setInternalValues] = useState(defaultValues ?? []);
   const currentValue = value ?? internalValue;
@@ -53,6 +56,8 @@ export default function DropdownSelect({
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [menuPosition, setMenuPosition] = useState<MenuPosition | null>(null);
   const listId = useId();
+  const normalizedQuery = query.trim().toLocaleLowerCase("vi");
+  const visibleOptions = searchable && normalizedQuery ? options.filter((option) => option.label.toLocaleLowerCase("vi").includes(normalizedQuery)) : options;
   const selectedOption = options.find((option) => option.value === currentValue);
   const selectedLabels = currentValues.map((selected) => options.find((option) => option.value === selected)?.label).filter((label): label is string => Boolean(label));
   const triggerLabel = multiple
@@ -69,7 +74,7 @@ export default function DropdownSelect({
       ? Math.min(rect.width, viewportWidth)
       : Math.min(Math.max(rect.width, 220), 360, viewportWidth);
     const left = Math.max(viewportGutter, Math.min(rect.left, window.innerWidth - width - viewportGutter));
-    const estimatedHeight = Math.min(options.length * 35 + 12, 244);
+    const estimatedHeight = Math.min(visibleOptions.length * 35 + (searchable ? 48 : 12), 244);
     const spaceBelow = window.innerHeight - rect.bottom - viewportGutter;
     const spaceAbove = rect.top - viewportGutter;
     const placement = spaceBelow < estimatedHeight && spaceAbove > spaceBelow ? "top" : "bottom";
@@ -79,7 +84,7 @@ export default function DropdownSelect({
       ? Math.max(viewportGutter, rect.top - Math.min(estimatedHeight, maxHeight) - 6)
       : Math.min(window.innerHeight - maxHeight - viewportGutter, rect.bottom + 6);
     setMenuPosition({ left, top, width, maxHeight, placement });
-  }, [matchTriggerWidth, options.length]);
+  }, [matchTriggerWidth, visibleOptions.length, searchable]);
 
   useEffect(() => {
     if (!open) return;
@@ -103,14 +108,15 @@ export default function DropdownSelect({
   }, [open, updateMenuPosition]);
 
   function focusOption(index: number) {
-    const boundedIndex = Math.min(Math.max(index, 0), options.length - 1);
+    const boundedIndex = Math.min(Math.max(index, 0), visibleOptions.length - 1);
     setActiveIndex(boundedIndex);
     requestAnimationFrame(() => optionRefs.current[boundedIndex]?.focus());
   }
 
   function openMenu(focusSelected: boolean) {
     if (disabled || options.length === 0) return;
-    const selectedIndex = options.findIndex((option) => multiple ? currentValues.includes(option.value) : option.value === currentValue);
+    setQuery("");
+    const selectedIndex = visibleOptions.findIndex((option) => multiple ? currentValues.includes(option.value) : option.value === currentValue);
     const nextIndex = selectedIndex < 0 ? 0 : selectedIndex;
     setActiveIndex(nextIndex);
     updateMenuPosition();
@@ -145,6 +151,11 @@ export default function DropdownSelect({
   }
 
   function onListKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Enter" && (event.target as HTMLElement).tagName === "INPUT") {
+      event.preventDefault();
+      if (visibleOptions[activeIndex]) choose(visibleOptions[activeIndex]);
+      return;
+    }
     if (event.key === "ArrowDown") {
       event.preventDefault();
       focusOption(activeIndex + 1);
@@ -156,7 +167,7 @@ export default function DropdownSelect({
       focusOption(0);
     } else if (event.key === "End") {
       event.preventDefault();
-      focusOption(options.length - 1);
+      focusOption(visibleOptions.length - 1);
     } else if (event.key === "Escape") {
       event.preventDefault();
       setOpen(false);
@@ -196,7 +207,9 @@ export default function DropdownSelect({
         onKeyDown={onListKeyDown}
         style={{ left: menuPosition.left, top: menuPosition.top, width: menuPosition.width, maxHeight: menuPosition.maxHeight }}
       >
-        {options.map((option, index) => {
+        {searchable && <div className="dropdown-search-bar"><input className="dropdown-search" autoFocus value={query} onChange={(event) => { setQuery(event.target.value); setActiveIndex(0); }} placeholder="Tìm kiếm…" aria-label={`Tìm trong ${ariaLabel}`} /></div>}
+        {visibleOptions.length === 0 && <div className="dropdown-empty">Không có mục phù hợp.</div>}
+        {visibleOptions.map((option, index) => {
           const selected = multiple ? currentValues.includes(option.value) : option.value === currentValue;
           const active = index === activeIndex;
           return <button

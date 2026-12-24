@@ -1,8 +1,8 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ChevronLeft, ChevronRight, ClipboardCheck, Clock3, FileQuestion, FileImage, FileMusic, LoaderCircle, Pencil, Plus, Search, Settings2, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardCheck, Clock3, FileQuestion, FileImage, FileMusic, LoaderCircle, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import DropdownSelect from "@/components/DropdownSelect";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -52,6 +52,7 @@ type ImageAsset = { id: number; url: string; fileName: string; archivedAt: strin
 type Editor = BankQuestion | "new" | null;
 type LecturerViewMode = "mine" | "shared";
 type WizardStep = "content" | "setup" | "media" | "grading";
+const wizardSteps: Array<{ key: WizardStep; label: string }> = [{ key: "content", label: "Nội dung" }, { key: "setup", label: "Thiết lập" }, { key: "media", label: "Tư liệu" }, { key: "grading", label: "Đáp án & chấm" }];
 const types: Array<{ value: ItemType; label: string }> = [{ value: "QUESTION", label: "Câu hỏi" }, { value: "BLANK", label: "Điền từ" }, { value: "WRITING", label: "Bài viết" }, { value: "REPRODUCTION", label: "Tái hiện" }, { value: "ROLE_PLAY", label: "Đóng vai" }, { value: "FOLLOW_UP", label: "Phỏng vấn" }];
 const skills: Array<{ value: SkillTag; label: string }> = [{ value: "READING", label: "Đọc" }, { value: "LISTENING", label: "Nghe" }, { value: "WRITING", label: "Viết" }, { value: "SPEAKING", label: "Nói" }, { value: "VOCABULARY", label: "Từ vựng" }, { value: "GRAMMAR", label: "Ngữ pháp" }, { value: "INTEGRATED", label: "Tích hợp" }];
 const difficulty = [{ value: "EASY", label: "Dễ" }, { value: "AVERAGE", label: "Trung bình" }, { value: "CHALLENGING", label: "Khó" }, { value: "VERY_CHALLENGING", label: "Rất khó" }];
@@ -66,18 +67,18 @@ function formatQuestionTimestamp(value?: string | null) {
 const difficultyTone = (value: Difficulty | null | undefined) => value ? styles[`difficulty${value}`] : styles.levelUnset;
 const cognitiveTone = (value: CognitiveLevel | null | undefined) => value ? styles[`cognitive${value}`] : styles.levelUnset;
 type SubjectRubric = { id: number; name: string; description?: string | null; criteria: Array<{ id: string; name: string; maxPoints: number }> };
-type PrivateRubricRowDraft = { name: string; maxPoints: string };
-
-function parsePrivateRubricRows(value: string): PrivateRubricRowDraft[] {
-  if (!value.trim()) return [];
-  return value.split(/\r?\n/).map((line) => {
-    const [name = "", maxPoints = ""] = line.split("|");
-    return { name: name.trim(), maxPoints: maxPoints.trim() };
-  });
-}
-
-function serializePrivateRubricRows(rows: PrivateRubricRowDraft[]): string {
-  return rows.map((row) => `${row.name} | ${row.maxPoints}`).join("\n");
+type PrivateRubricLevelDraft = { id: string; points: string; label: string; description: string };
+type PrivateRubricCriterionDraft = { id: string; name: string; description: string; levels: PrivateRubricLevelDraft[] };
+const privateRubricId = () => `private_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+const newPrivateRubricCriterion = (): PrivateRubricCriterionDraft => ({
+  id: privateRubricId(), name: "", description: "", levels: [
+    { id: privateRubricId(), points: "0", label: "Chưa đạt", description: "Chưa thể hiện được năng lực theo tiêu chí." },
+    { id: privateRubricId(), points: "2.5", label: "Đạt", description: "Đáp ứng yêu cầu của tiêu chí ở mức cơ bản." },
+    { id: privateRubricId(), points: "5", label: "Tốt", description: "Đáp ứng tốt yêu cầu của tiêu chí." },
+  ],
+});
+function privateRubricMaxPoints(criterion: PrivateRubricCriterionDraft) {
+  return Math.max(0, ...criterion.levels.map((level) => Number(level.points) || 0));
 }
 const errText = (error: unknown) => error instanceof Error ? error.message : "Không thể kết nối với API.";
 function firstAuthoringText(fields: QuestionTypeDefinition["authoringFields"], value: Record<string, unknown>): string {
@@ -160,10 +161,14 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
   const [selectedRubricId, setSelectedRubricId] = useState("");
   const [privateRubricEnabled, setPrivateRubricEnabled] = useState(false);
   const [privateRubricName, setPrivateRubricName] = useState("");
-  const [privateRubricLines, setPrivateRubricLines] = useState("");
-  const privateRubricRows = parsePrivateRubricRows(privateRubricLines);
-  function updatePrivateRubricRow(index: number, patch: Partial<PrivateRubricRowDraft>) {
-    setPrivateRubricLines(serializePrivateRubricRows(privateRubricRows.map((row, rowIndex) => rowIndex === index ? { ...row, ...patch } : row)));
+  const [privateRubricCriteria, setPrivateRubricCriteria] = useState<PrivateRubricCriterionDraft[]>([]);
+  function updatePrivateRubricCriterion(index: number, patch: Partial<PrivateRubricCriterionDraft>) {
+    setPrivateRubricCriteria((current) => current.map((criterion, rowIndex) => rowIndex === index ? { ...criterion, ...patch } : criterion));
+  }
+  function updatePrivateRubricLevel(criterionIndex: number, levelIndex: number, patch: Partial<PrivateRubricLevelDraft>) {
+    setPrivateRubricCriteria((current) => current.map((criterion, rowIndex) => rowIndex === criterionIndex
+      ? { ...criterion, levels: criterion.levels.map((level, index) => index === levelIndex ? { ...level, ...patch } : level) }
+      : criterion));
   }
   const [audioAssets, setAudioAssets] = useState<AudioAsset[]>([]);
   const [imageAssets, setImageAssets] = useState<ImageAsset[]>([]);
@@ -265,9 +270,9 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
   const needsRubric = selectedQuestionType ? selectedQuestionType.definition?.rubricPolicy === "REQUIRED" : selectedConfiguration?.version?.definition.grading.strategy === "MANUAL_RUBRIC";
   const allowsRubric = configMode || selectedQuestionType?.definition?.rubricPolicy !== "NOT_REQUIRED";
   const rubricsLoading = Boolean(current && rubricsLoadedForSubjectId !== current.id);
-  const hasImageResource = Boolean(selectedQuestionType?.stimuli.includes("IMAGE") || configTypeDefinition?.stimuli.includes("IMAGE") || selectedFormat?.mediaConfig?.image?.enabled);
-  const hasAudioResource = Boolean(selectedQuestionType?.stimuli.includes("AUDIO") || configTypeDefinition?.stimuli.includes("AUDIO") || selectedFormat?.mediaConfig?.audio?.enabled);
-  const hasVideoResource = Boolean(selectedQuestionType?.stimuli.includes("VIDEO") || configTypeDefinition?.stimuli.includes("VIDEO"));
+  const hasImageResource = Boolean(selectedQuestionType?.stimuli.includes("IMAGE") || configTypeDefinition?.stimuli.includes("IMAGE") || selectedFormat?.mediaConfig?.image?.enabled || (isExistingQuestion && selectedImageUrl));
+  const hasAudioResource = Boolean(selectedQuestionType?.stimuli.includes("AUDIO") || configTypeDefinition?.stimuli.includes("AUDIO") || selectedFormat?.mediaConfig?.audio?.enabled || (isExistingQuestion && selectedAudioUrl));
+  const hasVideoResource = Boolean(selectedQuestionType?.stimuli.includes("VIDEO") || configTypeDefinition?.stimuli.includes("VIDEO") || (isExistingQuestion && selectedVideoUrl));
   const load = useCallback(async () => {
     if (examTarget) { setLoading(false); return; }
     if (!current) { setRows([]); setTotal(0); setLoading(false); return; }
@@ -325,7 +330,7 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
       setSelectedRubricId("");
       setPrivateRubricEnabled(false);
       setPrivateRubricName("");
-      setPrivateRubricLines("");
+      setPrivateRubricCriteria([]);
     }
     setQuestionConfiguration(code !== "ESSAY" && definition?.response?.modes.some((mode) => audioResponseModes.has(mode)) ? configurationFor(code) : null);
     setEnginePrompts([]);
@@ -337,7 +342,7 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
   }
   function startCreate() {
     if (!hasAuthoringOptions || (!currentSemester && !examSectionId)) return;
-    setSelectedRubricId(""); setPrivateRubricEnabled(false); setPrivateRubricName(""); setPrivateRubricLines(""); setSelectedUnitId(""); setSelectedExtraCloIds([]);
+    setSelectedRubricId(""); setPrivateRubricEnabled(false); setPrivateRubricName(""); setPrivateRubricCriteria([]); setSelectedUnitId(""); setSelectedExtraCloIds([]);
     setPinnedConfiguration(null); setQuestionConfigurationId(""); setEditingType(null); setFormatCode(""); setAuthorResponseMode("WRITE"); setQuestionConfiguration(null); setEnginePrompts([]); setPromptPreview(""); setSelectedAudioUrl(""); setSelectedImageUrl(""); setSelectedVideoUrl("");
     setAuthoringData({}); setEditTab("content"); setEditor("new"); setError("");
     setAttachedText("");
@@ -367,20 +372,35 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
     setSelectedExtraCloIds((row.data.cloIds ?? []).filter((id) => !inherited.includes(id)).map(String));
     setSelectedRubricId(row.data.rubricId ? String(row.data.rubricId) : "");
     setPrivateRubricEnabled(Boolean((row.data as typeof row.data & { privateRubric?: unknown }).privateRubric));
-    const storedPrivate = (row.data as typeof row.data & { privateRubric?: { name?: string; criteria?: Array<{ name?: string; maxPoints?: number }> } }).privateRubric;
+    const storedPrivate = (row.data as typeof row.data & { privateRubric?: { name?: string; criteria?: Array<{ id?: string; name?: string; description?: string; maxPoints?: number; levels?: Array<{ id?: string; points?: number; label?: string; description?: string }> }> } }).privateRubric;
     setPrivateRubricName(storedPrivate?.name ?? "");
-    setPrivateRubricLines(storedPrivate?.criteria?.map((criterion) => `${criterion.name ?? "Tiêu chí"} | ${criterion.maxPoints ?? 1}`).join("\n") ?? "");
+    setPrivateRubricCriteria((storedPrivate?.criteria ?? []).map((criterion) => ({
+      id: criterion.id ?? privateRubricId(), name: criterion.name ?? "", description: criterion.description ?? "",
+      levels: (criterion.levels?.length ? criterion.levels : [
+        { points: 0, label: "Chưa đạt", description: "Chưa thể hiện được năng lực theo tiêu chí." },
+        { points: criterion.maxPoints ?? 1, label: "Đạt", description: "Đáp ứng yêu cầu của tiêu chí." },
+      ]).map((level) => ({ id: level.id ?? privateRubricId(), points: String(level.points ?? 0), label: level.label ?? "", description: level.description ?? "" })),
+    })));
     const legacyConfig = row.data.question.questionConfiguration; const stored = row.data.question.authoringData ?? {};
+    const mediaStimuli = [row.data.hostStimulus, ...(row.data.stimuli ?? [])].filter((stimulus): stimulus is NonNullable<typeof stimulus> => Boolean(stimulus));
+    const stimulusUrl = (type: "IMAGE" | "AUDIO" | "VIDEO", key: "imageUrl" | "audioUrl" | "videoUrl") => {
+      const stimulus = mediaStimuli.find((item) => item.type === type && typeof item[key] === "string" && item[key]);
+      return typeof stimulus?.[key] === "string" ? stimulus[key] as string : "";
+    };
+    const storedMediaUrl = (key: "image" | "audio" | "video") => typeof stored[key] === "string" ? stored[key] as string : "";
+    const imageUrl = row.data.question.imageUrl || storedMediaUrl("image") || stimulusUrl("IMAGE", "imageUrl");
+    const audioUrl = row.data.question.audioUrl || row.data.hostStimulus?.audioUrl || storedMediaUrl("audio") || stimulusUrl("AUDIO", "audioUrl");
+    const videoUrl = storedMediaUrl("video") || stimulusUrl("VIDEO", "videoUrl");
     const snapshot = row.questionFormatSnapshot;
     const snapshotDefinition = snapshot.definition;
     const snapshotTypeDefinition = snapshot.questionType?.definition;
     if (row.questionConfigurationId && snapshot.kind === "QUESTION_CONFIGURATION" && snapshotDefinition && snapshotTypeDefinition) {
       const questionTypeCode = String(snapshotDefinition.questionType?.code ?? row.questionFormatCode);
       const pinned: QuestionConfigurationRow = { id: row.questionConfigurationId, code: questionTypeCode, name: snapshot.name ?? questionTypeCode, status: row.status, questionType: { id: Number(snapshotDefinition.questionType?.id ?? 0), code: questionTypeCode, name: questionTypeCode, implementationKey: snapshotDefinition.questionType?.implementationKey ?? null }, tags: [], version: { id: String(row.questionConfigurationVersionId ?? snapshot.configurationVersionId ?? ""), version: snapshotDefinition.version, definition: snapshotDefinition, questionTypeVersion: { version: snapshot.questionType?.version ?? 1, definition: snapshotTypeDefinition } } };
-      setPinnedConfiguration(pinned); setQuestionConfigurationId(String(pinned.id)); setEditingType(null); setFormatCode(row.questionFormatCode); setAuthorResponseMode(row.data.question.responseMode); setQuestionConfiguration(null); setEnginePrompts(row.prompts ?? []); setPromptPreview(row.data.question.promptText ?? ""); setSelectedAudioUrl(row.data.question.audioUrl ?? ""); setSelectedImageUrl(row.data.question.imageUrl ?? ""); setSelectedVideoUrl(String(row.data.stimuli?.find((stimulus) => typeof stimulus.videoUrl === "string")?.videoUrl ?? "")); setAuthoringData({ ...defaultAuthoringData(configurationAuthoringFields(pinned)), ...stored }); setEditor(row); setError(""); return;
+      setPinnedConfiguration(pinned); setQuestionConfigurationId(String(pinned.id)); setEditingType(null); setFormatCode(row.questionFormatCode); setAuthorResponseMode(row.data.question.responseMode); setQuestionConfiguration(null); setEnginePrompts(row.prompts ?? []); setPromptPreview(row.data.question.promptText ?? ""); setSelectedAudioUrl(audioUrl); setSelectedImageUrl(imageUrl); setSelectedVideoUrl(videoUrl); setAuthoringData({ ...defaultAuthoringData(configurationAuthoringFields(pinned)), ...stored, image: stored.image ?? imageUrl, audio: stored.audio ?? audioUrl, video: stored.video ?? videoUrl }); setEditor(row); setError(""); return;
     }
     const latestDefinition=questionTypes.find((item)=>item.code===row.questionFormatCode); const pinnedDefinition=row.questionFormatSnapshot.engineDefinition; const definition=pinnedDefinition?.code===row.questionFormatCode ? pinnedDefinition : latestDefinition;
-    setPinnedConfiguration(null); setQuestionConfigurationId(""); setEditingType(definition ?? null); setFormatCode(row.questionFormatCode); setAuthorResponseMode(row.data.question.responseMode); setQuestionConfiguration(row.questionConfiguration ?? legacyConfig ?? (definition ? createSpeakingConfiguration(definition) : null)); setEnginePrompts(row.prompts ?? (legacyConfig as (SpeakingQuestionConfiguration & { prompts?: SpeakingPrompt[] }) | null)?.prompts ?? []); setPromptPreview(row.data.question.promptText ?? ""); setSelectedAudioUrl(row.data.question.audioUrl ?? ""); setSelectedImageUrl(row.data.question.imageUrl ?? ""); setSelectedVideoUrl(String(row.data.stimuli?.find((stimulus) => typeof stimulus.videoUrl === "string")?.videoUrl ?? "")); setAuthoringData({...defaultAuthoringData(definition?.authoringFields ?? []),...stored,...(stored.prompt===undefined&&row.data.question.promptText?{prompt:row.data.question.promptText}:{}),...(stored.image===undefined&&row.data.question.imageUrl?{image:row.data.question.imageUrl}:{}),...(stored.audio===undefined&&row.data.question.audioUrl?{audio:row.data.question.audioUrl}:{})}); setEditor(row); setError("");
+    setPinnedConfiguration(null); setQuestionConfigurationId(""); setEditingType(definition ?? null); setFormatCode(row.questionFormatCode); setAuthorResponseMode(row.data.question.responseMode); setQuestionConfiguration(row.questionConfiguration ?? legacyConfig ?? (definition ? createSpeakingConfiguration(definition) : null)); setEnginePrompts(row.prompts ?? (legacyConfig as (SpeakingQuestionConfiguration & { prompts?: SpeakingPrompt[] }) | null)?.prompts ?? []); setPromptPreview(row.data.question.promptText ?? ""); setSelectedAudioUrl(audioUrl); setSelectedImageUrl(imageUrl); setSelectedVideoUrl(videoUrl); setAuthoringData({...defaultAuthoringData(definition?.authoringFields ?? []),...stored,...(stored.prompt===undefined&&row.data.question.promptText?{prompt:row.data.question.promptText}:{}),...(stored.image===undefined&&imageUrl?{image:imageUrl}:{}),...(stored.audio===undefined&&audioUrl?{audio:audioUrl}:{}),...(stored.video===undefined&&videoUrl?{video:videoUrl}:{})}); setEditor(row); setError("");
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -389,13 +409,25 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
     if (editor === "new" && configSubjectId !== current.id) { setError("Đang tải cấu hình cho môn học này. Vui lòng đợi rồi thử lại."); return; }
     if (configMode && (!selectedConfiguration?.version || !configTypeDefinition)) { setError("Cấu hình này chưa có phiên bản schema hợp lệ để tạo câu hỏi."); return; }
     const form = new FormData(event.currentTarget);
-    const privateRubricCriteria = privateRubricLines.split("\n").map((line, index) => {
-      const [rawName, rawPoints] = line.split("|");
-      const name = rawName?.trim() ?? "";
-      const maxPoints = Number(rawPoints?.trim() || 1);
-      return name && Number.isFinite(maxPoints) && maxPoints > 0 ? { id: `criterion_${index + 1}`, name, description: "", maxPoints, levels: [{ id: `level_${index + 1}_0`, points: 0, label: "Chưa đạt", description: "Chưa đáp ứng tiêu chí." }, { id: `level_${index + 1}_1`, points: maxPoints, label: "Đạt", description: "Đáp ứng tiêu chí." }] } : null;
-    }).filter((criterion): criterion is NonNullable<typeof criterion> => Boolean(criterion));
-    const privateRubric = allowsRubric && privateRubricEnabled ? { name: privateRubricName.trim(), description: "Rubric riêng của câu hỏi; không xuất hiện trong thư viện dùng chung.", criteria: privateRubricCriteria } : null;
+    const privateRubricCriteriaPayload = privateRubricCriteria.map((criterion) => ({
+      id: criterion.id,
+      name: criterion.name.trim(),
+      description: criterion.description.trim(),
+      maxPoints: privateRubricMaxPoints(criterion),
+      levels: criterion.levels.map((level) => ({ id: level.id, points: Number(level.points), label: level.label.trim(), description: level.description.trim() })),
+    }));
+    const privateRubric = allowsRubric && privateRubricEnabled ? { name: privateRubricName.trim(), description: "Rubric riêng của câu hỏi; không xuất hiện trong thư viện dùng chung.", criteria: privateRubricCriteriaPayload } : null;
+    if (privateRubric) {
+      const invalidCriterion = privateRubricCriteriaPayload.find((criterion, index) => !criterion.name || criterion.maxPoints <= 0 || criterion.maxPoints > 999.99 || criterion.levels.length < 2 || criterion.levels.length > 10
+        || privateRubricCriteria[index].levels.some((level) => !level.points.trim())
+        || criterion.levels.some((level) => !Number.isFinite(level.points) || level.points < 0 || !level.label || !level.description)
+        || new Set(criterion.levels.map((level) => level.points)).size !== criterion.levels.length
+        || criterion.levels.some((level) => level.points > criterion.maxPoints));
+      if (!privateRubric.name || !privateRubricCriteriaPayload.length || invalidCriterion) {
+        setError("Rubric riêng cần có tên, tên tiêu chí và ít nhất hai mức điểm khác nhau; mỗi mức cần tên và mô tả. Điểm mức không được vượt điểm tối đa của tiêu chí.");
+        return;
+      }
+    }
     if (needsRubric && !selectedRubricId && (!privateRubric || !privateRubric.name || privateRubric.criteria.length === 0)) { setError("Dạng câu hỏi này yêu cầu chọn rubric dùng chung hoặc tạo rubric riêng cho câu hỏi."); return; }
     const promptText = String(authoringData.prompt ?? "").trim() || firstAuthoringText(authoringFields, authoringData) || String(form.get("promptText") ?? "").trim();
     const authoringImageUrl = firstTypedValue(authoringFields, authoringData, "IMAGE") || selectedImageUrl;
@@ -450,7 +482,7 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
     if (requiredStimuli.includes("IMAGE") && !question.imageUrl) { setError("Dạng câu hỏi này yêu cầu ảnh."); return; }
     if (requiredStimuli.includes("AUDIO") && !hasAudio) { setError("Dạng câu hỏi này yêu cầu audio."); return; }
     const existingAnswerKeys = editor === "new" ? [] : editor.data.answerKeys;
-    const answerKeys = isClozeType
+    const answerKeys: BankQuestion["data"]["answerKeys"] = isClozeType
       ? (Array.isArray(authoringData.gaps) ? authoringData.gaps as Array<Record<string, unknown>> : []).sort((a, b) => Number(a.gapNo) - Number(b.gapNo)).map((gap) => ({
           fullMarkAnswer: String(gap.correctAnswer).trim(),
           acceptedVariants: String(gap.acceptedVariants ?? "").split("\n").map((item) => item.trim()).filter(Boolean),
@@ -494,8 +526,14 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
       cloIds: selectedExtraCloIds.map(Number),
       rubricId: allowsRubric && selectedRubricId ? Number(selectedRubricId) : null,
       privateRubric,
-      prompts: promptsToSave.map((prompt, index) => ({ ...prompt, orderNo: index + 1 })).filter((prompt) => prompt.promptText.trim()),
-      answerKeys,
+      prompts: promptsToSave.map((prompt, index) => ({ orderNo: index + 1, promptText: prompt.promptText, instructions: prompt.instructions ?? null })).filter((prompt) => prompt.promptText.trim()),
+      answerKeys: answerKeys.map(({ fullMarkAnswer, acceptedVariants, partialAnswer, partialPoints, notes }) => ({
+        fullMarkAnswer,
+        ...(acceptedVariants !== undefined ? { acceptedVariants } : {}),
+        ...(partialAnswer !== undefined ? { partialAnswer } : {}),
+        ...(partialPoints !== undefined ? { partialPoints } : {}),
+        ...(notes !== undefined ? { notes } : {}),
+      })),
       hostStimulus: editor === "new" ? null : editor.data.hostStimulus ?? null, stimuli,
       scoringRule: editor === "new" ? null : editor.data.scoringRule ?? null,
       status: editor === "new" ? "ACTIVE" : String(form.get("status") ?? editor.status),
@@ -544,10 +582,11 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
         ...(action === "reject" ? { body: JSON.stringify({ reason: reason.trim() }) } : {}),
       });
       if (role === "ADMIN" || role === "MANAGER") {
-        setPendingReviewCount((count) => Math.max(0, count + (action === "submit" ? 1 : -1)));
+        const pendingDelta = action === "submit" ? (role === "MANAGER" ? 0 : 1) : -1;
+        setPendingReviewCount((count) => Math.max(0, count + pendingDelta));
       }
-      if (action === "approve" || action === "reject") setDetail(null);
-      setNotice(action === "submit" ? "Đã gửi câu hỏi chờ quản lý duyệt." : action === "approve" ? "Đã phê duyệt câu hỏi." : "Đã từ chối câu hỏi.");
+      if (action === "approve" || action === "reject" || (action === "submit" && role === "MANAGER")) setDetail(null);
+      setNotice(action === "submit" && role === "MANAGER" ? "Câu hỏi đã được phê duyệt và đưa vào kho." : action === "submit" ? "Đã gửi câu hỏi chờ quản lý duyệt." : action === "approve" ? "Đã phê duyệt câu hỏi." : "Đã từ chối câu hỏi.");
       await load();
       return true;
     } catch (cause) { setError(errText(cause)); return false; }
@@ -565,8 +604,24 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
   const detailVideoUrl = typeof detailVideoStimulus?.videoUrl === "string" ? detailVideoStimulus.videoUrl : undefined;
   const canEditDetail = Boolean(detail && (role === "ADMIN" || role === "MANAGER" || (role === "LECTURER" && lecturerViewMode === "mine" && detail.createdBy?.id === accountId)));
 
+  const editFormRef = useRef<HTMLFormElement>(null);
+  const editorBaselineRef = useRef<string | null>(null);
+  const editorSnapshotRef = useRef<() => string>(() => "");
+  function editorSnapshot() {
+    const form = editFormRef.current;
+    const formData = form ? Array.from(new FormData(form).entries()).map(([key, value]) => `${key}=${String(value)}`).join("&") : "";
+    return JSON.stringify([formatCode, authorResponseMode, questionConfigurationId, pinnedConfiguration?.id ?? null, authoringData, questionConfiguration, enginePrompts, promptPreview, selectedAudioUrl, selectedImageUrl, selectedVideoUrl, attachedText, selectedUnitId, selectedExtraCloIds, selectedRubricId, privateRubricEnabled, privateRubricName, privateRubricCriteria, formData]);
+  }
+  useEffect(() => { editorSnapshotRef.current = editorSnapshot; });
+  useEffect(() => { editorBaselineRef.current = editor ? editorSnapshotRef.current() : null; }, [editor]);
+  function requestCloseEditor() {
+    if (busy) return;
+    if (editorBaselineRef.current !== null && editorBaselineRef.current !== editorSnapshotRef.current() && !window.confirm("Câu hỏi có thay đổi chưa lưu. Đóng và bỏ các thay đổi này?")) return;
+    if (createFlow) closeCreateFlow(); else setEditor(null);
+  }
+
   const editFooter = (
-    <footer className={`${styles.editorFooter} ${styles.editDrawerFooter}`}><span>{configMode ? selectedConfiguration?.version?.definition.response.mode : selectedQuestionType?.response?.modes.some((mode) => audioResponseModes.has(mode)) ? "Trả lời bằng lời nói" : "Trả lời bằng văn bản"}</span><button type="button" className="secondary-button" onClick={() => setEditor(null)} disabled={busy}>Hủy</button>{editTab !== "content" && <button type="button" className="secondary-button" onClick={() => setEditTab(editTab === "setup" ? "content" : editTab === "media" ? "setup" : "media")} disabled={busy}>Quay lại</button>}{editTab !== "grading" ? <button type="button" className="primary-button" onClick={() => setEditTab(editTab === "content" ? "setup" : editTab === "setup" ? "media" : "grading")} disabled={busy}>Tiếp theo</button> : <button type="submit" className="primary-button" disabled={busy || (configMode ? !selectedConfiguration : !formatCode || !selectedQuestionType)}>{busy ? <><LoaderCircle size={14} />Đang lưu</> : <><Plus size={14} />Lưu câu hỏi</>}</button>}</footer>
+    <footer className={`${styles.editorFooter} ${styles.editDrawerFooter}`}><span className={styles.footerMeta}><code>{(questionTypeCode ?? formatCode) || "—"}</code><span>{configMode ? selectedConfiguration?.version?.definition.response.mode : selectedQuestionType?.response?.modes.some((mode) => audioResponseModes.has(mode)) ? "Trả lời bằng lời nói" : "Trả lời bằng văn bản"}</span></span><button type="button" className={`secondary-button ${styles.footerCancel}`} onClick={requestCloseEditor} disabled={busy}>Hủy</button>{editTab !== "content" && <button type="button" className="secondary-button" onClick={() => setEditTab(editTab === "setup" ? "content" : editTab === "media" ? "setup" : "media")} disabled={busy}>Quay lại</button>}{editTab !== "grading" ? <button type="button" className="primary-button" onClick={() => setEditTab(editTab === "content" ? "setup" : editTab === "setup" ? "media" : "grading")} disabled={busy}>Tiếp theo</button> : <button type="submit" form="question-edit-form" className="primary-button" disabled={busy || (configMode ? !selectedConfiguration : !formatCode || !selectedQuestionType)}>{busy ? <><LoaderCircle size={14} />Đang lưu</> : <><Plus size={14} />Lưu câu hỏi</>}</button>}</footer>
   );
   const standaloneCreatePage = createOnly && createFlow;
   const createDialog = createFlow && !createOnly;
@@ -615,24 +670,24 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
     </table></div>}
     <footer className={styles.footer}><span>Trang {page} · {rows.length} / {total} câu</span><div className={styles.pagination}><button type="button" className={styles.pageButton} disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)} aria-label="Trang trước"><ChevronLeft size={15} /></button><b aria-current="page">{page}</b><button type="button" className={styles.pageButton} disabled={page * limit >= total || loading} onClick={() => setPage((value) => value + 1)} aria-label="Trang sau"><ChevronRight size={15} /></button></div></footer>
     </section>}
-    {detail && detailQuestion && <Portal><div className={`modal-backdrop ${styles.questionDetailBackdrop}`} onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setDetail(null); }}><section className={styles.questionDetailDrawer} role="dialog" aria-modal="true" aria-labelledby="question-detail-title"><header className={styles.questionDetailHeader}><div><span className="modal-kicker">{current?.code ?? "KHO CÂU HỎI"} · CÂU HỎI #{detail.id}</span><h2 id="question-detail-title">Chi tiết câu hỏi</h2><span className={`${styles.statusBadge} ${styles["workflow" + detail.workflowStatus]}`}><i />{workflowStatusLabels[detail.workflowStatus]}</span></div><button type="button" className="icon-button" onClick={() => setDetail(null)} aria-label="Đóng chi tiết"><X size={18} /></button></header><div className={styles.questionDetailTimes}><span><Clock3 size={12} /><b>Được tạo</b><time dateTime={detail.createdAt}>{formatQuestionTimestamp(detail.createdAt)}</time></span><span><Clock3 size={12} /><b>Chỉnh sửa gần nhất</b><time dateTime={detail.updatedAt}>{formatQuestionTimestamp(detail.updatedAt)}</time></span></div><div className={styles.questionDetailContent}><section><h3>Nội dung câu hỏi</h3><QuestionCandidatePreview questionTypeLabel={detail.questionFormatSnapshot?.name ?? detail.questionFormatSnapshot?.label ?? detail.questionFormatCode} prompt={detail.promptText ?? detailQuestion.promptText ?? ""} responseMode={audioResponseModes.has(detailQuestion.responseMode) ? "AUDIO" : "TEXT"} attachedText={typeof detailTextAttachment === "string" ? detailTextAttachment : undefined} imageUrl={detailImageUrl || undefined} audioUrl={detailAudioUrl || undefined} videoUrl={detailVideoUrl} /></section><section><h3>Thông tin</h3><dl className={styles.questionDetailMeta}><div><dt>Dạng câu hỏi</dt><dd>{detail.questionFormatSnapshot?.name ?? detail.questionFormatSnapshot?.label ?? detail.questionFormatCode}</dd></div><div><dt>Loại</dt><dd>{types.find((item) => item.value === detailQuestion.type)?.label ?? detailQuestion.type}</dd></div><div><dt>Độ khó</dt><dd>{difficultyLabel(detailQuestion.difficulty)}</dd></div><div><dt>Mức độ tư duy</dt><dd>{cognitiveLevelLabel(detailQuestion.cognitiveLevel)}</dd></div><div><dt>Kỹ năng</dt><dd>{detailQuestion.skillTag ?? detail.skillTag ?? "—"}</dd></div><div><dt>Học kỳ</dt><dd>{detail.semester ? `${detail.semester.name} (${detail.semester.code})` : "Chưa gắn kỳ"}</dd></div><div><dt>Unit</dt><dd>{units.find((item) => item.id === detailQuestion.unitId)?.unitName ?? "—"}</dd></div><div><dt>CLO</dt><dd>{detailClos.map((clo) => clo.code).join(", ") || "—"}</dd></div><div><dt>Điểm tối đa</dt><dd>{detailQuestion.maxPoints}</dd></div></dl></section>{detail.data.answerKeys.length > 0 && <section><h3>Đáp án và hướng dẫn chấm</h3><div className={styles.questionDetailAnswers}>{detail.data.answerKeys.map((answer, index) => <article key={index}><b>Đáp án {index + 1}</b><p>{answer.fullMarkAnswer || "Chưa có đáp án mẫu."}</p>{answer.acceptedVariants?.length ? <small>Đáp án tương đương: {answer.acceptedVariants.join(" · ")}</small> : null}{answer.notes && <small>{answer.notes}</small>}</article>)}</div></section>}</div>{(role === "ADMIN" || role === "MANAGER") && <section className={styles.questionArchivePanel}><div><b>{detail.archivedAt ? "Câu hỏi đang được archive" : "Trạng thái lưu trữ"}</b><small>{detail.archivedAt ? "Câu hỏi đã ẩn khỏi Giảng viên và không thể thêm vào đề mới." : "Archive sẽ ẩn câu hỏi khỏi Giảng viên và danh sách chọn vào đề mới."}</small></div><button type="button" className="secondary-button" onClick={() => void archiveAction(detail)} disabled={busy}>{detail.archivedAt ? "Khôi phục câu hỏi" : "Archive câu hỏi"}</button></section>}<footer className={styles.questionDetailFooter}><button type="button" className="secondary-button" onClick={() => setDetail(null)} disabled={busy}>Đóng</button>{(role === "ADMIN" || role === "MANAGER") && detail.workflowStatus === "SUBMITTED" ? <><button type="button" className="secondary-button" onClick={() => { setRejecting(detail); setRejectionReason(""); setError(""); }} disabled={busy}>Từ chối</button><button type="button" className="primary-button" onClick={() => void reviewAction(detail, "approve")} disabled={busy}>{busy ? <><LoaderCircle size={14} /> Đang xử lý</> : <><Check size={14} /> Phê duyệt</>}</button></> : <>{detail.workflowStatus !== "SUBMITTED" && canEditDetail && <button type="button" className="secondary-button" onClick={() => { setDetail(null); startEdit(detail); }} disabled={busy}><Pencil size={14} /> Chỉnh sửa</button>}{canEditDetail && detail.workflowStatus === "DRAFT" && <button type="button" className="secondary-button" onClick={() => void reviewAction(detail, "submit")} disabled={busy}><ClipboardCheck size={14} /> Gửi duyệt</button>}{canEditDetail && (detail.workflowStatus === "DRAFT" || detail.workflowStatus === "REJECTED") && <button type="button" className={`secondary-button ${styles.questionDetailDelete}`} onClick={() => void remove(detail)} disabled={busy}><Trash2 size={14} /> Xóa</button>}</>}</footer></section></div></Portal>}
+    {detail && detailQuestion && <Portal><div className={`modal-backdrop ${styles.questionDetailBackdrop}`} onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setDetail(null); }}><section className={styles.questionDetailDrawer} role="dialog" aria-modal="true" aria-labelledby="question-detail-title"><header className={styles.questionDetailHeader}><div><span className="modal-kicker">{current?.code ?? "KHO CÂU HỎI"} · CÂU HỎI #{detail.id}</span><h2 id="question-detail-title">Chi tiết câu hỏi</h2><span className={`${styles.statusBadge} ${styles["workflow" + detail.workflowStatus]}`}><i />{workflowStatusLabels[detail.workflowStatus]}</span></div><button type="button" className="icon-button" onClick={() => setDetail(null)} aria-label="Đóng chi tiết"><X size={18} /></button></header><div className={styles.questionDetailTimes}><span><Clock3 size={12} /><b>Được tạo</b><time dateTime={detail.createdAt}>{formatQuestionTimestamp(detail.createdAt)}</time></span><span><Clock3 size={12} /><b>Chỉnh sửa gần nhất</b><time dateTime={detail.updatedAt}>{formatQuestionTimestamp(detail.updatedAt)}</time></span></div><div className={styles.questionDetailContent}><section><h3>Nội dung câu hỏi</h3><QuestionCandidatePreview questionTypeLabel={detail.questionFormatSnapshot?.name ?? detail.questionFormatSnapshot?.label ?? detail.questionFormatCode} prompt={detail.promptText ?? detailQuestion.promptText ?? ""} responseMode={audioResponseModes.has(detailQuestion.responseMode) ? "AUDIO" : "TEXT"} attachedText={typeof detailTextAttachment === "string" ? detailTextAttachment : undefined} imageUrl={detailImageUrl || undefined} audioUrl={detailAudioUrl || undefined} videoUrl={detailVideoUrl} /></section><section><h3>Thông tin</h3><dl className={styles.questionDetailMeta}><div><dt>Dạng câu hỏi</dt><dd>{detail.questionFormatSnapshot?.name ?? detail.questionFormatSnapshot?.label ?? detail.questionFormatCode}</dd></div><div><dt>Loại</dt><dd>{types.find((item) => item.value === detailQuestion.type)?.label ?? detailQuestion.type}</dd></div><div><dt>Độ khó</dt><dd>{difficultyLabel(detailQuestion.difficulty)}</dd></div><div><dt>Mức độ tư duy</dt><dd>{cognitiveLevelLabel(detailQuestion.cognitiveLevel)}</dd></div><div><dt>Kỹ năng</dt><dd>{detailQuestion.skillTag ?? detail.skillTag ?? "—"}</dd></div><div><dt>Học kỳ</dt><dd>{detail.semester ? `${detail.semester.name} (${detail.semester.code})` : "Chưa gắn kỳ"}</dd></div><div><dt>Unit</dt><dd>{units.find((item) => item.id === detailQuestion.unitId)?.unitName ?? "—"}</dd></div><div><dt>CLO</dt><dd>{detailClos.map((clo) => clo.code).join(", ") || "—"}</dd></div><div><dt>Điểm tối đa</dt><dd>{detailQuestion.maxPoints}</dd></div></dl></section>{detail.data.answerKeys.length > 0 && <section><h3>Đáp án và hướng dẫn chấm</h3><div className={styles.questionDetailAnswers}>{detail.data.answerKeys.map((answer, index) => <article key={index}><b>Đáp án {index + 1}</b><p>{answer.fullMarkAnswer || "Chưa có đáp án mẫu."}</p>{answer.acceptedVariants?.length ? <small>Đáp án tương đương: {answer.acceptedVariants.join(" · ")}</small> : null}{answer.notes && <small>{answer.notes}</small>}</article>)}</div></section>}</div>{(role === "ADMIN" || role === "MANAGER") && <section className={styles.questionArchivePanel}><div><b>{detail.archivedAt ? "Câu hỏi đang được archive" : "Trạng thái lưu trữ"}</b><small>{detail.archivedAt ? "Câu hỏi đã ẩn khỏi Giảng viên và không thể thêm vào đề mới." : "Archive sẽ ẩn câu hỏi khỏi Giảng viên và danh sách chọn vào đề mới."}</small></div><button type="button" className="secondary-button" onClick={() => void archiveAction(detail)} disabled={busy}>{detail.archivedAt ? "Khôi phục câu hỏi" : "Archive câu hỏi"}</button></section>}<footer className={styles.questionDetailFooter}><button type="button" className="secondary-button" onClick={() => setDetail(null)} disabled={busy}>Đóng</button>{(role === "ADMIN" || role === "MANAGER") && detail.workflowStatus === "SUBMITTED" ? <><button type="button" className="secondary-button" onClick={() => { setRejecting(detail); setRejectionReason(""); setError(""); }} disabled={busy}>Từ chối</button><button type="button" className="primary-button" onClick={() => void reviewAction(detail, "approve")} disabled={busy}>{busy ? <><LoaderCircle size={14} /> Đang xử lý</> : <><Check size={14} /> Phê duyệt</>}</button></> : <>{detail.workflowStatus !== "SUBMITTED" && canEditDetail && <button type="button" className="secondary-button" onClick={() => { setDetail(null); startEdit(detail); }} disabled={busy}><Pencil size={14} /> Chỉnh sửa</button>}{canEditDetail && detail.workflowStatus === "DRAFT" && <button type="button" className="secondary-button" onClick={() => void reviewAction(detail, "submit")} disabled={busy}>{role === "MANAGER" ? <><Check size={14} /> Phê duyệt ngay</> : <><ClipboardCheck size={14} /> Gửi duyệt</>}</button>}{canEditDetail && (detail.workflowStatus === "DRAFT" || detail.workflowStatus === "REJECTED") && <button type="button" className={`secondary-button ${styles.questionDetailDelete}`} onClick={() => void remove(detail)} disabled={busy}><Trash2 size={14} /> Xóa</button>}</>}</footer></section></div></Portal>}
     {rejecting && <Portal><div className={`modal-backdrop ${styles.rejectDialogBackdrop}`} onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setRejecting(null); }}><section className={styles.rejectDialog} role="alertdialog" aria-modal="true" aria-labelledby="reject-question-title" aria-describedby="reject-question-description"><header><div><span className="modal-kicker">XÁC NHẬN TỪ CHỐI</span><h2 id="reject-question-title">Từ chối câu hỏi #{rejecting.id}?</h2></div><button type="button" className="icon-button" aria-label="Đóng" onClick={() => setRejecting(null)} disabled={busy}><X size={17} /></button></header><p id="reject-question-description">Câu hỏi sẽ được chuyển về trạng thái bị từ chối. Bạn có thể ghi lý do để người tạo biết cần chỉnh sửa nội dung nào.</p><label>Lý do từ chối <span>(không bắt buộc)</span><textarea rows={4} maxLength={1000} value={rejectionReason} onChange={(event) => setRejectionReason(event.target.value)} placeholder="Nhập lý do từ chối..." autoFocus /></label>{error && <div className="api-error" role="alert">{error}</div>}<footer><button type="button" className="secondary-button" onClick={() => setRejecting(null)} disabled={busy}>Hủy</button><button type="button" className={`secondary-button ${styles.rejectConfirmButton}`} disabled={busy} onClick={async () => { if (await reviewAction(rejecting, "reject", rejectionReason)) { setRejecting(null); setRejectionReason(""); } }}>{busy ? <><LoaderCircle size={14} /> Đang xử lý</> : "Xác nhận từ chối"}</button></footer></section></div></Portal>}
-    {editor && <Portal inline={standaloneCreatePage}><div className={`${standaloneCreatePage ? "" : "modal-backdrop"} ${styles.editDrawerBackdrop} ${standaloneCreatePage ? styles.createPageBackdrop : ""} ${!standaloneCreatePage ? styles.createDialogBackdrop : ""}`} onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) { if (createFlow) closeCreateFlow(); else setEditor(null); } }}><section className={`question-modal ${styles.editDrawer} ${createFlow ? styles.createPageDialog : ""} ${createDialog ? styles.createQuestionDialog : ""} ${!createFlow && !standaloneCreatePage ? styles.editQuestionDialog : ""}`} role="dialog" aria-modal="true" aria-labelledby="bank-editor-title"><header className={`modal-header ${styles.editDrawerHeader}`}><div><h2 id="bank-editor-title">{editor === "new" ? "Tạo câu hỏi" : "Cập nhật câu hỏi"}</h2>{editor === "new" ? <p>{current?.code ? `${current.code} · ` : ""}Tạo nội dung, phân loại và thiết lập chấm điểm cho câu hỏi.</p> : <p>Câu hỏi #{editor.id}</p>}</div><button className="icon-button" onClick={() => createFlow ? closeCreateFlow() : setEditor(null)} disabled={busy} aria-label="Đóng"><X size={17} /></button></header>
+    {editor && <Portal inline={standaloneCreatePage}><div className={`${standaloneCreatePage ? "" : "modal-backdrop"} ${styles.editDrawerBackdrop} ${standaloneCreatePage ? styles.createPageBackdrop : ""} ${!standaloneCreatePage ? styles.createDialogBackdrop : ""}`} onMouseDown={(event) => { if (event.target === event.currentTarget) requestCloseEditor(); }}><section className={`question-modal ${styles.editDrawer} ${createFlow ? styles.createPageDialog : ""} ${createDialog ? styles.createQuestionDialog : ""} ${!createFlow && !standaloneCreatePage ? styles.editQuestionDialog : ""}`} role="dialog" aria-modal="true" aria-labelledby="bank-editor-title"><header className={`modal-header ${styles.editDrawerHeader}`}><div><h2 id="bank-editor-title">{editor === "new" ? "Tạo câu hỏi" : "Cập nhật câu hỏi"}</h2>{editor === "new" ? <p>{current?.code ? `${current.code} · ` : ""}Tạo nội dung, phân loại và thiết lập chấm điểm cho câu hỏi.</p> : <p>Câu hỏi #{editor.id}</p>}</div><button className="icon-button" onClick={requestCloseEditor} disabled={busy} aria-label="Đóng"><X size={17} /></button></header>
       {error && <div className={`api-error ${editor !== "new" ? styles.editDrawerError : ""}`} role="alert">{error}</div>}
       {!createFlow && <nav className={styles.editTabs} role="tablist" aria-label="Nhóm thông tin câu hỏi">
-        <button type="button" role="tab" aria-selected={editTab === "content"} className={editTab === "content" ? styles.editTabActive : ""} onClick={() => setEditTab("content")}><FileQuestion size={15} /><span>Nội dung</span></button>
-        <button type="button" role="tab" aria-selected={editTab === "setup"} className={editTab === "setup" ? styles.editTabActive : ""} onClick={() => setEditTab("setup")}><Settings2 size={15} /><span>Thiết lập</span></button>
-        <button type="button" role="tab" aria-selected={editTab === "media"} className={editTab === "media" ? styles.editTabActive : ""} onClick={() => setEditTab("media")}><FileImage size={15} /><span>Tư liệu</span></button>
-        <button type="button" role="tab" aria-selected={editTab === "grading"} className={editTab === "grading" ? styles.editTabActive : ""} onClick={() => setEditTab("grading")}><ClipboardCheck size={15} /><span>Đáp án & chấm</span></button>
+        {wizardSteps.map((step, index) => { const active = editTab === step.key; const completed = index < wizardSteps.findIndex((item) => item.key === editTab); return <button key={step.key} type="button" role="tab" aria-selected={active} className={active ? styles.editTabActive : completed ? styles.editTabDone : ""} onClick={() => setEditTab(step.key)}><span className={styles.stepIndex} aria-hidden="true">{completed ? <Check size={11} /> : index + 1}</span><span>{step.label}</span></button>; })}
       </nav>}
-    <form id={createFlow ? "question-create-form" : undefined} className={`form-grid ${styles.editDrawerForm}`} onSubmit={handleFormSubmit}>
+    <form id={createFlow ? "question-create-form" : "question-edit-form"} ref={editFormRef} className={`form-grid ${styles.editDrawerForm}`} onSubmit={handleFormSubmit}>
         <div className={`form-full ${styles.editTabPanel} ${styles.editContentPanel}`} role={createFlow ? undefined : "tabpanel"} hidden={!createFlow && editTab !== "content"}>
         {createFlow && <div className={`form-full ${styles.formSectionHeading}`}><h3>Nội dung câu hỏi</h3><p>Chọn dạng câu hỏi rồi nhập nội dung hiển thị cho thí sinh.</p></div>}
-        {editor !== "new" && <label>Học kỳ<input className={styles.readOnlyField} readOnly aria-readonly="true" value={editor.semester ? `${editor.semester.name} (${editor.semester.code})` : "Chưa gắn kỳ (dữ liệu cũ)"} /></label>}
+        <section className={styles.editorSection}>
+          <header className={styles.editorSectionHead}><h3>Thông tin câu hỏi</h3><p>Nội dung hiển thị cho thí sinh và thông tin gắn kèm.</p></header>
+          <div className={styles.editorSectionBody}>
+        {editor !== "new" && <div className={`form-full ${styles.semesterMeta}`}><span>Học kỳ</span><strong>{editor.semester ? `${editor.semester.name} (${editor.semester.code})` : "Chưa gắn kỳ (dữ liệu cũ)"}</strong></div>}
         {editor === "new" ? <label className={!configMode && responseModeChoices.length > 1 ? undefined : "form-full"}>Dạng câu hỏi<DropdownSelect ariaLabel="Dạng câu hỏi" value={configMode ? `config:${questionConfigurationId}` : formatCode} onChange={(value) => value.startsWith("config:") ? changeConfiguration(value.slice("config:".length)) : changeFormat(value)} options={[
           ...authorableTypes.map((type) => ({ value: type.code, label: `${type.name} · ${type.code}` })),
           ...visibleConfigurations.map((configuration) => ({ value: `config:${configuration.id}`, label: `${configuration.name} · ${configuration.code}` })),
-        ]} placeholder="Chọn dạng câu hỏi" /></label> : !configMode && <label className="form-full">Dạng câu hỏi<DropdownSelect ariaLabel="Dạng câu hỏi" value={formatCode} onChange={changeFormat} options={questionTypes.map((type) => ({ value: type.code, label: `${type.name} · ${type.code}` }))} placeholder="Chọn dạng câu hỏi" /></label>}
+        ]} placeholder="Chọn dạng câu hỏi" /></label> : !configMode && <label>Dạng câu hỏi<DropdownSelect ariaLabel="Dạng câu hỏi" value={formatCode} onChange={changeFormat} options={questionTypes.map((type) => ({ value: type.code, label: `${type.name} · ${type.code}` }))} placeholder="Chọn dạng câu hỏi" /></label>}
         {!configMode && responseModeChoices.length > 1 && <div className={styles.responseModeField}>
           <label htmlFor="question-response-mode">Cách trả lời</label>
           <Select items={responseModeChoices} value={authorResponseMode} onValueChange={(mode) => { if (mode) setAuthorResponseMode(mode); }} modal={false}>
@@ -644,12 +699,29 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
             </SelectContent>
           </Select>
         </div>}
-        {editor !== "new" || hasSelectedFormat ? isClozeType ? <section className={`form-full ${styles.dynamicDefinitionFields}`}><ClozeAuthoringEditor value={authoringData} onChange={(value) => { setAuthoringData(value); setPromptPreview(String(value.prompt ?? "")); }} /></section> : contentAuthoringFields.length ? <section className={`form-full ${styles.dynamicDefinitionFields}`}><DynamicAuthoringFields fields={contentAuthoringFields} value={authoringData} onChange={(value) => { setAuthoringData(value); setPromptPreview(firstAuthoringText(contentAuthoringFields,value)); setSelectedImageUrl(firstTypedValue(contentAuthoringFields,value,"IMAGE")); setSelectedAudioUrl(firstTypedValue(contentAuthoringFields,value,"AUDIO")); setSelectedVideoUrl(firstTypedValue(contentAuthoringFields,value,"VIDEO")); }} /></section> : <label className="form-full">Nội dung câu hỏi<textarea name="promptText" rows={4} required value={promptPreview} onChange={(event) => setPromptPreview(event.target.value)} /></label> : null}
-        {hasSelectedFormat && <details className={`form-full ${styles.candidatePreview}`}><summary>Xem trước phía thí sinh</summary><QuestionCandidatePreview questionTypeLabel={selectedConfiguration?.questionType.name ?? selectedQuestionType?.name ?? selectedFormat?.label ?? "Loại câu hỏi"} prompt={promptPreview} responseMode={isAudioResponse ? "AUDIO" : "TEXT"} attachedText={attachedText} imageUrl={selectedImageUrl || undefined} audioUrl={selectedAudioUrl || undefined} videoUrl={selectedVideoUrl || undefined} /></details>}
+        {editor !== "new" || hasSelectedFormat ? isClozeType ? <section className={`form-full ${styles.dynamicDefinitionFields}`}><ClozeAuthoringEditor value={authoringData} onChange={(value) => { setAuthoringData(value); setPromptPreview(String(value.prompt ?? "")); }} /></section> : contentAuthoringFields.length ? <section className={`form-full ${styles.dynamicDefinitionFields}`}><DynamicAuthoringFields fields={contentAuthoringFields} value={authoringData} onChange={(value) => { setAuthoringData(value); setPromptPreview(firstAuthoringText(contentAuthoringFields,value)); setSelectedImageUrl(firstTypedValue(contentAuthoringFields,value,"IMAGE")); setSelectedAudioUrl(firstTypedValue(contentAuthoringFields,value,"AUDIO")); setSelectedVideoUrl(firstTypedValue(contentAuthoringFields,value,"VIDEO")); }} /></section> : <label className="form-full">Nội dung câu hỏi <span className={styles.requiredMark} aria-hidden="true">*</span><textarea name="promptText" rows={3} required value={promptPreview} onChange={(event) => setPromptPreview(event.target.value)} /></label> : null}
+          </div>
+        </section>
+        {hasSelectedFormat && <details className={`form-full ${styles.candidatePreview}`}><summary><span>Xem trước phía thí sinh</span><ChevronDown size={14} className={styles.previewChevron} aria-hidden="true" /></summary><QuestionCandidatePreview questionTypeLabel={selectedConfiguration?.questionType.name ?? selectedQuestionType?.name ?? selectedFormat?.label ?? "Loại câu hỏi"} prompt={promptPreview} responseMode={isAudioResponse ? "AUDIO" : "TEXT"} attachedText={attachedText} imageUrl={selectedImageUrl || undefined} audioUrl={selectedAudioUrl || undefined} videoUrl={selectedVideoUrl || undefined} /></details>}
         </div>
         <div className={`form-full ${styles.editTabPanel}`} role={createFlow ? undefined : "tabpanel"} hidden={createFlow ? !hasSelectedFormat : editTab !== "setup"}>
         {createFlow && <div className={`form-full ${styles.formSectionHeading}`}><h3>Phân loại</h3></div>}
-        {!isEssayType && selectedQuestionType && questionConfiguration && authorResponseMode === "SPEAK_ALOUD" && <section className={`form-full ${styles.engineAuthoring}`} aria-labelledby="qengine-settings-title">
+        <section className={styles.editorSection}>
+          <header className={styles.editorSectionHead}><h3>Phân loại học thuật</h3><p>Gắn Unit, kỹ năng và CLO; thiết lập độ khó, mức độ tư duy.</p></header>
+          <div className={styles.editorSectionBody}>
+        {(!configMode || isEssayType) && <label>Kỹ năng<DropdownSelect key={isEssayType ? `ESSAY-${responseModeForFields}` : formatCode} ariaLabel="Kỹ năng" name="skillTag" defaultValue={selectedSkill} options={skillOptions} /></label>}
+        <label className={!configMode || isEssayType ? undefined : "form-full"}>Unit<DropdownSelect searchable ariaLabel="Unit" name="unitId" value={selectedUnitId} onChange={(value) => { setSelectedUnitId(value); const inherited = units.find((unit) => String(unit.id) === value)?.cloIds ?? []; setSelectedExtraCloIds((ids) => ids.filter((id) => !inherited.includes(Number(id)))); }} options={[{ value: "", label: "Không gắn Unit" }, ...units.map((unit) => ({ value: String(unit.id), label: "U" + unit.unitNo + " · " + unit.unitName }))]} /></label>
+        <fieldset className={`form-full ${styles.cloPicker}`}><legend>CLO <span>{selectedExtraCloIds.length + inheritedCloIds.length} đã chọn</span></legend>{clos.length ? <div className={styles.cloPickerOptions}>{clos.map((clo) => { const inherited = inheritedCloIds.includes(clo.id); const checked = inherited || selectedExtraCloIds.includes(String(clo.id)); return <label key={clo.id} className={inherited ? styles.cloInherited : ""}><input type="checkbox" checked={checked} disabled={inherited} onChange={(event) => setSelectedExtraCloIds((ids) => event.target.checked ? [...ids, String(clo.id)] : ids.filter((id) => id !== String(clo.id)))} /><span><b>{clo.code}</b> · {clo.name}{inherited ? " · Từ Unit" : ""}</span></label>; })}</div> : <small>Môn học chưa có CLO.</small>}</fieldset>
+          </div>
+        </section>
+        <section className={styles.editorSection}>
+          <header className={styles.editorSectionHead}><h3>Mức độ đánh giá</h3></header>
+          <div className={styles.editorSectionBody}>
+        <label>Độ khó<DropdownSelect ariaLabel="Độ khó" name="difficulty" defaultValue={editor === "new" ? "EASY" : editor.data.question.difficulty ?? "EASY"} options={difficulty} /></label>
+        <label>Mức độ tư duy<DropdownSelect ariaLabel="Mức độ tư duy" name="cognitiveLevel" defaultValue={editor === "new" ? "RECOGNIZE" : editor.data.question.cognitiveLevel ?? "RECOGNIZE"} options={cognitiveLevels} /></label>
+          </div>
+        </section>
+        {!isEssayType && selectedQuestionType && questionConfiguration && authorResponseMode === "SPEAK_ALOUD" && <section className={`form-full ${styles.editorSection} ${styles.engineAuthoring}`} aria-labelledby="qengine-settings-title">
           <h3 id="qengine-settings-title">Thiết lập câu trả lời</h3>
           <div className="form-grid">
             <label>Thời gian chuẩn bị (giây)<input name="enginePreparationTimeSec" type="number" min="0" max="3600" value={questionConfiguration.preparationTimeSec} onChange={(event) => setQuestionConfiguration((current) => current ? { ...current, preparationTimeSec: Number(event.target.value) } : current)} /></label>
@@ -662,17 +734,20 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
             </div>}
           </div>
         </section>}
+        {(selectedFormat?.componentSchema ?? []).length > 0 && <section className={styles.editorSection}>
+          <header className={styles.editorSectionHead}><h3>Trường bổ sung</h3></header>
+          <div className={styles.editorSectionBody}>
         {(selectedFormat?.componentSchema ?? []).map((component) => <label className="form-full" key={component.id}>{component.label}{component.required ? " *" : ""}{(["RADIO_GROUP", "CHECKBOX_GROUP", "DROPDOWN", "DRAG_DROP", "SORTABLE_LIST", "RICH_TEXT", "ESSAY_EDITOR"].includes(component.type)) ? <textarea name={`componentData_${component.id}`} rows={3} required={component.required} defaultValue={editor === "new" || editor.questionFormatCode !== formatCode ? "" : editor.data.question.componentData?.[component.id] ?? ""} placeholder={component.instructions || component.label} /> : <input name={`componentData_${component.id}`} required={component.required} defaultValue={editor === "new" || editor.questionFormatCode !== formatCode ? "" : editor.data.question.componentData?.[component.id] ?? ""} placeholder={component.instructions || component.label} />}</label>)}
-        {(!configMode || isEssayType) && <label>Kỹ năng<DropdownSelect key={isEssayType ? `ESSAY-${responseModeForFields}` : formatCode} ariaLabel="Kỹ năng" name="skillTag" defaultValue={selectedSkill} options={skillOptions} /></label>}
-        <label>Unit<DropdownSelect ariaLabel="Unit" name="unitId" value={selectedUnitId} onChange={(value) => { setSelectedUnitId(value); const inherited = units.find((unit) => String(unit.id) === value)?.cloIds ?? []; setSelectedExtraCloIds((ids) => ids.filter((id) => !inherited.includes(Number(id)))); }} options={[{ value: "", label: "Không gắn Unit" }, ...units.map((unit) => ({ value: String(unit.id), label: "U" + unit.unitNo + " · " + unit.unitName }))]} /></label>
-        <fieldset className={`form-full ${styles.cloPicker}`}><legend>CLO</legend>{clos.length ? <div className={styles.cloPickerOptions}>{clos.map((clo) => { const inherited = inheritedCloIds.includes(clo.id); const checked = inherited || selectedExtraCloIds.includes(String(clo.id)); return <label key={clo.id} className={inherited ? styles.cloInherited : ""}><input type="checkbox" checked={checked} disabled={inherited} onChange={(event) => setSelectedExtraCloIds((ids) => event.target.checked ? [...ids, String(clo.id)] : ids.filter((id) => id !== String(clo.id)))} /><span><b>{clo.code}</b> · {clo.name}{inherited ? " · Từ Unit" : ""}</span></label>; })}</div> : <small>Môn học chưa có CLO.</small>}</fieldset>
-        <label>Độ khó<DropdownSelect ariaLabel="Độ khó" name="difficulty" defaultValue={editor === "new" ? "EASY" : editor.data.question.difficulty ?? "EASY"} options={difficulty} /></label>
-        <label>Mức độ tư duy<DropdownSelect ariaLabel="Mức độ tư duy" name="cognitiveLevel" defaultValue={editor === "new" ? "RECOGNIZE" : editor.data.question.cognitiveLevel ?? "RECOGNIZE"} options={cognitiveLevels} /></label>
+          </div>
+        </section>}
         </div>
         <div className={`form-full ${styles.editTabPanel}`} role={createFlow ? undefined : "tabpanel"} hidden={createFlow ? !hasSelectedFormat : editTab !== "media"}>
         {createFlow && <div className={`form-full ${styles.formSectionHeading}`}><h3>Tư liệu đính kèm</h3></div>}
+        <section className={styles.editorSection}>
+          <header className={styles.editorSectionHead}><h3>Tư liệu câu hỏi</h3><p>Đoạn văn hoặc tư liệu nghe / nhìn đính kèm để thí sinh đọc trước khi trả lời.</p></header>
+          <div className={styles.editorSectionBody}>
         <label className="form-full">Văn bản
-          <Textarea name="attachedText" value={attachedText} onChange={(event) => setAttachedText(event.target.value)} rows={4} placeholder="Nhập hoặc dán đoạn văn" />
+          <Textarea name="attachedText" value={attachedText} onChange={(event) => setAttachedText(event.target.value)} rows={6} placeholder="Nhập hoặc dán đoạn văn" />
         </label>
         {createFlow && hasImageResource && <div className={`form-full ${styles.resourceCenterActions}`}><a className="secondary-button" href="/image-library"><FileImage size={14} />Thư viện ảnh</a></div>}
         {hasImageResource && <label className="form-full">Hình ảnh<DropdownSelect matchTriggerWidth ariaLabel="Chọn ảnh từ thư viện môn học" value={selectedImageUrl} onChange={(url) => { setSelectedImageUrl(url); setAuthoringData((value) => ({ ...value, image: url })); }} options={[{ value: "", label: "Không gắn ảnh" }, ...imageAssets.filter((asset) => !asset.archivedAt || asset.url === selectedImageUrl).map((asset) => ({ value: asset.url, label: asset.fileName })), ...(selectedImageUrl && !imageAssets.some((asset) => asset.url === selectedImageUrl) ? [{ value: selectedImageUrl, label: "Ảnh hiện đang gắn (URL cũ)" }] : [])]} />{selectedImageUrl && <img src={selectedImageUrl} alt="Xem trước ảnh câu hỏi" style={{ display: "block", maxWidth: "100%", maxHeight: 180, objectFit: "contain", objectPosition: "left center", marginTop: 10, border: "1px solid #e2e8f0", borderRadius: 8, background: "#f8fafc" }} />}</label>}
@@ -680,15 +755,26 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
         {hasAudioResource && <div className={`form-full ${styles.resourceCenterActions}`}><a className="secondary-button" href="/audio-library"><FileMusic size={14} />Thư viện audio</a></div>}
         {hasAudioResource && selectedAudioUrl && <audio className="form-full w-full" controls preload="metadata" src={selectedAudioUrl} aria-label="Nghe thử audio đã chọn" />}
         {hasVideoResource && <label className="form-full">Video<input type="url" value={selectedVideoUrl} onChange={(event) => setSelectedVideoUrl(event.target.value)} placeholder="https://.../stimulus.mp4" /></label>}
+          </div>
+        </section>
         </div>
         {createFlow && selectedVideoUrl && <video className="form-full max-h-48 w-full" controls preload="metadata" src={selectedVideoUrl} aria-label="Xem thử video đã chọn" />}
         <div className={`form-full ${styles.editTabPanel}`} role={createFlow ? undefined : "tabpanel"} hidden={createFlow ? !hasSelectedFormat : editTab !== "grading"}>
         {createFlow && <div className={`form-full ${styles.formSectionHeading}`}><h3>Đáp án và chấm điểm</h3></div>}
-        {gradingAuthoringFields.length > 0 && <section className={`form-full ${styles.dynamicDefinitionFields}`}><DynamicAuthoringFields fields={gradingAuthoringFields} value={authoringData} onChange={setAuthoringData} /></section>}
-        {allowsRubric && <section className="form-full">
-          <label>Rubric dùng chung<DropdownSelect matchTriggerWidth ariaLabel="Rubric dùng chung" value={privateRubricEnabled ? "" : selectedRubricId} onChange={(value) => { setSelectedRubricId(value); if (value) setPrivateRubricEnabled(false); }} options={[{ value: "", label: rubricsLoading ? "Đang tải rubric…" : "Chọn rubric dùng chung" }, ...rubrics.map((rubric) => ({ value: String(rubric.id), label: `${rubric.name} · ${rubric.criteria.length} tiêu chí` }))]} />{needsRubric && <small>Chọn rubric dùng chung hoặc tạo rubric riêng.</small>}</label>
+        <section className={styles.editorSection}>
+          <header className={styles.editorSectionHead}><h3>Đáp án chuẩn</h3><p>Đáp án đúng và sai số chấp nhận được khi chấm tự động.</p></header>
+          <div className={styles.editorSectionBody}>
+        {gradingAuthoringFields.length > 0 && <div className={`form-full ${styles.gradingFields}`}><DynamicAuthoringFields fields={gradingAuthoringFields} value={authoringData} onChange={setAuthoringData} /></div>}
+        {!hasConfiguredAcceptedAnswers && !hasStructuredAnswer && <label>Đáp án mẫu / hướng dẫn chấm<textarea name="answer" rows={3} defaultValue={editor === "new" ? "" : editor.data.answerKeys[0]?.fullMarkAnswer ?? ""} /></label>}
+        {!hasConfiguredAcceptedAnswers && !hasStructuredAnswer && <label>Đáp án tương đương<textarea name="variants" rows={3} defaultValue={editor === "new" ? "" : (editor.data.answerKeys[0]?.acceptedVariants ?? []).join("\n")} placeholder="Mỗi đáp án một dòng" /></label>}
+          </div>
+        </section>
+        {allowsRubric && <section className={styles.editorSection}>
+          <header className={styles.editorSectionHead}><h3>Cấu hình chấm điểm</h3></header>
+          <div className={styles.editorSectionBody}>
+          <label className="form-full">Rubric dùng chung<DropdownSelect searchable matchTriggerWidth ariaLabel="Rubric dùng chung" value={privateRubricEnabled ? "" : selectedRubricId} onChange={(value) => { setSelectedRubricId(value); if (value) setPrivateRubricEnabled(false); }} options={[{ value: "", label: rubricsLoading ? "Đang tải rubric…" : "Chọn rubric dùng chung" }, ...rubrics.map((rubric) => ({ value: String(rubric.id), label: `${rubric.name} · ${rubric.criteria.length} tiêu chí` }))]} />{needsRubric && <small>Chọn rubric dùng chung hoặc tạo rubric riêng.</small>}</label>
           <label className={`form-full ${styles.privateRubricToggle}`}>
-            <input type="checkbox" checked={privateRubricEnabled} onChange={(event) => { setPrivateRubricEnabled(event.target.checked); if (event.target.checked) setSelectedRubricId(""); }} />
+            <input type="checkbox" checked={privateRubricEnabled} onChange={(event) => { const enabled = event.target.checked; setPrivateRubricEnabled(enabled); if (enabled) { setSelectedRubricId(""); if (!privateRubricCriteria.length) setPrivateRubricCriteria([newPrivateRubricCriterion()]); } }} />
             <span>Tạo rubric riêng</span>
 
           </label>
@@ -697,27 +783,45 @@ function BankPageContent({ current, createOnly = false, examTarget, examSectionI
             <label className={styles.privateRubricName}>Tên rubric<input value={privateRubricName} onChange={(event) => setPrivateRubricName(event.target.value)} placeholder="Ví dụ: Bài nói về một trải nghiệm đáng nhớ" /></label>
             <div className={styles.privateRubricCriteria}>
               <div className={styles.privateRubricCriteriaHeader}>
-                <strong>Tiêu chí chấm điểm</strong>
-                <button type="button" className={styles.privateRubricAddButton} onClick={() => setPrivateRubricLines(serializePrivateRubricRows([...privateRubricRows, { name: "", maxPoints: "1" }]))}><Plus size={14} />Thêm tiêu chí</button>
+                <div><strong>Tiêu chí và thang điểm</strong><small>Mỗi tiêu chí có nhiều mức đánh giá. Điểm tối đa được lấy từ mức cao nhất.</small></div>
+                <button type="button" className={styles.privateRubricAddButton} onClick={() => setPrivateRubricCriteria((current) => [...current, newPrivateRubricCriterion()])}><Plus size={14} />Thêm tiêu chí</button>
               </div>
-              {privateRubricRows.length > 0 ? <div className={styles.privateRubricRows}>
-                <div className={styles.privateRubricRowHeader}><span>Tiêu chí</span><span>Điểm tối đa</span><span className="sr-only">Thao tác</span></div>
-                {privateRubricRows.map((row, index) => <div className={styles.privateRubricRow} key={index}>
-                  <input value={row.name} onChange={(event) => updatePrivateRubricRow(index, { name: event.target.value })} placeholder="Ví dụ: Mạch lạc, từ vựng…" aria-label={`Tên tiêu chí ${index + 1}`} />
-                  <input type="number" min="0.01" step="any" value={row.maxPoints} onChange={(event) => updatePrivateRubricRow(index, { maxPoints: event.target.value })} aria-label={`Điểm tối đa cho tiêu chí ${index + 1}`} />
-                  <button type="button" className={styles.privateRubricRemoveButton} onClick={() => setPrivateRubricLines(serializePrivateRubricRows(privateRubricRows.filter((_, rowIndex) => rowIndex !== index)))} aria-label={`Xóa tiêu chí ${index + 1}`} title="Xóa tiêu chí"><Trash2 size={15} /></button>
-                </div>)}
-              </div> : null}
-              <div className={styles.privateRubricSummary}><span>{privateRubricRows.length} tiêu chí</span><span>Tổng điểm tối đa <b>{privateRubricRows.reduce((sum, row) => sum + (Number(row.maxPoints) > 0 ? Number(row.maxPoints) : 0), 0).toLocaleString("vi-VN", { maximumFractionDigits: 2 })}</b></span></div>
+              {privateRubricCriteria.length > 0 ? <div className={styles.privateRubricRows}>
+                {privateRubricCriteria.map((criterion, index) => <section className={styles.privateRubricCriterion} key={criterion.id}>
+                  <header className={styles.privateRubricCriterionHeader}>
+                    <span className={styles.privateRubricCriterionNumber}>{String(index + 1).padStart(2, "0")}</span>
+                    <div className={styles.privateRubricCriterionFields}>
+                      <input value={criterion.name} onChange={(event) => updatePrivateRubricCriterion(index, { name: event.target.value })} placeholder="Tên tiêu chí, ví dụ: Mạch lạc" aria-label={`Tên tiêu chí ${index + 1}`} />
+                      <input value={criterion.description} onChange={(event) => updatePrivateRubricCriterion(index, { description: event.target.value })} placeholder="Mô tả ngắn tiêu chí (không bắt buộc)" aria-label={`Mô tả tiêu chí ${index + 1}`} />
+                    </div>
+                    <span className={styles.privateRubricCriterionMax}>Tối đa <b>{privateRubricMaxPoints(criterion).toLocaleString("vi-VN", { maximumFractionDigits: 2 })}</b> điểm</span>
+                    <button type="button" className={styles.privateRubricRemoveButton} onClick={() => setPrivateRubricCriteria((current) => current.filter((_, rowIndex) => rowIndex !== index))} aria-label={`Xóa tiêu chí ${index + 1}`} title="Xóa tiêu chí"><Trash2 size={15} /></button>
+                  </header>
+                  <div className={styles.privateRubricLevels}>
+                    <div className={styles.privateRubricLevelHeader}><span>Điểm</span><span>Mức đánh giá</span><span>Mô tả biểu hiện</span><span /></div>
+                    {criterion.levels.map((level, levelIndex) => <div className={styles.privateRubricLevelRow} key={level.id}>
+                      <input type="number" min="0" step="0.25" value={level.points} onChange={(event) => updatePrivateRubricLevel(index, levelIndex, { points: event.target.value })} aria-label={`Điểm mức ${levelIndex + 1} của tiêu chí ${index + 1}`} />
+                      <input value={level.label} onChange={(event) => updatePrivateRubricLevel(index, levelIndex, { label: event.target.value })} placeholder="Ví dụ: Tốt" aria-label={`Tên mức ${levelIndex + 1} của tiêu chí ${index + 1}`} />
+                      <input value={level.description} onChange={(event) => updatePrivateRubricLevel(index, levelIndex, { description: event.target.value })} placeholder="Mô tả năng lực ở mức điểm này" aria-label={`Mô tả mức ${levelIndex + 1} của tiêu chí ${index + 1}`} />
+                      <button type="button" className={styles.privateRubricRemoveButton} disabled={criterion.levels.length <= 2} onClick={() => updatePrivateRubricCriterion(index, { levels: criterion.levels.filter((_, rowIndex) => rowIndex !== levelIndex) })} aria-label={`Xóa mức ${levelIndex + 1}`} title={criterion.levels.length <= 2 ? "Cần ít nhất hai mức điểm" : "Xóa mức điểm"}><Trash2 size={14} /></button>
+                    </div>)}
+                    <button type="button" className={styles.privateRubricAddLevelButton} disabled={criterion.levels.length >= 10} onClick={() => updatePrivateRubricCriterion(index, { levels: [...criterion.levels, { id: privateRubricId(), points: "", label: "", description: "" }] })}><Plus size={13} />Thêm mức điểm</button>
+                  </div>
+                </section>)}
+              </div> : <div className={styles.privateRubricEmpty}>Thêm tiêu chí đầu tiên để bắt đầu xây dựng thang đánh giá.</div>}
+              <div className={styles.privateRubricSummary}><span>{privateRubricCriteria.length} tiêu chí · {privateRubricCriteria.reduce((sum, criterion) => sum + criterion.levels.length, 0)} mức đánh giá</span><span>Tổng điểm tối đa <b>{privateRubricCriteria.reduce((sum, criterion) => sum + privateRubricMaxPoints(criterion), 0).toLocaleString("vi-VN", { maximumFractionDigits: 2 })}</b></span></div>
             </div>
           </div>}
+          </div>
         </section>}
-        {!hasConfiguredAcceptedAnswers && !hasStructuredAnswer && <label className="form-full">Đáp án mẫu / hướng dẫn chấm<textarea name="answer" rows={3} defaultValue={editor === "new" ? "" : editor.data.answerKeys[0]?.fullMarkAnswer ?? ""} /></label>}
-        {!hasConfiguredAcceptedAnswers && !hasStructuredAnswer && <label className="form-full">Đáp án tương đương<textarea name="variants" rows={2} defaultValue={editor === "new" ? "" : (editor.data.answerKeys[0]?.acceptedVariants ?? []).join("\n")} placeholder="Mỗi đáp án một dòng" /></label>}
-        {editor !== "new" && <label>Trạng thái<DropdownSelect ariaLabel="Trạng thái câu hỏi" name="status" defaultValue={editor.status} options={[{ value: "ACTIVE", label: "Đang sử dụng" }, { value: "INACTIVE", label: "Ngừng sử dụng" }]} /></label>}
+        {editor !== "new" && <section className={styles.editorSection}>
+          <header className={styles.editorSectionHead}><h3>Trạng thái</h3></header>
+          <div className={styles.editorSectionBody}>
+          <label>Trạng thái<DropdownSelect ariaLabel="Trạng thái câu hỏi" name="status" defaultValue={editor.status} options={[{ value: "ACTIVE", label: "Đang sử dụng" }, { value: "INACTIVE", label: "Ngừng sử dụng" }]} /></label>
+          </div>
+        </section>}
         </div>
-        {!createFlow && editFooter}
-      </form>{createFlow && <Portal inline={createDialog}><footer className={`${styles.editorFooter} ${styles.editDrawerFooter} ${createDialog ? styles.createDialogFooter : styles.createFormFooter}`}>{standaloneAuthoringHref && !busy && <Link href={standaloneAuthoringHref} className="secondary-button">Mở trang soạn câu hỏi</Link>}<button type="button" className="secondary-button" onClick={closeCreateFlow} disabled={busy}>Hủy</button><button type="submit" form="question-create-form" className="primary-button" disabled={busy || (configMode ? !selectedConfiguration : !formatCode || !selectedQuestionType)}>{busy ? <><LoaderCircle size={14} />Đang lưu</> : <><Plus size={14} />Tạo câu hỏi</>}</button></footer></Portal>}</section></div></Portal>}
+      </form>{!createFlow && editFooter}{createFlow && <Portal inline={createDialog}><footer className={`${styles.editorFooter} ${styles.editDrawerFooter} ${createDialog ? styles.createDialogFooter : styles.createFormFooter}`}>{standaloneAuthoringHref && !busy && <Link href={standaloneAuthoringHref} className="secondary-button">Mở trang soạn câu hỏi</Link>}<button type="button" className={`secondary-button ${styles.footerCancel}`} onClick={requestCloseEditor} disabled={busy}>Hủy</button><button type="submit" form="question-create-form" className="primary-button" disabled={busy || (configMode ? !selectedConfiguration : !formatCode || !selectedQuestionType)}>{busy ? <><LoaderCircle size={14} />Đang lưu</> : <><Plus size={14} />Tạo câu hỏi</>}</button></footer></Portal>}</section></div></Portal>}
     </div>;
   return embeddedExam ? pageContent : <WorkspacePageFrame active="questions" title={examTarget ? "Tạo câu hỏi cho đề" : "Kho câu hỏi"} hideSemesterSelector={Boolean(examTarget) || !createOnly}>{() => pageContent}</WorkspacePageFrame>;
 }

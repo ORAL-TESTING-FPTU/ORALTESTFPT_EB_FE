@@ -60,9 +60,9 @@
 }
 
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
-.meta span:first-child { color: #17675a; font-size: 9px; font-weight: 700; }
+.meta span:first-child { color: #6b7a89; font-size: 9px; font-weight: 650; }
 .meta span:last-child { color: #84928b; font-size: 9px; }
-.prompt { margin: 0; color: #2e4038; font-size: 12px; font-weight: 600; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.prompt { margin: 0; color: #263746; font-size: 13px; font-weight: 600; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .placeholder { margin: 0; color: #9aa79f; font-size: 11px; font-style: italic; line-height: 1.5; }
 
 .media { display: grid; gap: 8px; }
@@ -74,9 +74,9 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 48px;
+  min-height: 44px;
   padding: 9px 11px;
-  border: 1px solid #dfe7e3;
+  border: 1px solid #dfe5eb;
   border-radius: 8px;
   background: #fff;
 }
