@@ -14,7 +14,11 @@ export const partSkillLabels: Record<PartSkill, string> = {
 };
 export type TemplateQuestionType = { code: string; name: string; status?: "DRAFT" | "ACTIVE" | "DISABLED"; version?: number; rubricPolicy?: "REQUIRED" | "NOT_REQUIRED" };
 export type ChildExecutionMode = "SEQUENTIAL" | "PARALLEL" | "FREE_ORDER";
-export type TemplateSection = {
+export type AudioPlaybackPolicy = {
+  audioPlaybackMode?: "MANUAL" | "ON_START";
+  audioPlayLimit?: number | null;
+};
+export type TemplateSection = AudioPlaybackPolicy & {
   id: number;
   templatePartId: number;
   code: string;
@@ -37,7 +41,7 @@ export type TemplateSection = {
   dependsOnTemplateSectionId?: number | null;
   dependencyType?: "COMPLETE_BEFORE" | "ANSWER_BEFORE" | "UNLOCK_CONDITION" | "USE_PREVIOUS_RESPONSE" | null;
 };
-export type TemplatePart = {
+export type TemplatePart = AudioPlaybackPolicy & {
   id: number;
   templateId: number;
   partNo: number;
