@@ -28,6 +28,7 @@ import { weightToPoints } from "@/lib/exam-builder";
 import type { BuilderItem, BuilderPart, BuilderSection, BuilderStimulus, ExamBuilderTemplate } from "@/lib/exam-builder";
 import type { AudioPlaybackPolicy } from "@/lib/templates";
 import BankPickerSidebar, { BANK_DRAG_MIME, belongsToSemester, skillNames, typeNames, type BankQuestion } from "./BankPickerSidebar";
+import ValidationInspector, { type ValidationGroup, type ValidationTarget, type ValidationStatus } from "@/features/exam-builder/ValidationInspector";
 
 function errorMessage(error: unknown) {
   if (error instanceof ApiError && error.message.toUpperCase().includes("LOCKED")) return lifecycleErrors.EXAM_LOCKED;
@@ -44,6 +45,104 @@ function itemOriginLabel(item: BuilderItem) {
 function questionEditedTag(item: BuilderItem) {
   const tracksEdits = item.originType === "LEGACY" || item.originType === "QUESTION_BANK";
   return tracksEdits && item.questionWorkflowStatus && <span className={styles.questionEditedTag}>Đã chỉnh sửa</span>;
+}
+
+function questionValidationTargetId(sectionId: number, itemNo: number) {
+  return `question-${sectionId}-${itemNo}`;
+}
+
+function validationPresentation(detail: string) {
+  const text = detail.toLocaleLowerCase("vi");
+  if (text.includes("rubric")) return { title: "Thiếu rubric chấm điểm", fix: "Gắn rubric hợp lệ cho câu hỏi hoặc chọn dạng câu hỏi không yêu cầu rubric." };
+  if (text.includes("hình ảnh") || text.includes("hình ảnh bắt buộc")) return { title: "Thiếu hình ảnh bắt buộc", fix: "Thêm hình ảnh cho câu hỏi hoặc gắn tư liệu hình ảnh có tệp hợp lệ." };
+  if (text.includes("âm thanh") || text.includes("tệp âm thanh")) return { title: "Thiếu tệp âm thanh bắt buộc", fix: "Thêm tệp âm thanh cho câu hỏi hoặc gắn tư liệu audio hợp lệ." };
+  if (text.includes("tư liệu")) return { title: "Tư liệu tham chiếu chưa hợp lệ", fix: "Kiểm tra tư liệu của câu hỏi, bổ sung nội dung hoặc đường dẫn tệp có thể sử dụng." };
+  if (text.includes("clo") || text.includes("chuẩn đầu ra")) return { title: "Chuẩn đầu ra chưa hợp lệ", fix: "Chọn CLO đang hoạt động và thuộc đúng môn học của đề thi." };
+  if (text.includes("unit")) return { title: "Unit không thuộc môn học", fix: "Chọn lại Unit thuộc môn học đang gắn với đề thi." };
+  if (text.includes("thời gian") || text.includes("giây")) return { title: "Thời lượng vượt giới hạn", fix: "Điều chỉnh thời lượng câu hỏi, Mục hoặc Phần để tổng thời gian nằm trong giới hạn." };
+  if (text.includes("điểm") || text.includes("trọng số")) return { title: "Phân bổ điểm chưa khớp", fix: "Cân chỉnh điểm các Mục và Phần để tổng điểm, trọng số khớp cấu hình đề." };
+  if (text.includes("câu hỏi") || text.includes("câu được chọn")) return { title: "Cấu hình câu hỏi chưa hoàn chỉnh", fix: "Kiểm tra số câu trong Mục, chế độ chọn câu và danh sách câu hỏi đã xếp." };
+  if (text.includes("thứ tự") || text.includes("section")) return { title: "Cấu trúc đề thi chưa hợp lệ", fix: "Mở Phần hoặc Mục liên quan, sửa cấu hình rồi lưu thay đổi." };
+  return { title: "Cần kiểm tra cấu hình đề thi", fix: "Mở vị trí liên quan, cập nhật dữ liệu và gửi lại bộ đề để kiểm tra." };
+}
+
+function parsePreflightIssues(message: string, exam: ExamBuilderTemplate | null): ValidationGroup[] {
+  const grouped = new Map<string, ValidationGroup>();
+  const add = (rule: string, detail: string, target: ValidationTarget | null, location: string) => {
+    const cleanDetail = detail.trim().replace(/\s+/g, " ");
+    const key = `${rule}::${cleanDetail.toLocaleLowerCase("vi")}`;
+    const presentation = validationPresentation(cleanDetail);
+    const current = grouped.get(key) ?? {
+      id: `validation-${grouped.size}-${rule}`,
+      severity: "error" as const,
+      rule,
+      title: presentation.title,
+      description: cleanDetail,
+      location,
+      cause: cleanDetail,
+      fix: presentation.fix,
+      targets: [],
+    };
+    if (target && !current.targets.some((item) => item.id === target.id)) current.targets.push(target);
+    if (location && current.location !== location && !current.location.includes(location)) {
+      current.location = `${current.location}; ${location}`;
+    }
+    grouped.set(key, current);
+  };
+
+  for (const rawLine of message.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)) {
+    const ruleMatch = rawLine.match(/^(BR-[A-Z]+-\d+)\s*·\s*(.*)$/i);
+    const rule = ruleMatch?.[1]?.toUpperCase() ?? "VALIDATION";
+    const text = ruleMatch?.[2] ?? rawLine;
+    let matched = false;
+
+    for (const part of exam?.parts ?? []) {
+      for (const section of part.sections) {
+        for (const item of section.items) {
+          const marker = `${section.code} · Câu ${item.itemNo}`;
+          const markerIndex = text.indexOf(marker);
+          if (markerIndex < 0) continue;
+          const detail = text.slice(markerIndex + marker.length).replace(/^\s*:\s*/, "").trim();
+          add(rule, detail || text, {
+            id: questionValidationTargetId(section.id, item.itemNo),
+            label: `Câu ${item.itemNo}`,
+            detail: `Part ${part.partNo} · Mục ${section.code}`,
+          }, `Part ${part.partNo} · Mục ${section.code}`);
+          matched = true;
+          break;
+        }
+        if (matched) break;
+      }
+      if (matched) break;
+    }
+    if (matched) continue;
+
+    for (const part of exam?.parts ?? []) {
+      for (const section of part.sections) {
+        const marker = `${section.code}:`;
+        if (!text.startsWith(marker)) continue;
+        const detail = text.slice(marker.length).trim();
+        add(rule, detail || text, {
+          id: `paper-section-${section.id}`,
+          label: `Mục ${section.code}`,
+          detail: `Part ${part.partNo} · ${section.title}`,
+        }, `Part ${part.partNo} · Mục ${section.code}`);
+        matched = true;
+        break;
+      }
+      if (matched) break;
+    }
+    if (matched) continue;
+
+    const partMatch = text.match(/^(?:Phần|Part)\s+(\d+)\s*:\s*(.*)$/i);
+    if (partMatch) {
+      const part = exam?.parts.find((item) => item.partNo === Number(partMatch[1]));
+      add(rule, partMatch[2] || text, part ? { id: `paper-part-${part.id}`, label: `Phần ${part.partNo}`, detail: part.title } : null, part ? `Phần ${part.partNo}` : "Toàn bộ đề thi");
+      continue;
+    }
+    add(rule, text, null, "Toàn bộ đề thi");
+  }
+  return [...grouped.values()];
 }
 
 function orderedSections(sections: BuilderSection[]) {
@@ -167,6 +266,11 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [validationGroups, setValidationGroups] = useState<ValidationGroup[]>([]);
+  const [validationStatus, setValidationStatus] = useState<ValidationStatus>("unchecked");
+  const [validationCollapsed, setValidationCollapsed] = useState(false);
+  const [rightPanelTab, setRightPanelTab] = useState<"validation" | "bank">("validation");
+  const [highlightedQuestionId, setHighlightedQuestionId] = useState("");
   const [notice, setNotice] = useState("");
   const [selectionProgress, setSelectionProgress] = useState("");
   const dismissNotice = useCallback(() => setNotice(""), []);
@@ -257,10 +361,12 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
   const loadTemplate = useCallback(async ({ quiet = false }: { quiet?: boolean } = {}) => {
     if (!Number.isInteger(formId) || formId <= 0) {
       router.replace("/exam-forms");
-      return;
+      return false;
     }
     if (!quiet) setLoading(true);
     setError("");
+    setValidationGroups([]);
+    setValidationStatus((current) => quiet && current !== "unchecked" ? "stale" : "unchecked");
     try {
       const currentAccount = await getSessionAccount();
       setAccount(currentAccount);
@@ -269,12 +375,14 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
       setSelectedSectionId((current) => result.parts.flatMap((part) => part.sections).some((section) => section.id === current)
         ? current
         : result.parts[0]?.sections[0]?.id ?? null);
+      return true;
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) {
         router.replace("/login");
-        return;
+        return false;
       }
       setError(errorMessage(cause));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -397,7 +505,28 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
     setSelectedSectionId(target.id);
     setPaperSelection({ kind: "section", id: target.id });
     setBankSectionId(target.id);
+    setRightPanelTab("bank");
+    setValidationCollapsed(false);
     setSourceError("");
+  }
+
+  function handlePreflightError(message: string) {
+    setValidationGroups(parsePreflightIssues(message, template));
+    setValidationStatus("invalid");
+    setRightPanelTab("validation");
+    setValidationCollapsed(false);
+  }
+
+  function selectValidationTarget(targetId: string) {
+    setHighlightedQuestionId(targetId);
+    setRightPanelTab("validation");
+    setValidationCollapsed(false);
+    const sectionId = Number(targetId.match(/^(?:question|paper-section)-(\d+)/)?.[1]);
+    if (Number.isInteger(sectionId) && sectionId > 0) {
+      setSelectedSectionId(sectionId);
+      setPaperSelection({ kind: "section", id: sectionId });
+    }
+    window.requestAnimationFrame(() => document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth", block: "center" }));
   }
 
   async function addBankQuestionById(questionId: number, sectionId: number) {
@@ -665,6 +794,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
               actionsDisabled={hasPaperEdits || savingPaper}
               leadingContent={<Link className={styles.toolbarBack} href="/exam-forms" aria-label="Quay lại danh sách bộ đề" title="Quay lại danh sách bộ đề"><ArrowLeft size={17} /></Link>}
               onChanged={(next, message) => { setTemplate((current) => current ? { ...current, status: next.status, approvedRevisionNo: next.approvedRevisionNo } : current); setNotice(message); void loadTemplate({ quiet: true }); }}
+              onPreflightError={handlePreflightError}
               extraActions={<div className={styles.toolbarExtras}>
                 {!examLocked && <span className={builder.saveStatus} role="status">{savingPaper ? "Đang lưu…" : hasPaperEdits ? "Chưa lưu" : "Đã lưu"}</span>}
                 <button type="button" className={builder.secondaryButton} aria-pressed={paperPreview} onClick={() => setPaperPreview((current) => !current)}><Eye size={14} />{paperPreview ? "Quay lại soạn" : "Xem trước"}</button>
@@ -678,7 +808,7 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
               <div><h1>{template.title}</h1><p>{template.formNo} · {template.parts.length} phần thi · {questionCount} câu hỏi đã xếp</p></div>
             </section>}
 
-            <section className={`${builder.builderWorkspace} ${styles.paperWorkspace} ${leftCollapsed ? styles.paperOutlineCollapsed : ""} ${bankSection ? styles.paperWithBank : ""}`}>
+            <section className={`${builder.builderWorkspace} ${styles.paperWorkspace} ${leftCollapsed ? styles.paperOutlineCollapsed : ""} ${validationCollapsed ? styles.validationInspectorCollapsed : ""}`}>
               <ExamOutlinePanel
                 collapsed={leftCollapsed}
                 onCollapsedChange={setLeftCollapsed}
@@ -779,14 +909,14 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
                           <b className={styles.sectionStimulusTitle}>Audio dùng chung</b>
                           {[...sharedAudio].map(([url, { title }]) => <audio key={url} aria-label={title || "Audio dùng chung của Section"} controls preload="none" src={url} />)}
                         </div>}
-                        {section.items.length > 0 && <div className="exam-document-questions">{section.items.map((item, index) => <div className="exam-document-question-row" key={item.id}><article className="exam-document-question is-clickable" role="button" tabIndex={0} aria-label={`Xem chi tiết câu ${item.itemNo}`} onClick={(event) => { event.stopPropagation(); setPreviewQuestion(item); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewQuestion(item); } }}><span>{index + 1}.</span><div><p>{item.promptText || "Câu hỏi chưa có nội dung hiển thị."}</p>{(item.imageUrl || (item.audioUrl && !sharedAudio.has(item.audioUrl.trim()))) && <div className={styles.questionMedia} onClick={(event) => event.stopPropagation()}>{item.imageUrl && <img src={item.imageUrl} alt="Hình ảnh câu hỏi" />}{item.audioUrl && !sharedAudio.has(item.audioUrl.trim()) && <audio controls preload="none" src={item.audioUrl} />}</div>}<small>{typeNames[item.type]} · {skillNames[item.skillTag]}{item.unit ? ` · Unit ${item.unit.unitNo}` : ""} · {itemOriginLabel(item)}{questionEditedTag(item)}</small></div></article><button type="button" className="exam-document-question-delete" aria-label={`Xóa câu ${item.itemNo} khỏi đề`} title="Xóa câu khỏi đề" disabled={locked} onClick={(event) => { event.stopPropagation(); setPendingDeleteItem({ item, sectionCode: section.code }); }}><Trash2 size={14} /></button></div>)}</div>}
+                        {section.items.length > 0 && <div className="exam-document-questions">{section.items.map((item, index) => <div className="exam-document-question-row" key={item.id}><article id={questionValidationTargetId(section.id, item.itemNo)} className={`exam-document-question is-clickable ${highlightedQuestionId === questionValidationTargetId(section.id, item.itemNo) ? styles.questionHighlighted : ""}`} role="button" tabIndex={0} aria-label={`Xem chi tiết câu ${item.itemNo}`} onClick={(event) => { event.stopPropagation(); setPreviewQuestion(item); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewQuestion(item); } }}><span>{index + 1}.</span><div><p>{item.promptText || "Câu hỏi chưa có nội dung hiển thị."}</p>{(item.imageUrl || (item.audioUrl && !sharedAudio.has(item.audioUrl.trim()))) && <div className={styles.questionMedia} onClick={(event) => event.stopPropagation()}>{item.imageUrl && <img src={item.imageUrl} alt="Hình ảnh câu hỏi" />}{item.audioUrl && !sharedAudio.has(item.audioUrl.trim()) && <audio controls preload="none" src={item.audioUrl} />}</div>}<small>{typeNames[item.type]} · {skillNames[item.skillTag]}{item.unit ? ` · Unit ${item.unit.unitNo}` : ""} · {itemOriginLabel(item)}{questionEditedTag(item)}</small></div></article><button type="button" className="exam-document-question-delete" aria-label={`Xóa câu ${item.itemNo} khỏi đề`} title="Xóa câu khỏi đề" disabled={locked} onClick={(event) => { event.stopPropagation(); setPendingDeleteItem({ item, sectionCode: section.code }); }}><Trash2 size={14} /></button></div>)}</div>}
                       </section>;
                     })}
                     {!hasSections && (() => {
                       const target = partQuestionTarget;
                       const locked = busy || examLocked || paperPreview || savingPaper;
                       return <>
-                        {target?.items.length ? <div className="exam-document-questions">{target.items.map((item, index) => <div className="exam-document-question-row" key={item.id}><article className="exam-document-question is-clickable" role="button" tabIndex={0} aria-label={`Xem chi tiết câu ${item.itemNo}`} onClick={() => setPreviewQuestion(item)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewQuestion(item); } }}><span>{index + 1}.</span><div><p>{item.promptText || "Câu hỏi chưa có nội dung hiển thị."}</p>{(item.imageUrl || item.audioUrl) && <div className={styles.questionMedia} onClick={(event) => event.stopPropagation()}>{item.imageUrl && <img src={item.imageUrl} alt="Hình ảnh câu hỏi" />}{item.audioUrl && <audio controls preload="none" src={item.audioUrl} />}</div>}<small>{typeNames[item.type]} · {skillNames[item.skillTag]}{item.unit ? ` · Unit ${item.unit.unitNo}` : ""} · {itemOriginLabel(item)}{questionEditedTag(item)}</small></div></article><button type="button" className="exam-document-question-delete" aria-label={`Xóa câu ${item.itemNo} khỏi đề`} title="Xóa câu khỏi đề" disabled={locked} onClick={() => setPendingDeleteItem({ item, sectionCode: `Part ${part.partNo}` })}><Trash2 size={14} /></button></div>)}</div> : null}
+                        {target?.items.length ? <div className="exam-document-questions">{target.items.map((item, index) => <div className="exam-document-question-row" key={item.id}><article id={questionValidationTargetId(target.id, item.itemNo)} className={`exam-document-question is-clickable ${highlightedQuestionId === questionValidationTargetId(target.id, item.itemNo) ? styles.questionHighlighted : ""}`} role="button" tabIndex={0} aria-label={`Xem chi tiết câu ${item.itemNo}`} onClick={() => setPreviewQuestion(item)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setPreviewQuestion(item); } }}><span>{index + 1}.</span><div><p>{item.promptText || "Câu hỏi chưa có nội dung hiển thị."}</p>{(item.imageUrl || item.audioUrl) && <div className={styles.questionMedia} onClick={(event) => event.stopPropagation()}>{item.imageUrl && <img src={item.imageUrl} alt="Hình ảnh câu hỏi" />}{item.audioUrl && <audio controls preload="none" src={item.audioUrl} />}</div>}<small>{typeNames[item.type]} · {skillNames[item.skillTag]}{item.unit ? ` · Unit ${item.unit.unitNo}` : ""} · {itemOriginLabel(item)}{questionEditedTag(item)}</small></div></article><button type="button" className="exam-document-question-delete" aria-label={`Xóa câu ${item.itemNo} khỏi đề`} title="Xóa câu khỏi đề" disabled={locked} onClick={() => setPendingDeleteItem({ item, sectionCode: `Part ${part.partNo}` })}><Trash2 size={14} /></button></div>)}</div> : null}
                       </>;
                     })()}
                   </section>;
@@ -794,21 +924,39 @@ export default function ConfigureExamPage({ formId }: { formId: number }) {
                 </article> : <div className="builder-empty"><div><ListChecks size={21} /></div><b>Template chưa có Part</b><span>Đề thi hiện chưa có cấu trúc để xếp câu hỏi.</span></div>}
                 </div>
               </ExamDocumentPanel>
-              {bankSection && template && <BankPickerSidebar
-                key={bankSection.id}
-                courseCode={template.courseCode}
-                semesterId={template.semesterId}
-                section={bankSection}
-                sectionLabel={isPartQuestionSection(bankSection) ? `Part ${template.parts.find((part) => part.sections.some((section) => section.id === bankSection.id))?.partNo ?? ""}` : `Section ${bankSection.code}`}
-                addedSourceIds={addedBankQuestionIds}
-                atLimit={bankAtLimit}
-                busy={busy}
-                error={sourceError}
-                onAdd={addBankQuestion}
-                onAutoSelect={() => { void runAutomaticSelection([bankSection.id]); }}
-                onCreateNew={() => { setBankSectionId(null); setAuthoringSectionId(bankSection.id); }}
-                onClose={() => setBankSectionId(null)}
-              />}
+              <aside className={styles.rightSidebar} aria-label="Công cụ biên soạn đề">
+                {bankSection && template && !validationCollapsed && <div className={styles.rightPanelTabs} role="tablist" aria-label="Công cụ bên cạnh tài liệu">
+                  <button type="button" role="tab" aria-selected={rightPanelTab === "validation"} onClick={() => setRightPanelTab("validation")}>
+                    Kiểm tra{validationGroups.length > 0 && <span>{validationGroups.length}</span>}
+                  </button>
+                  <button type="button" role="tab" aria-selected={rightPanelTab === "bank"} onClick={() => setRightPanelTab("bank")}>
+                    Kho câu hỏi
+                  </button>
+                </div>}
+                <div className={styles.rightPanelContent}>
+                  {rightPanelTab === "bank" && bankSection && template && !validationCollapsed ? <BankPickerSidebar
+                    key={bankSection.id}
+                    courseCode={template.courseCode}
+                    semesterId={template.semesterId}
+                    section={bankSection}
+                    sectionLabel={isPartQuestionSection(bankSection) ? `Part ${template.parts.find((part) => part.sections.some((section) => section.id === bankSection.id))?.partNo ?? ""}` : `Section ${bankSection.code}`}
+                    addedSourceIds={addedBankQuestionIds}
+                    atLimit={bankAtLimit}
+                    busy={busy}
+                    error={sourceError}
+                    onAdd={addBankQuestion}
+                    onAutoSelect={() => { void runAutomaticSelection([bankSection.id]); }}
+                    onCreateNew={() => { setBankSectionId(null); setRightPanelTab("validation"); setAuthoringSectionId(bankSection.id); }}
+                    onClose={() => { setBankSectionId(null); setRightPanelTab("validation"); }}
+                  /> : <ValidationInspector
+                    status={validationStatus}
+                    groups={validationGroups}
+                    collapsed={validationCollapsed}
+                    onCollapsedChange={setValidationCollapsed}
+                    onSelectTarget={selectValidationTarget}
+                  />}
+                </div>
+              </aside>
             </section>
           </> : <div className="builder-empty builder-page-empty"><div><FileQuestion size={21} /></div><b>Không tải được bộ đề</b><span>{error || "Kiểm tra lại bộ đề hoặc kết nối backend."}</span><button className="secondary-button" onClick={() => void loadTemplate()}>Thử lại</button></div>}
         </div>
