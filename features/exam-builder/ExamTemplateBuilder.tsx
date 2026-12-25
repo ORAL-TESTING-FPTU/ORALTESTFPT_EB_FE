@@ -12,6 +12,7 @@ import {
 import { ApiError, apiFetch } from "@/lib/api";
 import { FINAL_SCORE_SCALE, WEIGHT_PCT_MAX, totalWeightPct, weightToPoints } from "@/lib/exam-builder";
 import { getSessionAccount } from "@/lib/session";
+import { sanitizeHtml } from "@/lib/sanitizeHtml";
 import NumberInput from "@/components/NumberInput";
 import { ExamDocumentPanel, ExamOutlinePanel } from "@/features/exam-builder/ExamAuthoringPanels";
 import DropdownSelect from "@/components/DropdownSelect";
@@ -284,7 +285,7 @@ function assessmentInstructions(id: number, kind: "part" | "section", content: s
   if (!visible && mode === "preview") return "";
   const fieldKind = kind === "part" ? "part-description" : "section-instructions";
   const label = documentEntity("paper-instructions-label", id, "<p>Instructions</p>", { locked: mode === "editor" });
-  const field = documentEntity("field", id, content || "<p></p>", { fieldKind });
+  const field = documentEntity("field", id, sanitizeHtml(content || "<p></p>"), { fieldKind });
   return documentEntity("paper-instructions", id, label + field);
 }
 
@@ -603,8 +604,8 @@ function Preview({ document, onClose, formats }: {
                 const questionOffset = orderedSections.slice(0, sectionIndex).reduce((sum, earlier) => sum + safeQuestionCount(earlier.questionCount), 0);
                 return <article data-entity-type="section" key={section.id}>
                   <div dangerouslySetInnerHTML={{ __html: assessmentSectionLead(part, section, formats, "preview") }} />
-                  {hasVisibleRichContent(section.content) && <div className={styles.previewPassage} dangerouslySetInnerHTML={{ __html: section.content }} />}
-                  {section.questions.map((question, index) => <div className={styles.previewQuestion} key={question.id}><div className={styles.previewQuestionHeading}><b>{questionOffset + index + 1}.</b><span>{question.points} điểm</span></div><div dangerouslySetInnerHTML={{ __html: question.prompt }} />
+                  {hasVisibleRichContent(section.content) && <div className={styles.previewPassage} dangerouslySetInnerHTML={{ __html: sanitizeHtml(section.content) }} />}
+                  {section.questions.map((question, index) => <div className={styles.previewQuestion} key={question.id}><div className={styles.previewQuestionHeading}><b>{questionOffset + index + 1}.</b><span>{question.points} điểm</span></div><div dangerouslySetInnerHTML={{ __html: sanitizeHtml(question.prompt) }} />
                 {question.type === "LISTENING" && question.answerConfiguration.mediaUrl && <audio className={styles.previewAudio} controls preload="none" src={question.answerConfiguration.mediaUrl}>Trình duyệt không hỗ trợ phát audio.</audio>}
                 {questionTypeRegistry[question.type].configurationKind === "choices" || questionTypeRegistry[question.type].configurationKind === "media-choices" ? <div className={styles.previewAnswerOptions}>{(question.answerConfiguration.choices ?? []).map((choice) => <label key={choice.id}><input type={question.type === "MULTIPLE_SELECT" ? "checkbox" : "radio"} name={`answer-${question.id}`} checked={question.type === "MULTIPLE_SELECT" ? (answers[question.id] as string[] | undefined)?.includes(choice.id) ?? false : answers[question.id] === choice.id} onChange={(event) => {
                   if (question.type === "MULTIPLE_SELECT") setAnswer(question.id, event.target.checked ? [...((answers[question.id] as string[] | undefined) ?? []), choice.id] : ((answers[question.id] as string[] | undefined) ?? []).filter((id) => id !== choice.id));
